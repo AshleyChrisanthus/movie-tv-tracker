@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Bug: Cross-Provider TMDB → TVMaze ID Collision Injects Phantom Episodes into Completed Shows (e.g., *Ms. Marvel* Getting 150 Episodes)
 
 ## 📌 Summary

@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature Request: Pinned Cards Section with Collapsible Top View
 
 ## 📌 Summary

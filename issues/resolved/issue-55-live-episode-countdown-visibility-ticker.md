@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: Live Episode Countdown & Visibility/Focus Ticker (Issue #55)
 
 ## 📌 Summary

@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: Implement Stitch Mobile PWA Library UI Redesign (Header, Sync Banner, "Now In Progress" Carousel, 2-Column Grid & Bottom Nav)
 
 ## 📌 Summary

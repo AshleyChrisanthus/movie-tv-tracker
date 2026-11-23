@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Issue #61: Aired vs. Future Un-Aired Episode Awareness & 4-Digit Year in Air Dates
 
 ## Problem Statement

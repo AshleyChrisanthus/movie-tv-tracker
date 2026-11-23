@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: Mobile Upcoming As Dedicated Navigation Tab (Issue #57)
 
 ## 📌 Summary

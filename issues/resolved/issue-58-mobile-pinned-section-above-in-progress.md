@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Polish: Position Mobile Pinned Cards Section Above "Now In Progress" (Issue #58)
 
 ## 📌 Summary

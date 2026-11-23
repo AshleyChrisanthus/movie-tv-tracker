@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: Mobile Navigation Polish — Scroll-Aware Auto-Hiding Bottom Bar, Dedicated Upcoming Tab & Mobile Folders/Sort Sheet
 
 ## 📌 Summary

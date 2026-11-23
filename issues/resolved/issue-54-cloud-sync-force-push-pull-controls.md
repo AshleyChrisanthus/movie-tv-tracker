@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature & Fix: Dedicated Force Push to Cloud and Force Pull from Cloud Controls (Issue #54)
 
 ## 📌 Summary

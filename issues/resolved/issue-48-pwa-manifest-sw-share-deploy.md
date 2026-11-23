@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: PWA Installation, Offline Service Worker, Native Share Sheet & Multi-Asset Deployment
 
 ## 📌 Summary

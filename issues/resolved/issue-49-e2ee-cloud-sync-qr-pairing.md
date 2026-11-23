@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: End-to-End Encrypted (E2EE) Zero-Knowledge Cloud Sync & QR Device Pairing
 
 ## 📌 Summary

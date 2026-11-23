@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Bug: Theme & Color Presets Do Not Sync Between Devices (Issue #56)
 
 ## 📌 Summary

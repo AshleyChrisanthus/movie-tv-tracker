@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: Media & Episode Runtimes, Remaining TV Runtime Calculation & Content Certifications (Issue #60)
 
 ## 📌 Summary

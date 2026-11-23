@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Feature: Implement Stitch Mobile Media Details Bottom Sheet & Episode Tracker
 
 ## 📌 Summary

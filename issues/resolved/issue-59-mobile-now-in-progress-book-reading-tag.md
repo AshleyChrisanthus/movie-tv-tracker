@@ -1,3 +1,5 @@
+> **Status: Resolved** — Implemented and closed on master.
+
 # Bug: Books in "Now In Progress" Carousel Display "Watching" Tag (Issue #59)
 
 ## 📌 Summary

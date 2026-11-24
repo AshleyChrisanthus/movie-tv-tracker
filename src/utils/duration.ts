@@ -117,7 +117,7 @@ export function calculateSeriesRuntimes(
 
     // Only count unwatched episodes whose air date has already passed
     const networkTz = media.networkTimezone || 'America/New_York';
-    const unwatchedAired = episodes.filter(ep => ep.isWatched !== 1 && isEpisodeAired(ep, networkTz));
+    const unwatchedAired = episodes.filter(ep => ep.isWatched !== 1 && isEpisodeAired(ep, networkTz, undefined, episodes));
     const remainingMinutes = unwatchedAired.reduce((acc, ep) => {
       return acc + (ep.runtime && ep.runtime > 0 ? ep.runtime : avgRuntime);
     }, 0);
@@ -161,7 +161,7 @@ export function isSeasonActivelyAiring(
   const totalEps = media.totalEpisodes || 0;
   const airedEps = media.airedEpisodesCount !== undefined && media.airedEpisodesCount !== null
     ? media.airedEpisodesCount
-    : (episodes ? episodes.filter(e => isEpisodeAired(e, media.networkTimezone || 'America/New_York')).length : totalEps);
+    : (episodes ? episodes.filter(e => isEpisodeAired(e, media.networkTimezone || 'America/New_York', undefined, episodes)).length : totalEps);
 
   // If all known episodes have already aired, the season is not actively releasing
   if (airedEps >= totalEps) return false;
@@ -169,12 +169,12 @@ export function isSeasonActivelyAiring(
   // If episodes array is available, inspect the earliest un-aired episode
   if (episodes && episodes.length > 0) {
     const networkTz = media.networkTimezone || 'America/New_York';
-    const futureEps = episodes.filter(e => !isEpisodeAired(e, networkTz));
+    const futureEps = episodes.filter(e => !isEpisodeAired(e, networkTz, undefined, episodes));
     if (futureEps.length === 0) return false;
 
     // Check if the future episode's season has already premiered (episode 1 of that season has aired)
     const nextEp = futureEps.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)[0];
-    const s1Aired = episodes.some(e => e.seasonNumber === nextEp.seasonNumber && e.episodeNumber === 1 && isEpisodeAired(e, networkTz));
+    const s1Aired = episodes.some(e => e.seasonNumber === nextEp.seasonNumber && e.episodeNumber === 1 && isEpisodeAired(e, networkTz, undefined, episodes));
     return s1Aired || nextEp.episodeNumber > 1;
   }
 

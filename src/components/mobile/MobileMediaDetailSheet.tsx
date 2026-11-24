@@ -169,12 +169,15 @@ export default function MobileMediaDetailSheet({
 
   // Find upcoming scheduled episode (airing in future)
   const upcomingEp = useMemo(() => {
-    return episodes.find(e => !isEpisodeAired(e, media.networkTimezone));
+    const unaired = episodes
+      .filter(e => !isEpisodeAired(e, media.networkTimezone, undefined, episodes))
+      .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
+    return unaired.find(e => e.airDate || e.airstamp) || unaired[0];
   }, [episodes, media.networkTimezone]);
 
   // Progress computations
   const totalEps = media.totalEpisodes || episodes.length || 0;
-  const airedEpisodes = episodes.length > 0 ? episodes.filter(e => isEpisodeAired(e, media.networkTimezone)) : [];
+  const airedEpisodes = episodes.length > 0 ? episodes.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, episodes)) : [];
   const airedEps = episodes.length > 0
     ? airedEpisodes.length
     : (media.airedEpisodesCount ?? totalEps);
@@ -1045,7 +1048,7 @@ export default function MobileMediaDetailSheet({
                         E{ep.episodeNumber} {ep.title}
                       </div>
                       <div className="text-[11px] text-[var(--text-secondary)]">
-                        {ep.runtime && ep.runtime > 0 ? `${ep.runtime}m • ` : ''}{ep.airDate ? formatEpisodeAirDate(ep.airDate, ep.airstamp, undefined, media.networkTimezone) : 'TBA'}
+                        {ep.runtime && ep.runtime > 0 ? `${ep.runtime}m • ` : ''}{ep.airDate ? formatEpisodeAirDate(ep.airDate, ep.airstamp, undefined, media.networkTimezone) : 'Air date TBA'}
                       </div>
                     </div>
 

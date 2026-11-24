@@ -254,7 +254,7 @@ export default function SearchModal({
 
           // Mark all currently aired episodes as watched
           episodesToSave = episodesToSave.map(ep => {
-            const aired = isEpisodeAired(ep, networkTz);
+            const aired = isEpisodeAired(ep, networkTz, undefined, episodesToSave);
             return {
               ...ep,
               isWatched: (aired ? 1 : 0) as WatchedStatus,
@@ -263,7 +263,7 @@ export default function SearchModal({
           });
 
           // Calculate current pointer from the latest aired episode
-          const airedEpisodes = episodesToSave.filter(e => isEpisodeAired(e, networkTz));
+          const airedEpisodes = episodesToSave.filter(e => isEpisodeAired(e, networkTz, undefined, episodesToSave));
           const sortedAired = airedEpisodes.slice().sort((a, b) => b.seasonNumber - a.seasonNumber || b.episodeNumber - a.episodeNumber);
           if (sortedAired.length > 0) {
             currentSeason = sortedAired[0].seasonNumber;

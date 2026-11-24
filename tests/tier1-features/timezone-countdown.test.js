@@ -177,4 +177,34 @@ describe('Tier 1: Localized Countdown & DST-Aware Timezone Engine (Issue #19)', 
     assert.equal(cdAfter.isAired, true);
     assert.equal(cdAfter.label, 'Aired');
   });
+
+  it('treats undated episodes in unpremiered seasons or after unaired episodes as unaired when episode list is provided (Issue #57)', () => {
+    const nowMs = Date.UTC(2026, 10, 24, 7, 0, 0); // 2026-11-24
+    const episodes = [
+      { seasonNumber: 5, episodeNumber: 10, airDate: '2025-10-28' },
+      { seasonNumber: 6, episodeNumber: 1, airDate: '2026-12-08' },
+      { seasonNumber: 6, episodeNumber: 2, airDate: '' },
+      { seasonNumber: 6, episodeNumber: 3, airDate: '' }
+    ];
+
+    assert.equal(tzModule.isEpisodeAired(episodes[0], 'America/New_York', nowMs, episodes), true);
+    assert.equal(tzModule.isEpisodeAired(episodes[1], 'America/New_York', nowMs, episodes), false);
+    assert.equal(tzModule.isEpisodeAired(episodes[2], 'America/New_York', nowMs, episodes), false);
+    assert.equal(tzModule.isEpisodeAired(episodes[3], 'America/New_York', nowMs, episodes), false);
+
+    // Undated episode preceding an already-aired episode is treated as aired
+    const pastWithGap = [
+      { seasonNumber: 1, episodeNumber: 1, airDate: '' },
+      { seasonNumber: 1, episodeNumber: 2, airDate: '2024-05-01' }
+    ];
+    assert.equal(tzModule.isEpisodeAired(pastWithGap[0], 'America/New_York', nowMs, pastWithGap), true);
+
+    // Manual show with all blank air dates defaults all episodes to aired
+    const manualBlank = [
+      { seasonNumber: 1, episodeNumber: 1, airDate: '' },
+      { seasonNumber: 1, episodeNumber: 2, airDate: '' }
+    ];
+    assert.equal(tzModule.isEpisodeAired(manualBlank[0], 'America/New_York', nowMs, manualBlank), true);
+    assert.equal(tzModule.isEpisodeAired(manualBlank[1], 'America/New_York', nowMs, manualBlank), true);
+  });
 });

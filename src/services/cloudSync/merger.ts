@@ -151,8 +151,8 @@ function computeMergedTvStatus(
   const isOngoing =
     airStatus === 'Returning Series' || airStatus === 'Running' || airStatus === 'In Production';
 
-  const airedEpisodes = episodes.filter((e) => isEpisodeAired(e, networkTz));
-  const futureEpisodes = episodes.filter((e) => !isEpisodeAired(e, networkTz));
+  const airedEpisodes = episodes.filter((e) => isEpisodeAired(e, networkTz, undefined, episodes));
+  const futureEpisodes = episodes.filter((e) => !isEpisodeAired(e, networkTz, undefined, episodes));
   const unwatchedAiredEpisodes = airedEpisodes.filter((e) => e.isWatched !== 1);
 
   if (watchedCount === totalCount) {

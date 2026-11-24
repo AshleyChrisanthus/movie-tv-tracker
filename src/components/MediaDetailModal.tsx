@@ -2599,15 +2599,23 @@ export default function MediaDetailModal({
                     <div>
                       <span className="font-bold text-sky-400">All Caught Up! </span>
                       <span className="text-[var(--text-secondary)] font-medium ml-1">
-                        {episodes.find(e => !isEpisodeAired(e, media?.networkTimezone)) ? (
-                          <>
-                            Next up: <strong className="text-[var(--text-primary)]">S{episodes.find(e => !isEpisodeAired(e, media?.networkTimezone))?.seasonNumber}E{episodes.find(e => !isEpisodeAired(e, media?.networkTimezone))?.episodeNumber}</strong> dropping on{' '}
-                            <strong className="text-sky-300">{formatEpisodeAirDate(episodes.find(e => !isEpisodeAired(e, media?.networkTimezone))?.airDate, episodes.find(e => !isEpisodeAired(e, media?.networkTimezone))?.airstamp, userTz, media?.networkTimezone)}</strong>{' '}
-                            ({getEpisodeCountdown(episodes.find(e => !isEpisodeAired(e, media?.networkTimezone))?.airDate, episodes.find(e => !isEpisodeAired(e, media?.networkTimezone))?.airstamp, media?.networkTimezone).label})
-                          </>
-                        ) : (
-                          "You've watched every released episode. Awaiting new episodes or seasons to air!"
-                        )}
+                        {(() => {
+                          const unairedEps = episodes
+                            .filter(e => !isEpisodeAired(e, media?.networkTimezone, undefined, episodes))
+                            .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
+                          const nextEp = unairedEps.find(e => e.airDate || e.airstamp) || unairedEps[0];
+                          if (!nextEp) {
+                            return "You've watched every released episode. Awaiting new episodes or seasons to air!";
+                          }
+                          const cd = getEpisodeCountdown(nextEp.airDate, nextEp.airstamp, media?.networkTimezone);
+                          return (
+                            <>
+                              Next up: <strong className="text-[var(--text-primary)]">S{nextEp.seasonNumber}E{nextEp.episodeNumber}</strong> dropping on{' '}
+                              <strong className="text-sky-300">{formatEpisodeAirDate(nextEp.airDate, nextEp.airstamp, userTz, media?.networkTimezone)}</strong>
+                              {cd.label ? ` (${cd.label})` : null}
+                            </>
+                          );
+                        })()}
                       </span>
                     </div>
                   </div>
@@ -2691,6 +2699,8 @@ export default function MediaDetailModal({
                   {currentSeasonEpisodes.map(ep => {
                     const isWatched = ep.isWatched === 1;
                     const isExpanded = !!expandedEpisodes[ep.id];
+                    const isAired = isEpisodeAired(ep, media?.networkTimezone, undefined, episodes);
+                    const isUndatedFuture = !ep.airDate && !ep.airstamp && !isAired;
 
                     return (
                       <div
@@ -2718,20 +2728,22 @@ export default function MediaDetailModal({
                                   {ep.title}
                                 </span>
                               </div>
-                              {(ep.airDate || (ep.runtime && ep.runtime > 0)) && (
+                              {(ep.airDate || isUndatedFuture || (ep.runtime && ep.runtime > 0)) && (
                                 <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-[var(--text-secondary)]">
-                                  {ep.airDate && (
+                                  {ep.airDate ? (
                                     <span>
-                                      {isEpisodeAired(ep, media?.networkTimezone) ? 'Aired: ' : 'Drops: '}
+                                      {isAired ? 'Aired: ' : 'Drops: '}
                                       {formatEpisodeAirDate(ep.airDate, ep.airstamp, userTz, media?.networkTimezone)}
                                     </span>
-                                  )}
+                                  ) : isUndatedFuture ? (
+                                    <span className="text-[var(--text-secondary)] opacity-75 italic">Air date TBA</span>
+                                  ) : null}
                                   {ep.runtime && ep.runtime > 0 ? (
                                     <span className="font-mono text-zinc-400">
-                                      {ep.airDate ? '• ' : ''}{ep.runtime}m
+                                      {(ep.airDate || isUndatedFuture) ? '• ' : ''}{ep.runtime}m
                                     </span>
                                   ) : null}
-                                  {ep.airDate && !isEpisodeAired(ep, media?.networkTimezone) && (
+                                  {ep.airDate && !isAired && (
                                     <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-400 font-medium text-[10px] border border-sky-500/30">
                                       {getEpisodeCountdown(ep.airDate, ep.airstamp, media?.networkTimezone).label}
                                     </span>

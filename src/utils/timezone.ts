@@ -120,13 +120,23 @@ export function getEpisodeDropTimestamp(
   }
 }
 
+export interface EpisodeAirCheckContext {
+  seasonNumber?: number;
+  episodeNumber?: number;
+  airDate?: string;
+  airstamp?: string | null;
+}
+
 /**
  * Determine whether an episode has officially aired, with DST awareness and timezone conversion.
+ * When `allEpisodes` is provided, undated (TBA) episodes in unpremiered seasons or following
+ * an un-aired episode are treated as un-aired rather than defaulting to aired.
  */
 export function isEpisodeAired(
-  episode: { airDate?: string; airstamp?: string | null },
+  episode: EpisodeAirCheckContext,
   networkTz: string = 'America/New_York',
-  nowTime?: number | Date
+  nowTime?: number | Date,
+  allEpisodes?: EpisodeAirCheckContext[]
 ): boolean {
   const now = typeof nowTime === 'number'
     ? nowTime
@@ -135,11 +145,56 @@ export function isEpisodeAired(
     : Date.now();
 
   const dropTimestamp = getEpisodeDropTimestamp(episode.airDate, episode.airstamp, networkTz);
-  if (dropTimestamp === null) {
-    return true; // Assume aired if no valid air date is recorded
+  if (dropTimestamp !== null) {
+    return now >= dropTimestamp;
   }
 
-  return now >= dropTimestamp;
+  if (
+    allEpisodes &&
+    allEpisodes.length > 0 &&
+    episode.seasonNumber !== undefined &&
+    episode.episodeNumber !== undefined
+  ) {
+    const epSeason = Number(episode.seasonNumber);
+    const epNum = Number(episode.episodeNumber);
+
+    let hasEarlierFuture = false;
+    let hasSameSeasonFuture = false;
+    let hasSameOrLaterAired = false;
+    let hasStrictlyLaterAired = false;
+
+    for (const other of allEpisodes) {
+      if (other.seasonNumber === undefined || other.episodeNumber === undefined) continue;
+      const otherSeason = Number(other.seasonNumber);
+      const otherNum = Number(other.episodeNumber);
+      if (otherSeason === epSeason && otherNum === epNum) continue;
+
+      const otherDrop = getEpisodeDropTimestamp(other.airDate, other.airstamp, networkTz);
+      if (otherDrop === null) continue;
+
+      const isStrictlyLater = otherSeason > epSeason || (otherSeason === epSeason && otherNum > epNum);
+      const isStrictlyEarlier = otherSeason < epSeason || (otherSeason === epSeason && otherNum < epNum);
+
+      if (isStrictlyLater && otherDrop <= now) {
+        hasStrictlyLaterAired = true;
+      } else if (isStrictlyEarlier && otherDrop > now) {
+        hasEarlierFuture = true;
+      }
+
+      if (otherSeason === epSeason) {
+        if (otherDrop > now) hasSameSeasonFuture = true;
+        else hasSameOrLaterAired = true;
+      } else if (otherSeason > epSeason && otherDrop <= now) {
+        hasSameOrLaterAired = true;
+      }
+    }
+
+    if (hasStrictlyLaterAired) return true;
+    if (hasEarlierFuture) return false;
+    if (hasSameSeasonFuture && !hasSameOrLaterAired) return false;
+  }
+
+  return true; // Assume aired if no valid air date is recorded
 }
 
 /**

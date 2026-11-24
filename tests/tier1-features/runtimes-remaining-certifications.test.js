@@ -5,6 +5,7 @@ import {
   resetDatabase,
   getDurationModule,
   getRegionModule,
+  getUpcomingModule,
   mockFetch,
   restoreFetch
 } from '../helpers/setup.js';
@@ -445,6 +446,81 @@ describe('Tier 1: Media Runtimes, Episode Durations, Remaining TV Watch Time & C
       // Date only
       const formattedDateOnly = formatEpisodeAirDate('2027-05-18', null, 'America/New_York');
       assert.ok(formattedDateOnly.includes('2027'), `Expected date-only format to include 2027: ${formattedDateOnly}`);
+    });
+
+    it('keeps caught_up status, 0m remaining, and upcoming filter behavior when future season adds undated TBA episodes (Issue #57)', async () => {
+      const { saveMediaItem, backfillMissingMediaMetadata, db } = await getDbModule();
+      const { shouldShowItemForUpcomingFilter } = await getUpcomingModule();
+
+      const now = new Date();
+      const pastDate = new Date(now.getTime() - 60 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+      const futureDate = new Date(now.getTime() + 14 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+      // Model Only Murders in the Building: 50 watched S1-S5 + S6E1 in 14 days + S6E2-E10 with blank airDate
+      const omibEpisodes = [];
+      for (let s = 1; s <= 5; s++) {
+        for (let e = 1; e <= 10; e++) {
+          omibEpisodes.push({
+            seasonNumber: s,
+            episodeNumber: e,
+            airDate: pastDate,
+            runtime: 36,
+            isWatched: 1
+          });
+        }
+      }
+      omibEpisodes.push({
+        seasonNumber: 6,
+        episodeNumber: 1,
+        airDate: futureDate,
+        runtime: 36,
+        isWatched: 0
+      });
+      for (let e = 2; e <= 10; e++) {
+        omibEpisodes.push({
+          seasonNumber: 6,
+          episodeNumber: e,
+          airDate: '',
+          runtime: 36,
+          isWatched: 0
+        });
+      }
+
+      const savedShow = await saveMediaItem({
+        title: 'Only Murders in the Building',
+        type: 'tv',
+        source: 'tmdb',
+        externalId: 107113,
+        tmdbId: 107113,
+        airStatus: 'Returning Series',
+        runtime: 36,
+        networkTimezone: 'America/New_York'
+      }, omibEpisodes);
+
+      assert.equal(savedShow.status, 'caught_up');
+      assert.equal(savedShow.airedEpisodesCount, 50);
+      assert.equal(savedShow.watchedEpisodesCount, 50);
+      assert.equal(savedShow.remainingRuntimeMinutes, 0);
+      assert.equal(savedShow.nextEpisodeSeason, 6);
+      assert.equal(savedShow.nextEpisodeNumber, 1);
+
+      // Should remain hidden under both Next 7 Days and Upcoming Hidden filters
+      assert.equal(shouldShowItemForUpcomingFilter(savedShow, 'next_n_days', 7, now), false);
+      assert.equal(shouldShowItemForUpcomingFilter(savedShow, 'hide_all', 7, now), false);
+      assert.equal(shouldShowItemForUpcomingFilter(savedShow, 'next_n_days', 30, now), true);
+
+      // Verify backfill heals an already-corrupted record in IndexedDB
+      await db.media.update(savedShow.id, {
+        status: 'watching',
+        airedEpisodesCount: 59,
+        remainingRuntimeMinutes: 324
+      });
+      const healedCount = await backfillMissingMediaMetadata();
+      assert.equal(healedCount, 1);
+      const healedShow = await db.media.get(savedShow.id);
+      assert.equal(healedShow.status, 'caught_up');
+      assert.equal(healedShow.airedEpisodesCount, 50);
+      assert.equal(healedShow.remainingRuntimeMinutes, 0);
     });
   });
 });

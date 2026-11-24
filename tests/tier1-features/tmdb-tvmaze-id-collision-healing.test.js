@@ -651,4 +651,87 @@ describe('Tier 1: TMDB -> TVMaze ID Collision Protection & Automatic Library Sel
       globalThis.fetch = originalFetch;
     }
   });
+
+  test('healCorruptedTmdbShows should NOT trigger collision heal when a TMDB show only gains new un-aired future episodes (Issue #57)', async () => {
+    const { db, saveMediaItem, healCorruptedTmdbShows, setSetting } = await getDbModule();
+    await setSetting('tmdb_api_key', 'mock_api_key');
+
+    const pastDate = new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+    const futureDate = new Date(Date.now() + 14 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+    // Existing show has 10 aired episodes + S2E1 upcoming (11 total), verified TVMaze ID 48830
+    const existingEps = [];
+    for (let e = 1; e <= 10; e++) {
+      existingEps.push({ seasonNumber: 1, episodeNumber: e, title: `S1 Ep ${e}`, airDate: pastDate, isWatched: 1 });
+    }
+    existingEps.push({ seasonNumber: 2, episodeNumber: 1, title: 'S2 Premiere', airDate: futureDate, isWatched: 0 });
+
+    await saveMediaItem({
+      id: 'media_omib_no_false_heal',
+      title: 'Only Murders in the Building',
+      type: 'tv',
+      source: 'tmdb',
+      externalId: 107113,
+      tmdbId: 107113,
+      tvmazeId: 48830,
+      imdbId: 'tt11691774',
+      airStatus: 'Returning Series'
+    }, existingEps);
+
+    // Upstream TMDB expands Season 2 from 1 episode to 10 episodes (9 new undated future episodes)
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/tv/107113?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            name: 'Only Murders in the Building',
+            status: 'Returning Series',
+            external_ids: { imdb_id: 'tt11691774' },
+            seasons: [{ season_number: 1 }, { season_number: 2 }]
+          })
+        };
+      }
+      if (urlStr.includes('/tv/107113/season/1')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            episodes: Array.from({ length: 10 }, (_, idx) => ({
+              season_number: 1,
+              episode_number: idx + 1,
+              name: `S1 Ep ${idx + 1}`,
+              air_date: pastDate
+            }))
+          })
+        };
+      }
+      if (urlStr.includes('/tv/107113/season/2')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            episodes: Array.from({ length: 10 }, (_, idx) => ({
+              season_number: 2,
+              episode_number: idx + 1,
+              name: idx === 0 ? 'S2 Premiere' : `Episode ${idx + 1}`,
+              air_date: idx === 0 ? futureDate : ''
+            }))
+          })
+        };
+      }
+      return { ok: false, status: 404 };
+    };
+
+    try {
+      const healResult = await healCorruptedTmdbShows();
+      assert.equal(healResult.healedCount, 0, 'Must not falsely report collision heal for newly announced future episodes');
+      const storedAfter = await db.media.get('media_omib_no_false_heal');
+      assert.equal(storedAfter.status, 'caught_up');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

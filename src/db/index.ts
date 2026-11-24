@@ -160,7 +160,7 @@ export async function saveMediaItem(
     if (storedEpisodes.length > 0 && (mediaItem.type === 'tv' || existingMedia?.type === 'tv')) {
       status = computeAutoStatus(status, storedEpisodes, mediaItem.airStatus || existingMedia?.airStatus, 'tv', networkTz);
 
-      const airedEpisodes = storedEpisodes.filter(e => isEpisodeAired(e, networkTz) && (e.airDate || e.airstamp));
+      const airedEpisodes = storedEpisodes.filter(e => isEpisodeAired(e, networkTz, undefined, storedEpisodes) && (e.airDate || e.airstamp));
       if (airedEpisodes.length > 0) {
         airedEpisodes.sort((a, b) => {
           const dateA = a.airDate || (a.airstamp ? a.airstamp.slice(0, 10) : '');
@@ -171,17 +171,11 @@ export async function saveMediaItem(
         lastAiredDate = airedEpisodes[0].airDate || (airedEpisodes[0].airstamp ? airedEpisodes[0].airstamp.slice(0, 10) : null);
       }
 
-      const nextUnaired = storedEpisodes
-        .slice()
-        .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)
-        .find(e => !isEpisodeAired(e, networkTz));
-
-      if (nextUnaired) {
-        nextAirDate = nextUnaired.airDate || null;
-        nextAirstamp = nextUnaired.airstamp || null;
-        nextEpisodeSeason = nextUnaired.seasonNumber;
-        nextEpisodeNumber = nextUnaired.episodeNumber;
-      }
+      const nextInfo = getNextUnairedEpisodeInfo(storedEpisodes, networkTz);
+      nextAirDate = nextInfo.nextAirDate;
+      nextAirstamp = nextInfo.nextAirstamp;
+      nextEpisodeSeason = nextInfo.nextEpisodeSeason;
+      nextEpisodeNumber = nextInfo.nextEpisodeNumber;
     } else {
       lastAiredDate = mediaItem.releaseDate || (mediaItem.year && mediaItem.year !== 'N/A' ? `${mediaItem.year}-01-01` : null);
     }
@@ -228,7 +222,7 @@ export async function saveMediaItem(
     const isTv = (mediaItem.type || existingMedia?.type) === 'tv';
     const airedEpisodesCount = isTv
       ? (storedEpisodes && storedEpisodes.length > 0
-          ? storedEpisodes.filter(e => isEpisodeAired(e, networkTz)).length
+          ? storedEpisodes.filter(e => isEpisodeAired(e, networkTz, undefined, storedEpisodes)).length
           : (mediaItem.airedEpisodesCount ?? existingMedia?.airedEpisodesCount ?? totalEpisodes))
       : undefined;
 
@@ -403,10 +397,11 @@ export async function getEpisodesForMedia(mediaId: string): Promise<EpisodeItem[
 }
 
 function getNextUnairedEpisodeInfo(episodes: EpisodeItem[], networkTz?: string) {
-  const nextUnaired = episodes
+  const unaired = episodes
     .slice()
     .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)
-    .find(e => !isEpisodeAired(e, networkTz));
+    .filter(e => !isEpisodeAired(e, networkTz, undefined, episodes));
+  const nextUnaired = unaired.find(e => e.airDate || e.airstamp) || unaired[0];
 
   return {
     nextAirDate: nextUnaired ? (nextUnaired.airDate || null) : null,
@@ -449,8 +444,8 @@ export function computeAutoStatus(
   const isOngoing = airStatus === 'Returning Series' || airStatus === 'Running' || airStatus === 'In Production';
 
   // An episode has aired if it has past release timestamp or airDate
-  const airedEpisodes = episodes.filter(e => isEpisodeAired(e, networkTz));
-  const futureEpisodes = episodes.filter(e => !isEpisodeAired(e, networkTz));
+  const airedEpisodes = episodes.filter(e => isEpisodeAired(e, networkTz, undefined, episodes));
+  const futureEpisodes = episodes.filter(e => !isEpisodeAired(e, networkTz, undefined, episodes));
   const unwatchedAiredEpisodes = airedEpisodes.filter(e => e.isWatched !== 1);
 
   // 1. If all known episodes are watched:
@@ -511,7 +506,7 @@ export async function toggleEpisodeWatched(
     if (media) {
       const status = computeAutoStatus(media.status, allEps, media.airStatus, media.type, media.networkTimezone);
       const nextInfo = getNextUnairedEpisodeInfo(allEps, media.networkTimezone);
-      const airedEpisodesCount = allEps.filter(e => isEpisodeAired(e, media.networkTimezone)).length;
+      const airedEpisodesCount = allEps.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, allEps)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, status },
         allEps
@@ -572,7 +567,7 @@ export async function setExactProgress(
     if (media) {
       const status = computeAutoStatus(media.status, updatedEpisodes, media.airStatus, media.type, media.networkTimezone);
       const nextInfo = getNextUnairedEpisodeInfo(updatedEpisodes, media.networkTimezone);
-      const airedEpisodesCount = updatedEpisodes.filter(e => isEpisodeAired(e, media.networkTimezone)).length;
+      const airedEpisodesCount = updatedEpisodes.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, updatedEpisodes)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, currentSeason: targetSeason, currentEpisode: targetEpisode, status },
         updatedEpisodes
@@ -629,7 +624,7 @@ export async function markEpisodesUpToWatched(
     if (media) {
       const status = computeAutoStatus(media.status, updatedEpisodes, media.airStatus, media.type, media.networkTimezone);
       const nextInfo = getNextUnairedEpisodeInfo(updatedEpisodes, media.networkTimezone);
-      const airedEpisodesCount = updatedEpisodes.filter(e => isEpisodeAired(e, media.networkTimezone)).length;
+      const airedEpisodesCount = updatedEpisodes.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, updatedEpisodes)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, currentSeason: targetSeason, currentEpisode: targetEpisode, status },
         updatedEpisodes
@@ -690,7 +685,7 @@ export async function setSeasonWatched(
     if (media) {
       const status = computeAutoStatus(media.status, allEps, media.airStatus, media.type, media.networkTimezone);
       const nextInfo = getNextUnairedEpisodeInfo(allEps, media.networkTimezone);
-      const airedEpisodesCount = allEps.filter(e => isEpisodeAired(e, media.networkTimezone)).length;
+      const airedEpisodesCount = allEps.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, allEps)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, currentSeason, currentEpisode, status },
         allEps
@@ -726,7 +721,7 @@ export async function backfillMissingMediaMetadata(): Promise<number> {
     const nextInfo = getNextUnairedEpisodeInfo(episodes, show.networkTimezone);
     const newStatus = computeAutoStatus(show.status, episodes, show.airStatus, 'tv', show.networkTimezone);
 
-    const allAiredEpisodes = episodes.filter(e => isEpisodeAired(e, show.networkTimezone));
+    const allAiredEpisodes = episodes.filter(e => isEpisodeAired(e, show.networkTimezone, undefined, episodes));
     const airedEpisodes = allAiredEpisodes.filter(e => e.airDate || e.airstamp);
     const airedCount = allAiredEpisodes.length;
     let computedLastAired: string | null = null;
@@ -740,7 +735,7 @@ export async function backfillMissingMediaMetadata(): Promise<number> {
       computedLastAired = airedEpisodes[0].airDate || (airedEpisodes[0].airstamp ? airedEpisodes[0].airstamp.slice(0, 10) : null);
     }
 
-    const runtimes = calculateSeriesRuntimes({ ...show, airedEpisodesCount: airedCount }, episodes);
+    const runtimes = calculateSeriesRuntimes({ ...show, status: newStatus, airedEpisodesCount: airedCount }, episodes);
     const hasRuntimeChange =
       show.remainingRuntimeMinutes !== runtimes.remainingMinutes ||
       show.totalRuntimeMinutes !== runtimes.totalMinutes;
@@ -767,6 +762,10 @@ export async function backfillMissingMediaMetadata(): Promise<number> {
       });
       updatedCount++;
     }
+  }
+
+  if (updatedCount > 0) {
+    notifyLocalMutation();
   }
 
   return updatedCount;
@@ -1422,10 +1421,13 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
       }
 
       const authKeys = new Set(authEpisodes.map(e => `${e.seasonNumber}_${e.episodeNumber}`));
+      const existingKeys = new Set(existingEpisodes.map(e => `${e.seasonNumber}_${e.episodeNumber}`));
       const phantomEpisodes = existingEpisodes.filter(e => !authKeys.has(`${e.seasonNumber}_${e.episodeNumber}`));
-      const hasEpisodeCountMismatch = existingEpisodes.length !== authEpisodes.length;
+      const missingAiredEpisodes = authEpisodes.filter(
+        e => !existingKeys.has(`${e.seasonNumber}_${e.episodeNumber}`) && isEpisodeAired(e, show.networkTimezone, undefined, authEpisodes)
+      );
 
-      const needsHeal = phantomEpisodes.length > 0 || hasCollidingTvmazeId || hasEpisodeCountMismatch;
+      const needsHeal = phantomEpisodes.length > 0 || hasCollidingTvmazeId || missingAiredEpisodes.length > 0;
 
       if (needsHeal) {
         const existingWatchedMap = new Map<string, { isWatched: WatchedStatus; watchedAt?: string | null }>();

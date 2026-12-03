@@ -17,6 +17,7 @@ const testFiles = [
   'path:/tier1-features/timezone-countdown.test.js',
   'path:/tier1-features/backup-tier-export.test.js',
   'path:/tier1-features/theme-system.test.js',
+  'path:/tier1-features/responsive-ui-mode.test.js',
   'path:/tier1-features/deduplication.test.js',
   'path:/tier1-features/cross-provider.test.js',
   'path:/tier1-features/sorting-release-last-aired.test.js',

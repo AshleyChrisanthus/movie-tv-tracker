@@ -8,7 +8,8 @@ import {
   Copy,
   Upload,
   Sun,
-  Moon
+  Moon,
+  CloudSun
 } from 'lucide-react';
 import {
   THEME_PRESETS,
@@ -24,16 +25,21 @@ import {
   getGenreColors,
   setGenreColor,
   getGenreTagStyle,
+  getStoredThemeMode,
+  resolveThemePolarity,
+  setThemeMode,
   hslToHex,
   rgbToHex
 } from '../styles/theme';
 import type { MediaItem, ThemeMode, ThemePreset, GenreColors } from '../types';
+import { ResponsiveSettingsPanel } from '../responsive-ui/ResponsiveSettingsPanel';
 
 export interface ThemeModalProps {
   isOpen: boolean;
   onClose: () => void;
   mediaList?: MediaItem[];
   onThemeChanged?: () => void;
+  onSelectThemeMode?: (mode: ThemeMode) => void;
 }
 
 interface ColorPickerItemProps {
@@ -49,7 +55,8 @@ export default function ThemeModal({
   isOpen,
   onClose,
   mediaList = [],
-  onThemeChanged
+  onThemeChanged,
+  onSelectThemeMode
 }: ThemeModalProps): React.JSX.Element | null {
   const [activeTab, setActiveTab] = useState<ThemeTab>('palettes');
   const [activePresetId, setActivePresetId] = useState<string>('default');
@@ -84,7 +91,7 @@ export default function ThemeModal({
   useEffect(() => {
     if (!isOpen) return;
 
-    const mode = (document.documentElement.getAttribute('data-theme') || 'dark') as ThemeMode;
+    const mode = getStoredThemeMode();
     setCurrentMode(mode);
 
     const active = getActivePreset();
@@ -138,6 +145,30 @@ export default function ThemeModal({
     )
   ).sort((a, b) => a.localeCompare(b));
 
+  const effectivePolarity = resolveThemePolarity(currentMode);
+
+  const handleSelectAppearanceMode = (mode: ThemeMode) => {
+    setCurrentMode(mode);
+    if (onSelectThemeMode) {
+      onSelectThemeMode(mode);
+    } else {
+      setThemeMode(mode);
+    }
+    const computed = getComputedStyle(document.documentElement);
+    const updated: Record<string, string> = {};
+    Object.keys(granularColors).forEach(prop => {
+      const val = computed.getPropertyValue(prop).trim();
+      if (val) updated[prop] = val;
+    });
+    setGranularColors(prev => ({ ...prev, ...updated }));
+    if (onThemeChanged) onThemeChanged();
+    showToast(
+      mode === 'responsive-ui'
+        ? 'Responsive UI atmosphere activated!'
+        : `Switched to ${mode === 'light' ? 'Light' : 'Dark'} mode`
+    );
+  };
+
   // Switch preset
   const handleSelectPreset = (preset: ThemePreset) => {
     void persistThemeSetting(ACTIVE_PRESET_KEY, preset.id);
@@ -166,7 +197,7 @@ export default function ThemeModal({
     try {
       const raw = localStorage.getItem(CUSTOM_THEME_KEY);
       const parsed = raw ? JSON.parse(raw) as Record<string, Record<string, string>> : {};
-      parsed[currentMode] = { ...(parsed[currentMode] || {}), [property]: value };
+      parsed[effectivePolarity] = { ...(parsed[effectivePolarity] || {}), [property]: value };
       void persistThemeSetting(CUSTOM_THEME_KEY, JSON.stringify(parsed));
     } catch {
       // Ignore JSON parse errors
@@ -260,9 +291,8 @@ export default function ThemeModal({
         customColors?: Record<string, Record<string, string>>;
         genreColors?: GenreColors;
       };
-      if (config.theme && (config.theme === 'dark' || config.theme === 'light')) {
-        document.documentElement.setAttribute('data-theme', config.theme);
-        void persistThemeSetting(THEME_KEY, config.theme);
+      if (config.theme && (config.theme === 'dark' || config.theme === 'light' || config.theme === 'responsive-ui')) {
+        setThemeMode(config.theme);
         setCurrentMode(config.theme);
       }
       if (config.activePreset) {
@@ -276,9 +306,11 @@ export default function ThemeModal({
         void persistThemeSetting(GENRE_COLORS_KEY, JSON.stringify(config.genreColors));
         setGenreColorsState(config.genreColors);
       }
-      applyPresetPaletteForMode(config.theme || currentMode);
-      if (config.customColors && config.customColors[config.theme || currentMode]) {
-        applyCustomThemeProperties(config.customColors[config.theme || currentMode]);
+      const nextMode = config.theme || currentMode;
+      const nextPolarity = resolveThemePolarity(nextMode);
+      applyPresetPaletteForMode(nextMode);
+      if (config.customColors && config.customColors[nextPolarity]) {
+        applyCustomThemeProperties(config.customColors[nextPolarity]);
       }
       if (onThemeChanged) onThemeChanged();
       setImportJsonText('');
@@ -322,6 +354,36 @@ export default function ThemeModal({
           >
             <X className="w-5 h-5" />
           </button>
+        </div>
+
+        {/* 3-Way Appearance Mode Selector */}
+        <div className="px-6 py-3 border-b border-[var(--border-light)] bg-[var(--bg-secondary)]/60">
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: 'light', label: 'Light', Icon: Sun },
+                { id: 'dark', label: 'Dark', Icon: Moon },
+                { id: 'responsive-ui', label: 'Responsive UI', Icon: CloudSun },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const active = currentMode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleSelectAppearanceMode(id)}
+                  className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-sm'
+                      : 'bg-[var(--bg-primary)]/70 border-[var(--border-light)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Tabs Navigation */}
@@ -375,49 +437,55 @@ export default function ThemeModal({
         {/* Modal Body */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
           
-          {/* TAB 1: PRESETS */}
+          {/* TAB 1: PRESETS & ATMOSPHERE */}
           {activeTab === 'palettes' && (
-            <div>
-              <p className="text-xs text-[var(--text-secondary)] mb-4">
-                Select a handcrafted theme family. Each preset automatically tunes dark and light modes.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {THEME_PRESETS.map(preset => {
-                  const isActive = preset.id === activePresetId;
-                  const swatches = (preset.swatches && preset.swatches[currentMode]) || (preset.swatches && preset.swatches.dark) || [];
+            <div className="space-y-5">
+              {currentMode === 'responsive-ui' && <ResponsiveSettingsPanel />}
 
-                  return (
-                    <div
-                      key={preset.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => handleSelectPreset(preset)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          handleSelectPreset(preset);
-                        }
-                      }}
-                      className={`p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
-                        isActive
-                          ? 'border-[var(--accent)] bg-[var(--accent-bg)] shadow-md ring-1 ring-[var(--accent)]'
-                          : 'border-[var(--border-light)] bg-[var(--card-bg)] hover:border-[var(--accent)] hover:-translate-y-0.5'
-                      }`}
-                    >
-                      <div className="flex h-2.5 rounded-full overflow-hidden mb-2.5 border border-black/10">
-                        {swatches.map((color, idx) => (
-                          <div key={idx} className="flex-1 h-full" style={{ backgroundColor: color }} />
-                        ))}
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-[var(--text-primary)]">{preset.name}</span>
-                        {isActive && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
-                      </div>
-                      <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">{preset.desc}</p>
-                    </div>
-                  );
-                })}
-              </div>
+              {currentMode !== 'responsive-ui' && (
+                <div>
+                  <p className="text-xs text-[var(--text-secondary)] mb-4">
+                    Select a handcrafted theme family. Each preset automatically tunes dark and light modes.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {THEME_PRESETS.map(preset => {
+                      const isActive = preset.id === activePresetId;
+                      const swatches = (preset.swatches && preset.swatches[effectivePolarity]) || (preset.swatches && preset.swatches.dark) || [];
+
+                      return (
+                        <div
+                          key={preset.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => handleSelectPreset(preset)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              handleSelectPreset(preset);
+                            }
+                          }}
+                          className={`p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
+                            isActive
+                              ? 'border-[var(--accent)] bg-[var(--accent-bg)] shadow-md ring-1 ring-[var(--accent)]'
+                              : 'border-[var(--border-light)] bg-[var(--card-bg)] hover:border-[var(--accent)] hover:-translate-y-0.5'
+                          }`}
+                        >
+                          <div className="flex h-2.5 rounded-full overflow-hidden mb-2.5 border border-black/10">
+                            {swatches.map((color, idx) => (
+                              <div key={idx} className="flex-1 h-full" style={{ backgroundColor: color }} />
+                            ))}
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-[var(--text-primary)]">{preset.name}</span>
+                            {isActive && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
+                          </div>
+                          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">{preset.desc}</p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./responsive-ui/responsive-ui.css";
 
 /* ========================================
    App Directory Design Tokens & Themes

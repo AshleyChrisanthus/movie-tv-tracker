@@ -6,12 +6,20 @@ import type {
   ThemeTokens,
   ThemePreset,
   ThemeMode,
+  ResolvedThemePolarity,
   GenreColors,
   RgbColor,
   GenreTagStyle
 } from '../types';
 import { db } from '../db';
 import { notifyLocalMutation } from '../services/cloudSync/merger';
+import {
+  calculateSolarTimeOfDay,
+  getResponsiveSurfaceTokens,
+  getSkyPolarity,
+  loadCachedWeather,
+  loadResponsiveUiConfig
+} from '../responsive-ui/atmosphereService';
 
 export const THEME_KEY = 'bingelog_theme';
 export const ACTIVE_PRESET_KEY = 'bingelog_active_preset';
@@ -50,12 +58,19 @@ export function applyThemeSettingsFromRecord(settings?: Record<string, unknown> 
 
   if (typeof settings[THEME_KEY] === 'string') {
     const val = settings[THEME_KEY] as ThemeMode;
-    if (val === 'light' || val === 'dark') {
+    if (val === 'light' || val === 'dark' || val === 'responsive-ui') {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(THEME_KEY, val);
       }
       if (typeof document !== 'undefined') {
-        document.documentElement.setAttribute('data-theme', val);
+        const polarity = resolveThemePolarity(val);
+        if (val === 'responsive-ui') {
+          document.documentElement.setAttribute('data-mode', 'responsive-ui');
+        } else {
+          document.documentElement.removeAttribute('data-mode');
+        }
+        document.documentElement.setAttribute('data-theme', polarity);
+        document.documentElement.classList?.toggle('dark', polarity === 'dark');
       }
       newMode = val;
       changed = true;
@@ -104,12 +119,12 @@ export function applyThemeSettingsFromRecord(settings?: Record<string, unknown> 
     changed = true;
   }
 
-  const finalMode = (typeof document !== 'undefined' ? (document.documentElement.getAttribute('data-theme') || 'dark') : 'dark') as ThemeMode;
+  const finalMode = getStoredThemeMode();
   if (changed) {
     applyPresetPaletteForMode(finalMode);
   }
 
-  return finalMode;
+  return newMode || finalMode;
 }
 
 export const THEME_PRESETS: ThemePreset[] = [
@@ -441,7 +456,57 @@ export function clearCustomThemeProperties(): void {
   ].forEach(prop => root.style.removeProperty(prop));
 }
 
+export function getStoredThemeMode(): ThemeMode {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === 'light' || saved === 'dark' || saved === 'responsive-ui') {
+        return saved;
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'dark';
+}
+
+export function resolveThemePolarity(mode: ThemeMode): ResolvedThemePolarity {
+  if (mode === 'light' || mode === 'dark') return mode;
+  const cfg = loadResponsiveUiConfig();
+  if (cfg.skyOverride !== 'auto') {
+    return getSkyPolarity(cfg.skyOverride);
+  }
+  const cached = loadCachedWeather();
+  return getSkyPolarity(calculateSolarTimeOfDay(cached));
+}
+
+export function applyResponsiveUiPalette(polarity: ResolvedThemePolarity): void {
+  clearCustomThemeProperties();
+  applyCustomThemeProperties(getResponsiveSurfaceTokens(polarity));
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(CUSTOM_THEME_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          const overrides = (parsed as Record<string, Record<string, string>>)[polarity] || (parsed as Record<string, string>);
+          if (overrides && typeof overrides === 'object') {
+            applyCustomThemeProperties(overrides);
+          }
+        }
+      }
+    }
+  } catch {
+    // Ignore JSON parse errors
+  }
+}
+
 export function applyPresetPaletteForMode(mode: ThemeMode = 'dark'): void {
+  if (mode === 'responsive-ui') {
+    applyResponsiveUiPalette(resolveThemePolarity('responsive-ui'));
+    return;
+  }
   const preset = getActivePreset();
   const colors = preset[mode] || preset.dark;
   clearCustomThemeProperties();
@@ -466,24 +531,52 @@ export function applyPresetPaletteForMode(mode: ThemeMode = 'dark'): void {
   }
 }
 
-export function initTheme(): void {
-  const saved = typeof localStorage !== 'undefined' ? localStorage.getItem(THEME_KEY) : null;
-  const theme: ThemeMode = saved === 'light' ? 'light' : 'dark';
+export function setThemeMode(mode: ThemeMode): ThemeMode {
   if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    if (mode === 'responsive-ui') {
+      const polarity = resolveThemePolarity('responsive-ui');
+      root.setAttribute('data-mode', 'responsive-ui');
+      root.setAttribute('data-theme', polarity);
+      root.classList?.toggle('dark', polarity === 'dark');
+    } else {
+      root.removeAttribute('data-mode');
+      root.setAttribute('data-theme', mode);
+      root.classList?.toggle('dark', mode === 'dark');
+    }
+  }
+  void persistThemeSetting(THEME_KEY, mode);
+  applyPresetPaletteForMode(mode);
+  return mode;
+}
+
+export function initTheme(): ThemeMode {
+  const theme = getStoredThemeMode();
+  if (typeof document !== 'undefined') {
+    const polarity = resolveThemePolarity(theme);
+    if (theme === 'responsive-ui') {
+      document.documentElement.setAttribute('data-mode', 'responsive-ui');
+    } else {
+      document.documentElement.removeAttribute('data-mode');
+    }
+    document.documentElement.setAttribute('data-theme', polarity);
+    document.documentElement.classList?.toggle('dark', polarity === 'dark');
   }
   applyPresetPaletteForMode(theme);
+  return theme;
 }
 
 export function toggleThemeMode(): ThemeMode {
   const current = (typeof document !== 'undefined' ? document.documentElement.getAttribute('data-theme') : 'dark') || 'dark';
-  const next: ThemeMode = current === 'dark' ? 'light' : 'dark';
-  if (typeof document !== 'undefined') {
-    document.documentElement.setAttribute('data-theme', next);
-  }
-  void persistThemeSetting(THEME_KEY, next);
-  applyPresetPaletteForMode(next);
-  return next;
+  const next: ResolvedThemePolarity = current === 'dark' ? 'light' : 'dark';
+  return setThemeMode(next) as ResolvedThemePolarity;
+}
+
+export function cycleThemeMode(): ThemeMode {
+  const current = getStoredThemeMode();
+  const next: ThemeMode =
+    current === 'dark' ? 'light' : current === 'light' ? 'responsive-ui' : 'dark';
+  return setThemeMode(next);
 }
 
 export function getGenreColors(): GenreColors {

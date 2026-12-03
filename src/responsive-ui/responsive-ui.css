@@ -1,0 +1,189 @@
+/* ==========================================================================
+   Responsive UI Mode — BingeLog Painterly Sky, Squircle Radii & Glass Surfaces
+   Scoped strictly to html[data-mode="responsive-ui"]
+   ========================================================================== */
+
+html[data-mode="responsive-ui"] {
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif;
+  --radius: 24px;
+  --radius-sm: 14px;
+}
+
+html[data-mode="responsive-ui"] body,
+html[data-mode="responsive-ui"] .rui-app-shell {
+  background-color: transparent !important;
+  color: var(--text-primary);
+}
+
+/* Signature Frosted Surfaces */
+html[data-mode="responsive-ui"] .rui-card,
+html[data-mode="responsive-ui"] .apple-card,
+html[data-mode="responsive-ui"] .bingelog-media-grid > div {
+  background: rgba(255, 255, 255, 0.68);
+  background-color: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(24px) saturate(150%);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
+  border-radius: 26px;
+}
+
+html[data-mode="responsive-ui"][data-theme="dark"] .rui-card,
+html[data-mode="responsive-ui"][data-theme="dark"] .apple-card,
+html[data-mode="responsive-ui"][data-theme="dark"] .bingelog-media-grid > div {
+  background: rgba(15, 23, 42, 0.58);
+  background-color: rgba(15, 23, 42, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.36);
+}
+
+/* Pills & Filter Strips */
+html[data-mode="responsive-ui"] .rui-pill {
+  background: rgba(255, 255, 255, 0.56);
+  background-color: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+html[data-mode="responsive-ui"][data-theme="dark"] .rui-pill {
+  background: rgba(15, 23, 42, 0.52);
+  background-color: rgba(15, 23, 42, 0.52);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+}
+
+/* Floating Sheets & Modals */
+html[data-mode="responsive-ui"] .rui-sheet,
+html[data-mode="responsive-ui"] .fixed.inset-0 > div.rounded-2xl,
+html[data-mode="responsive-ui"] .fixed.inset-0 > div.rounded-3xl {
+  background: rgba(255, 255, 255, 0.88);
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(36px) saturate(160%);
+  -webkit-backdrop-filter: blur(36px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.18);
+  border-radius: 32px;
+}
+
+html[data-mode="responsive-ui"][data-theme="dark"] .rui-sheet,
+html[data-mode="responsive-ui"][data-theme="dark"] .fixed.inset-0 > div.rounded-2xl,
+html[data-mode="responsive-ui"][data-theme="dark"] .fixed.inset-0 > div.rounded-3xl {
+  background: rgba(15, 21, 35, 0.9);
+  background-color: rgba(15, 21, 35, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.55);
+}
+
+html[data-mode="responsive-ui"] .apple-btn {
+  border-radius: 9999px;
+}
+
+/* Floating Pill Desktop Header */
+@media (min-width: 768px) {
+  html[data-mode="responsive-ui"] header.sticky {
+    top: 12px;
+    width: calc(100% - 2rem);
+    max-width: 82rem;
+    margin: 12px auto 0;
+    border-radius: 28px;
+    background: rgba(255, 255, 255, 0.58);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.68);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+  }
+
+  html[data-mode="responsive-ui"][data-theme="dark"] header.sticky {
+    background: rgba(15, 23, 42, 0.56);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 32px rgba(0, 0, 0, 0.34);
+  }
+}
+
+/* Atmospheric Animations */
+@keyframes ruiRainFall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(10deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translate3d(-4vw, 110vh, 0) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+.rui-animate-rain {
+  animation: ruiRainFall 1.15s linear infinite;
+}
+
+@keyframes ruiSnowDrift {
+  0% {
+    transform: translate3d(0, -5vh, 0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(6vw, 105vh, 0);
+    opacity: 0;
+  }
+}
+
+.rui-animate-snow {
+  animation: ruiSnowDrift 7s linear infinite;
+}
+
+@keyframes ruiCloudDrift {
+  0%, 100% {
+    transform: translate3d(-2%, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(3%, -1%, 0) scale(1.04);
+  }
+}
+
+.rui-animate-cloud-drift {
+  animation: ruiCloudDrift 28s ease-in-out infinite;
+}
+
+@keyframes ruiStarTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+.rui-animate-star {
+  animation: ruiStarTwinkle 4.5s ease-in-out infinite;
+}
+
+@keyframes ruiFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rui-animate-fade-in {
+  animation: ruiFadeIn 0.22s ease-out both;
+}
+
+.rui-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.rui-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Film, Plus, Settings, Search, RefreshCw, Palette, Sun, Moon, Network, Tv, Cloud } from 'lucide-react';
+import { Film, Plus, Settings, Search, RefreshCw, Palette, Sun, Moon, CloudSun, Network, Tv, Cloud } from 'lucide-react';
 import type { ThemeMode, SyncStatus } from '../types';
+import { ResponsiveWeatherPill } from '../responsive-ui/ResponsiveWeatherPill';
 
 export interface NavbarProps {
   onOpenSearch: () => void;
@@ -214,6 +215,8 @@ export default function Navbar({
             </button>
           )}
 
+          <ResponsiveWeatherPill onOpenSettings={onOpenTheme} />
+
           {/* Customize Theme & Colors Button (App Directory Palette Button) */}
           <button
             type="button"
@@ -224,17 +227,25 @@ export default function Navbar({
             <Palette className="w-4 h-4 text-[var(--accent)]" />
           </button>
 
-          {/* Theme Light/Dark Mode Toggle Button */}
+          {/* Theme Appearance Mode Cycle Button */}
           <button
             type="button"
             onClick={onToggleTheme}
             className="p-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-all shadow-sm active:scale-95"
-            title={`Switch to ${themeMode === 'dark' ? 'Light' : 'Dark'} Mode`}
+            title={
+              themeMode === 'dark'
+                ? 'Switch to Light Mode'
+                : themeMode === 'light'
+                ? 'Switch to Responsive UI Mode'
+                : 'Switch to Dark Mode'
+            }
           >
             {themeMode === 'dark' ? (
+              <Moon className="w-4 h-4 text-[var(--accent)]" />
+            ) : themeMode === 'light' ? (
               <Sun className="w-4 h-4 text-amber-400" />
             ) : (
-              <Moon className="w-4 h-4 text-[var(--accent)]" />
+              <CloudSun className="w-4 h-4 text-[var(--accent)]" />
             )}
           </button>
 

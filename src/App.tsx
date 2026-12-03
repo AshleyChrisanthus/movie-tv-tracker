@@ -23,7 +23,10 @@ import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStat
 import { syncMediaEpisodes, runSyncQueue, getShowsEligibleForSync, fetchTMDBCollection, runStreamingSyncQueue, getMediaEligibleForStreamingSync } from './services/api';
 import { syncManager, formatSyncRelativeTime } from './services/cloudSync';
 import { getNextFranchiseMovie } from './utils/franchise';
-import { initTheme, toggleThemeMode, applyThemeSettingsFromRecord, THEME_KEY, ACTIVE_PRESET_KEY, CUSTOM_THEME_KEY, GENRE_COLORS_KEY } from './styles/theme';
+import { initTheme, cycleThemeMode, setThemeMode as applySelectedThemeMode, getStoredThemeMode, applyThemeSettingsFromRecord, THEME_KEY, ACTIVE_PRESET_KEY, CUSTOM_THEME_KEY, GENRE_COLORS_KEY } from './styles/theme';
+import { ResponsiveUiProvider } from './responsive-ui/ResponsiveUiContext';
+import { ResponsiveAtmosphere } from './responsive-ui/ResponsiveAtmosphere';
+import { ResponsiveAmbientBanner } from './responsive-ui/ResponsiveAmbientBanner';
 import { shouldShowItemForUpcomingFilter, isItemUpcoming } from './utils/upcoming';
 import { getEpisodeCountdown } from './utils/timezone';
 import { useLiveTicker } from './hooks/useLiveTicker';
@@ -226,9 +229,8 @@ export default function App(): React.JSX.Element {
 
   // Initialize theme mode, share target, and E2EE Cloud Sync on mount
   useEffect(() => {
-    initTheme();
-    const currentMode = (document.documentElement.getAttribute('data-theme') || 'dark') as ThemeMode;
-    setThemeMode(currentMode);
+    const initialMode = initTheme();
+    setThemeMode(initialMode);
 
     // Hydrate theme from Dexie if available
     db.settings.bulkGet([THEME_KEY, ACTIVE_PRESET_KEY, CUSTOM_THEME_KEY, GENRE_COLORS_KEY]).then(records => {
@@ -264,16 +266,14 @@ export default function App(): React.JSX.Element {
           const mode = applyThemeSettingsFromRecord(map);
           if (mode) setThemeMode(mode);
         } else {
-          const mode = (document.documentElement.getAttribute('data-theme') || 'dark') as ThemeMode;
-          setThemeMode(mode);
+          setThemeMode(getStoredThemeMode());
         }
       }).catch(() => {});
     });
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === THEME_KEY || e.key === ACTIVE_PRESET_KEY || e.key === CUSTOM_THEME_KEY || e.key === GENRE_COLORS_KEY) {
-        initTheme();
-        const mode = (document.documentElement.getAttribute('data-theme') || 'dark') as ThemeMode;
+        const mode = initTheme();
         setThemeMode(mode);
       }
     };
@@ -314,7 +314,12 @@ export default function App(): React.JSX.Element {
   }, []);
 
   const handleToggleTheme = (): void => {
-    const nextMode = toggleThemeMode();
+    const nextMode = cycleThemeMode();
+    setThemeMode(nextMode);
+  };
+
+  const handleSelectThemeMode = (mode: ThemeMode): void => {
+    const nextMode = applySelectedThemeMode(mode);
     setThemeMode(nextMode);
   };
 
@@ -989,7 +994,9 @@ export default function App(): React.JSX.Element {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-white transition-colors duration-200">
+    <ResponsiveUiProvider isActive={themeMode === 'responsive-ui'}>
+      <ResponsiveAtmosphere />
+      <div className="rui-app-shell relative z-10 min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-white transition-colors duration-200">
       {/* Mobile Header Bar (Issue #50) */}
       <MobileHeader
         cloudSyncStatus={cloudSyncStatus}
@@ -1058,6 +1065,7 @@ export default function App(): React.JSX.Element {
       ) : (
         <>
           <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-8 pb-28 md:pb-6 ${gridDensity === 'compact' ? 'py-3 sm:py-4' : 'py-4 sm:py-6'}`}>
+            <ResponsiveAmbientBanner />
             
             {/* Desktop Offline IndexedDB & E2EE Cloud Sync Status Strip (Issue #49) */}
             <div className="hidden md:flex mb-3 px-3 py-1.5 rounded-xl bg-[var(--bg-secondary)]/70 border border-[var(--border-light)] items-center justify-between gap-2 text-[11px]">
@@ -1610,9 +1618,9 @@ export default function App(): React.JSX.Element {
         isOpen={isThemeOpen}
         onClose={() => setIsThemeOpen(false)}
         mediaList={mediaList}
+        onSelectThemeMode={handleSelectThemeMode}
         onThemeChanged={() => {
-          const mode = (document.documentElement.getAttribute('data-theme') || 'dark') as ThemeMode;
-          setThemeMode(mode);
+          setThemeMode(getStoredThemeMode());
           void refreshLibrary();
         }}
       />
@@ -1625,6 +1633,7 @@ export default function App(): React.JSX.Element {
         mediaList={mediaList}
         onListsChanged={refreshLibrary}
       />
-    </div>
+      </div>
+    </ResponsiveUiProvider>
   );
 }

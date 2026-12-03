@@ -1,4 +1,5 @@
-export type ThemeMode = 'light' | 'dark';
+export type ResolvedThemePolarity = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'responsive-ui';
 
 export interface ThemeTokens {
   '--bg-primary': string;

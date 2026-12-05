@@ -119,10 +119,12 @@ Vite serves the development app from `index.dev.html` and includes local `/api/e
 
 ### Optional Environment Configuration
 
-You can configure a TMDB API key directly in the in-app **Settings** modal (stored locally in IndexedDB), or provide it at build/dev time via `.env`:
+You can configure a TMDB API key directly in the in-app **Settings** modal (stored locally in IndexedDB), or copy [`.env.example`](./.env.example) to a gitignored `.env.local` file to pre-configure build/dev defaults:
 
 ```env
 VITE_TMDB_API_KEY=your_tmdb_api_key_here
+VITE_SYNC_WORKER_URL=https://your-sync-worker.your-subdomain.workers.dev
+VITE_LIVE_PWA_URL=https://your-app-url.example.com
 ```
 
 ### Building the Standalone & PWA Bundle
@@ -142,7 +144,7 @@ All encryption and decryption happen in the browser before any payload leaves yo
 1. **Cloudflare Worker + KV (Recommended)**
    - Deploy [`server/cloudflare-sync-worker.js`](./server/cloudflare-sync-worker.js) to Cloudflare Workers.
    - Create a Cloudflare KV namespace named `SYNC_VAULTS` and bind it to the worker variable `SYNC_VAULTS`.
-   - Point BingeLog's Cloud Sync custom endpoint to your deployed worker URL (e.g. `https://your-sync-worker.workers.dev`). The worker exposes `GET` and `PUT /api/vault/:vaultId` with CORS support and 180-day KV TTL retention.
+   - Point BingeLog's Cloud Sync custom endpoint to your deployed worker URL (e.g. `https://your-sync-worker.workers.dev`) directly in the **Cloud Sync** modal, or set `VITE_SYNC_WORKER_URL` in your gitignored `.env.local`. The worker exposes `GET` and `PUT /api/vault/:vaultId` with CORS support and 180-day KV TTL retention.
 
 2. **Supabase**
    - Create the backing table in your Supabase project:

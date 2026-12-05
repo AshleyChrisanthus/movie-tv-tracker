@@ -55,7 +55,7 @@ export default function CloudSyncModal({
   const [supabaseUrl, setSupabaseUrl] = useState<string>('');
   const [supabaseAnonKey, setSupabaseAnonKey] = useState<string>('');
   const [passphrase, setPassphrase] = useState<string>('');
-  const [showAdvancedProvider, setShowAdvancedProvider] = useState<boolean>(false);
+  const [showAdvancedProvider, setShowAdvancedProvider] = useState<boolean>(!DEFAULT_CLOUDFLARE_WORKER_URL);
 
   const [pairingInput, setPairingInput] = useState<string>('');
   const [isWorking, setIsWorking] = useState<boolean>(false);
@@ -555,7 +555,7 @@ export default function CloudSyncModal({
                               type="text"
                               value={customEndpoint}
                               onChange={(e) => setCustomEndpoint(e.target.value)}
-                              placeholder={DEFAULT_CLOUDFLARE_WORKER_URL}
+                              placeholder={DEFAULT_CLOUDFLARE_WORKER_URL || 'https://your-sync-worker.your-subdomain.workers.dev'}
                               className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
                             />
                             <input
@@ -634,7 +634,7 @@ export default function CloudSyncModal({
                       rows={2}
                       value={pairingInput}
                       onChange={(e) => setPairingInput(e.target.value)}
-                      placeholder="https://scarlet-oyster-rs75.here.now/#sync=v1:..."
+                      placeholder="https://your-app-url.example.com/#sync=v1:..."
                       className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent)]"
                     />
                   </div>

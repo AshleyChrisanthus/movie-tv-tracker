@@ -3,7 +3,7 @@
 # Feature: Implement Stitch Mobile Media Details Bottom Sheet & Episode Tracker
 
 ## 📌 Summary
-Redesign `MediaDetailModal` for mobile viewports (`< 768px`) into a native-feeling **Mobile Media Details Bottom Sheet** matching the Google Stitch exploration (`web application/stitch/projects/12735524155587802631/screens/de0758698ba340bcb714c4017cdf2793`).
+Redesign `MediaDetailModal` for mobile viewports (`< 768px`) into a native-feeling **Mobile Media Details Bottom Sheet** matching the Google Stitch exploration.
 
 Includes a top navigation bar, swipeable sheet header with Franchise Canvas & Share shortcuts, compact side-by-side poster & metadata hero, scrollable status pills, a prominent **"Current Pace"** progress card with full-width `+1 Ep (S5 E3)` primary CTA and next-episode air countdown, horizontal season selector pills, touch-friendly episode cards (`Watched`, `Up Next • ✓ Log`, `Unwatched`), streaming pills, and a sticky IndexedDB status footer.
 
@@ -66,7 +66,7 @@ Includes a top navigation bar, swipeable sheet header with Franchise Canvas & Sh
       - Left: Circular clock icon (`Clock` in accent blue).
       - Center:
         - Title line: `S5 E3: "Parent Conference"` (bold white).
-        - Subtitle line: `Airs tomorrow at 9:00 PM EST • In 23h 14m` (localized via [src/utils/timezone.ts](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/utils/timezone.ts)).
+        - Subtitle line: `Airs tomorrow at 9:00 PM EST • In 23h 14m` (localized via [src/utils/timezone.ts](../../src/utils/timezone.ts)).
       - Right: Bell icon (`Bell`).
 
 ### 5. "Season Episodes" Horizontal Pill Tabs & Episode Log List (TV Shows)

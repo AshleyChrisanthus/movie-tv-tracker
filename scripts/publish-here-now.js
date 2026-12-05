@@ -93,11 +93,11 @@ export async function publishHereNow(targetSlugArg) {
     }
   }
 
-  const existingSlug = targetSlugArg || Object.keys(state.publishes || {})[0] || 'oaken-lasso-3vh8';
+  const existingSlug = targetSlugArg || process.env.HERENOW_SLUG || Object.keys(state.publishes || {})[0] || '';
   const existingVersion = state.publishes?.[existingSlug]?.versionId;
 
   const totalBytes = filesPayload.reduce((sum, f) => sum + f.size, 0);
-  console.log(`[here.now] Publishing ${filesPayload.length} PWA assets (${totalBytes} bytes total) to slug: ${existingSlug}...`);
+  console.log(`[here.now] Publishing ${filesPayload.length} PWA assets (${totalBytes} bytes total) to slug: ${existingSlug || '(new)'}...`);
 
   const url = existingSlug ? `https://here.now/api/v1/publish/${existingSlug}` : 'https://here.now/api/v1/publish';
   const method = existingSlug ? 'PUT' : 'POST';

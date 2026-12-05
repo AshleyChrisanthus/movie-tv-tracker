@@ -140,14 +140,14 @@ describe('Issue #48: PWA Manifest, Icons, Share Target, Offline Service Worker &
   });
 
   it('should scrub share_title, share_text, and share_url via history.replaceState on startup', () => {
-    const cleaned = scrubShareParamsFromUrl('https://oaken-lasso-3vh8.here.now/?share_title=Severance&share_url=https%3A%2F%2Fimdb.com%2Ftitle%2Ftt11280740&keep=1#top');
+    const cleaned = scrubShareParamsFromUrl('https://bingelog.example.com/?share_title=Severance&share_url=https%3A%2F%2Fimdb.com%2Ftitle%2Ftt11280740&keep=1#top');
     assert.equal(cleaned, '/?keep=1#top');
 
     let replacedUrl = null;
     const mockWin = {
       location: {
         search: '?share_title=Breaking%20Bad%20(TV%20Series%202008%E2%80%932013)%20-%20IMDb&share_url=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0903747%2F',
-        href: 'https://oaken-lasso-3vh8.here.now/?share_title=Breaking%20Bad%20(TV%20Series%202008%E2%80%932013)%20-%20IMDb&share_url=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0903747%2F'
+        href: 'https://bingelog.example.com/?share_title=Breaking%20Bad%20(TV%20Series%202008%E2%80%932013)%20-%20IMDb&share_url=https%3A%2F%2Fwww.imdb.com%2Ftitle%2Ftt0903747%2F'
       },
       document: { title: 'BingeLog' },
       history: {

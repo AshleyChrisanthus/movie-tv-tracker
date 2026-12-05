@@ -95,7 +95,7 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
 
     // Test QR SVG generator with a full pairing URL
     const pairingUrl =
-      'https://scarlet-oyster-rs75.here.now/#sync=v1:0123456789abcdef0123456789abcdef:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq:custom:https%3A%2F%2Fapp-directory-sync.ashleychrisanthus.workers.dev';
+      'https://bingelog.example.com/#sync=v1:0123456789abcdef0123456789abcdef:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq:custom:https%3A%2F%2Fworker.example.com';
     const matrix = sync.generateQrMatrix(pairingUrl);
     assert.ok(matrix.length >= 21 && matrix.length <= 73);
     const svg = sync.generateQrSvg(pairingUrl);
@@ -115,14 +115,14 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
     const optRes = await workerModule.fetch(
       new Request('https://worker.example.com/api/vault/testvault1', {
         method: 'OPTIONS',
-        headers: { Origin: 'https://scarlet-oyster-rs75.here.now' }
+        headers: { Origin: 'https://bingelog.example.com' }
       }),
       mockEnv
     );
     assert.equal(optRes.status, 200);
     assert.equal(
       optRes.headers.get('Access-Control-Allow-Origin'),
-      'https://scarlet-oyster-rs75.here.now'
+      'https://bingelog.example.com'
     );
 
     const getMissing = await workerModule.fetch(
@@ -235,8 +235,8 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
     const hashPart = '#' + pairingUrl.split('#')[1];
     globalThis.window.location = {
       protocol: 'https:',
-      hostname: 'scarlet-oyster-rs75.here.now',
-      origin: 'https://scarlet-oyster-rs75.here.now',
+      hostname: 'bingelog.example.com',
+      origin: 'https://bingelog.example.com',
       pathname: '/',
       search: '',
       hash: hashPart
@@ -312,5 +312,28 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
     assert.equal(decryptedAfterDelete.media.length, 1);
     assert.equal(decryptedAfterDelete.media[0].title, 'Andor');
     assert.ok(decryptedAfterDelete.tombstones.some((t) => t.id === book.id && t.type === 'media'));
+  });
+
+  it('defaults worker and live PWA URLs to empty strings when env vars are unset and guards empty endpoints', async () => {
+    const sync = await getCloudSyncModule();
+    assert.equal(sync.DEFAULT_CLOUDFLARE_WORKER_URL, '');
+    assert.equal(sync.DEFAULT_LIVE_PWA_URL, '');
+
+    const locker = new sync.CustomWorkerLocker('');
+    await assert.rejects(
+      () => locker.get('vault123'),
+      /Cloud sync endpoint is not configured/
+    );
+    await assert.rejects(
+      () =>
+        locker.put('vault123', {
+          v: 1,
+          iv: 'dGVzdGl2MTIzNDU2',
+          ciphertext: 'ZW5jcnlwdGVk',
+          updatedAt: new Date().toISOString(),
+          deviceId: 'dev_1'
+        }),
+      /Cloud sync endpoint is not configured/
+    );
   });
 });

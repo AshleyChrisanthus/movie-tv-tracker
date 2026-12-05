@@ -145,6 +145,9 @@ export class CustomWorkerLocker implements CloudLockerAdapter {
   }
 
   async get(vaultId: string): Promise<EncryptedVaultEnvelope | null> {
+    if (!this.endpoint) {
+      throw new Error('Cloud sync endpoint is not configured. Open Cloud Sync settings and enter your Cloudflare Worker URL.');
+    }
     const url = `${this.endpoint}/api/vault/${encodeURIComponent(vaultId)}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -176,6 +179,9 @@ export class CustomWorkerLocker implements CloudLockerAdapter {
   }
 
   async put(vaultId: string, envelope: EncryptedVaultEnvelope): Promise<boolean> {
+    if (!this.endpoint) {
+      throw new Error('Cloud sync endpoint is not configured. Open Cloud Sync settings and enter your Cloudflare Worker URL.');
+    }
     const url = `${this.endpoint}/api/vault/${encodeURIComponent(vaultId)}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
@@ -272,7 +278,14 @@ export class SupabaseLocker implements CloudLockerAdapter {
   }
 }
 
-export const DEFAULT_CLOUDFLARE_WORKER_URL = 'https://app-directory-sync.ashleychrisanthus.workers.dev';
+const rawEnvWorkerUrl =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SYNC_WORKER_URL) ||
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VITE_SYNC_WORKER_URL ||
+  '';
+
+export const DEFAULT_CLOUDFLARE_WORKER_URL: string = String(rawEnvWorkerUrl)
+  .trim()
+  .replace(/\/+$/, '');
 
 /**
  * Factory to instantiate the appropriate adapter based on config.

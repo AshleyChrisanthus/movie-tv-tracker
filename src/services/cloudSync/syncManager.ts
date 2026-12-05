@@ -41,7 +41,14 @@ import {
 
 export const CONFIG_STORAGE_KEY = 'bingelog_sync_config_v1';
 export const DEVICE_ID_KEY = 'bingelog_device_id';
-export const DEFAULT_LIVE_PWA_URL = 'https://scarlet-oyster-rs75.here.now/';
+const rawEnvLivePwaUrl =
+  (typeof import.meta !== 'undefined' && import.meta.env?.VITE_LIVE_PWA_URL) ||
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.VITE_LIVE_PWA_URL ||
+  '';
+
+export const DEFAULT_LIVE_PWA_URL: string = String(rawEnvLivePwaUrl)
+  .trim()
+  .replace(/\/+$/, '');
 
 /**
  * Format a sync timestamp into a compact human-readable relative label
@@ -457,7 +464,7 @@ export class SyncManager {
       window.location.origin === 'null';
 
     const base = isLocal
-      ? DEFAULT_LIVE_PWA_URL
+      ? (DEFAULT_LIVE_PWA_URL ? `${DEFAULT_LIVE_PWA_URL}/` : '')
       : window.location.origin + (window.location.pathname || '/');
 
     const endpoint = this.config.customEndpoint || DEFAULT_CLOUDFLARE_WORKER_URL;

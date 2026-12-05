@@ -3,7 +3,7 @@
 # Feature: End-to-End Encrypted (E2EE) Zero-Knowledge Cloud Sync & QR Device Pairing
 
 ## 📌 Summary
-Link the Desktop Web App (both local `file://` / `localhost` and hosted) and the Mobile PWA using an **End-to-End Encrypted (E2EE) zero-knowledge cloud sync layer** modeled directly after [App-Directory Issue #58](https://github.com/AshleyChrisanthus/App-Directory/issues/58) (`src/modules/sync/*` & `server/cloudflare-sync-worker.js`).
+Link the Desktop Web App (both local `file://` / `localhost` and hosted) and the Mobile PWA using an **End-to-End Encrypted (E2EE) zero-knowledge cloud sync layer** modeled directly after App-Directory Issue #58 (`src/modules/sync/*` & `server/cloudflare-sync-worker.js`).
 
 All media items, episode watch history, book/audiobook progress, custom lists, and Franchise Canvas graphs are encrypted client-side in browser memory using **AES-GCM (256-bit)** before leaving the device, with 1-second QR code pairing between desktop and phone.
 
@@ -64,7 +64,7 @@ All media items, episode watch history, book/audiobook progress, custom lists, a
   }
   ```
 - **Conflict Resolution Rules**:
-  - **Tombstones**: Record deletions of `media`, `customLists`, and `canvases` in `localStorage` (`bingelog_sync_tombstones_v1`) whenever `deleteMediaItem`, `deleteCustomList`, or `deleteCanvas` is invoked in [src/db/index.ts](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/db/index.ts). Prune tombstones older than 30 days.
+  - **Tombstones**: Record deletions of `media`, `customLists`, and `canvases` in `localStorage` (`bingelog_sync_tombstones_v1`) whenever `deleteMediaItem`, `deleteCustomList`, or `deleteCanvas` is invoked in [src/db/index.ts](../../src/db/index.ts). Prune tombstones older than 30 days.
   - **Media Items**: Merge by `id` (and cross-provider deduplication fallback via `isMediaMatch`). Compare `updatedAt` timestamps (Last-Write-Wins); discard if a tombstone has `deletedAt >= updatedAt`.
   - **Episodes Progress**: Merge per `[mediaId + seasonNumber + episodeNumber]`. Preserve watched status and `watchedAt` timestamp from whichever side was most recently updated, recalculating parent show `watchedEpisodesCount`, `currentSeason`, `currentEpisode`, and `status` (`watching` / `caught_up` / `completed`).
   - **Custom Lists & Franchise Canvases**: Merge by `id` using `updatedAt` LWW while respecting tombstones.

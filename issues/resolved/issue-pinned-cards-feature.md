@@ -18,7 +18,7 @@ A dedicated toggle button situated **immediately to the right of the Folders dro
 ## 🖼️ User Experience & UI Specifications
 
 ### 1. Pinned View Toggle Button (In Filter Bar)
-- **Placement**: Situated directly to the right of the **Folders dropdown** (`select` element for folders/custom lists) on Row 2 of [FilterBar.tsx](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/components/FilterBar.tsx#L315-L341).
+- **Placement**: Situated directly to the right of the **Folders dropdown** (`select` element for folders/custom lists) on Row 2 of [FilterBar.tsx](../../src/components/FilterBar.tsx#L315-L341).
 - **Appearance**: Apple-inspired glassmorphism pill button matching the type and folder controls:
   - **Inactive (Hidden / Collapsed)**: Muted background (`var(--bg-tertiary)`), subtle border (`var(--border-light)`), secondary text with a pin outline icon (`Pin` from `lucide-react`).
   - **Active (Revealed / Expanded)**: Tinted accent background (`var(--accent-bg)` or `var(--accent)`), vibrant pin icon, accent border, and high-contrast text.
@@ -26,7 +26,7 @@ A dedicated toggle button situated **immediately to the right of the Folders dro
   - **Tooltip**: *"Show / hide pinned items at top of library"*.
 
 ### 2. Pinned Cards Section (Top of Library)
-- **Placement**: In [App.tsx](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/App.tsx#L734), positioned right below the `FilterBar` and right above the main media grid/list.
+- **Placement**: In [App.tsx](../../src/App.tsx#L734), positioned right below the `FilterBar` and right above the main media grid/list.
 - **Header**:
   - Title: `📌 Pinned` with item count pill.
   - Quick action: "Hide" / "Collapse" chevron button, or "Unpin all" shortcut.
@@ -56,7 +56,7 @@ A dedicated toggle button situated **immediately to the right of the Folders dro
 ## 💾 Data Architecture & Persistence
 
 ### 1. Database Schema
-- Update `MediaItem` interface in [src/types/media.ts](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/types/media.ts):
+- Update `MediaItem` interface in [src/types/media.ts](../../src/types/media.ts):
   ```typescript
   export interface MediaItem {
     // ... existing fields
@@ -64,7 +64,7 @@ A dedicated toggle button situated **immediately to the right of the Folders dro
     pinnedAt?: string; // Optional: ISO timestamp to allow ordering pinned cards by pin date
   }
   ```
-- Update Dexie database schema in [src/db/index.ts](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/db/index.ts):
+- Update Dexie database schema in [src/db/index.ts](../../src/db/index.ts):
   - Add index `isPinned` to the `media` store for fast querying.
   - Provide helper functions: `toggleMediaPinned(id: string): Promise<boolean>` and `getPinnedMedia(): Promise<MediaItem[]>`.
 - Ensure export/import backup services in `exportService.ts` and `backup.ts` preserve `isPinned`.

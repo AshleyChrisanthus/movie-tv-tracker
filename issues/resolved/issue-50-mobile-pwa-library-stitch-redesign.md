@@ -3,7 +3,7 @@
 # Feature: Implement Stitch Mobile PWA Library UI Redesign (Header, Sync Banner, "Now In Progress" Carousel, 2-Column Grid & Bottom Nav)
 
 ## 📌 Summary
-Redesign the mobile viewport (`< 768px`) of **BingeLog** to match the Google Stitch Mobile Home Screen exploration (`web application/stitch/projects/12735524155587802631/screens/277ab21abd9a4d1baf1747459fa96f1d`) while preserving the existing desktop experience on larger screens (`>= 768px`) — following the responsive approach from [App-Directory Issue #69](https://github.com/AshleyChrisanthus/App-Directory/issues/69).
+Redesign the mobile viewport (`< 768px`) of **BingeLog** to match the Google Stitch Mobile Home Screen exploration while preserving the existing desktop experience on larger screens (`>= 768px`) — following the responsive approach from App-Directory Issue #69.
 
 ---
 

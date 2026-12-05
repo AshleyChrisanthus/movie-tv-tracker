@@ -4,9 +4,9 @@
 
 ## 📌 Summary
 Complete the mobile PWA experience by implementing:
-1. **Scroll-aware auto-hiding** for the Mobile Bottom Navigation Bar and center `+` FAB when scrolling down (matching [App-Directory Issue #70](https://github.com/AshleyChrisanthus/App-Directory/issues/70)).
+1. **Scroll-aware auto-hiding** for the Mobile Bottom Navigation Bar and center `+` FAB when scrolling down (matching App-Directory Issue #70).
 2. A dedicated **Mobile `Upcoming` Tab View** (triggered from the `Upcoming` tab in the Stitch Bottom Navigation Bar) showing airing episodes and upcoming movies/books grouped chronologically.
-3. A **Mobile Folders / Custom Lists & Sort Bottom Sheet** (matching [App-Directory Issue #71](https://github.com/AshleyChrisanthus/App-Directory/issues/71)) triggered from the mobile header sliders button so mobile users can switch custom lists/folders, create lists, and change sort orders.
+3. A **Mobile Folders / Custom Lists & Sort Bottom Sheet** (matching App-Directory Issue #71) triggered from the mobile header sliders button so mobile users can switch custom lists/folders, create lists, and change sort orders.
 
 ---
 

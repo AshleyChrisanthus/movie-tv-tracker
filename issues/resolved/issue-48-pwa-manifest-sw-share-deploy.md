@@ -3,7 +3,7 @@
 # Feature: PWA Installation, Offline Service Worker, Native Share Sheet & Multi-Asset Deployment
 
 ## 📌 Summary
-Transform **BingeLog** into an installable Progressive Web App (PWA) for iOS and Android with full offline launch capability, native mobile Share Sheet integration (`share_target`), automated PWA icon generation, content-hash cache busting, and multi-asset deployment to `here.now` — following the proven architecture from [App-Directory Issue #57](https://github.com/AshleyChrisanthus/App-Directory/issues/57).
+Transform **BingeLog** into an installable Progressive Web App (PWA) for iOS and Android with full offline launch capability, native mobile Share Sheet integration (`share_target`), automated PWA icon generation, content-hash cache busting, and multi-asset deployment to `here.now` — following the proven architecture from App-Directory Issue #57.
 
 ---
 
@@ -59,7 +59,7 @@ Transform **BingeLog** into an installable Progressive Web App (PWA) for iOS and
     }
   }
   ```
-- In [src/App.tsx](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/App.tsx):
+- In [src/App.tsx](../../src/App.tsx):
   - On startup, inspect `window.location.search` for `share_title`, `share_text`, or `share_url`.
   - Extract media title or IMDb ID (`tt\d+`) / TMDB ID / Goodreads title from the shared parameters, scrub the query parameters via `history.replaceState`, and automatically open `SearchModal` pre-populated with the extracted query.
 
@@ -68,11 +68,11 @@ Transform **BingeLog** into an installable Progressive Web App (PWA) for iOS and
   - **Pre-cache assets**: `/`, `/index.html`, `/manifest.webmanifest`, and all `/icons/*.png`.
   - **Navigation requests (`req.mode === 'navigate'`)**: Network-first with automatic cache update and instant offline fallback to cached `/index.html` (supporting query params like `/?share_url=...`).
   - **Static assets**: Cache-first with background stale-while-revalidate refresh.
-- Register the service worker in [src/main.tsx](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/src/main.tsx) **only when protocol is `http:` or `https:`** so standalone local `file:///index.html` usage on desktop never throws ServiceWorker origin errors.
+- Register the service worker in [src/main.tsx](../../src/main.tsx) **only when protocol is `http:` or `https:`** so standalone local `file:///index.html` usage on desktop never throws ServiceWorker origin errors.
 - Create `scripts/cache-bust.js` to compute SHA-256 hashes of the built `index.html` and stamp `CACHE_NAME` in `sw.js` during `npm run build`.
 
 ### 5. Multi-Asset Deployment to `here.now` (`scripts/publish-here-now.js`)
-- Upgrade [scripts/publish-here-now.js](file:///c:/Users/Ashley%20Chrisanthus/Documents/antigravity/clever-noether/scripts/publish-here-now.js) (following `App-Directory/scripts/deploy_herenow.js`) to publish the complete PWA file manifest instead of only `index.html`:
+- Upgrade [scripts/publish-here-now.js](../../scripts/publish-here-now.js) (following `App-Directory/scripts/deploy_herenow.js`) to publish the complete PWA file manifest instead of only `index.html`:
   - `index.html` (`text/html; charset=utf-8`)
   - `manifest.webmanifest` (`application/manifest+json; charset=utf-8`)
   - `sw.js` (`text/javascript; charset=utf-8`)

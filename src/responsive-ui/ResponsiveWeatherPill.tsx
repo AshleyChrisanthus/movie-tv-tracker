@@ -6,6 +6,7 @@ import {
   CloudSnow,
   CloudSun,
   Droplets,
+  LocateFixed,
   MapPin,
   Moon,
   RefreshCw,
@@ -68,9 +69,12 @@ export const ResponsiveWeatherPill: React.FC<ResponsiveWeatherPillProps> = ({
     config,
     weather,
     isRefreshingWeather,
+    isDetectingLocation,
+    locationError,
     timeOfDay,
     updateConfig,
     refreshWeather,
+    detectOneTimeLocation,
   } = useResponsiveUi();
   const [isOpen, setIsOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -94,6 +98,13 @@ export const ResponsiveWeatherPill: React.FC<ResponsiveWeatherPillProps> = ({
   }, [isOpen]);
 
   if (!isActive || !config.showWeatherPill) return null;
+
+  const locBadgeLabel =
+    config.locationMode === 'manual'
+      ? 'Manual'
+      : config.locationMode === 'once'
+        ? 'Saved GPS'
+        : 'GPS';
 
   return (
     <div className="relative" ref={rootRef}>
@@ -132,19 +143,48 @@ export const ResponsiveWeatherPill: React.FC<ResponsiveWeatherPillProps> = ({
                   color: 'var(--accent)',
                 }}
               >
-                {config.locationMode === 'manual' ? 'Manual' : 'GPS'}
+                {locBadgeLabel}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => void refreshWeather()}
-              className="p-1.5 rounded-full transition-colors cursor-pointer"
-              style={{ color: 'var(--text-secondary)' }}
-              title="Refresh live weather"
-            >
-              <RefreshCw size={13} className={isRefreshingWeather ? 'animate-spin' : ''} />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {config.locationMode === 'once' && (
+                <button
+                  type="button"
+                  onClick={() => void detectOneTimeLocation()}
+                  disabled={isDetectingLocation}
+                  className="p-1.5 rounded-full transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{ color: 'var(--text-secondary)' }}
+                  title="Reload device location (One-Time GPS)"
+                  aria-label="Reload device location (One-Time GPS)"
+                >
+                  <LocateFixed size={13} className={isDetectingLocation ? 'animate-pulse' : ''} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void refreshWeather()}
+                className="p-1.5 rounded-full transition-colors cursor-pointer"
+                style={{ color: 'var(--text-secondary)' }}
+                title="Refresh live weather"
+              >
+                <RefreshCw size={13} className={isRefreshingWeather ? 'animate-spin' : ''} />
+              </button>
+            </div>
           </div>
+
+          {config.locationMode === 'once' && locationError && (
+            <div
+              role="alert"
+              className="mb-3 px-2.5 py-1.5 rounded-xl border text-[11px] leading-snug"
+              style={{
+                borderColor: 'rgba(239, 68, 68, 0.35)',
+                backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                color: '#ef4444',
+              }}
+            >
+              {locationError}
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <div>

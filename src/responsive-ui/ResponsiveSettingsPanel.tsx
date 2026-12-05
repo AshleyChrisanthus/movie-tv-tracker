@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   CloudSun,
   Compass,
+  LocateFixed,
   MapPin,
   RefreshCw,
   Search,
@@ -30,12 +31,17 @@ export const ResponsiveSettingsPanel: React.FC = () => {
     config,
     weather,
     isRefreshingWeather,
+    isDetectingLocation,
+    locationError,
     autoTimeOfDay,
     timeOfDay,
     updateConfig,
     refreshWeather,
     selectManualLocation,
+    enableManualLocationMode,
     enableAutoLocation,
+    enableOneTimeLocation,
+    detectOneTimeLocation,
   } = useResponsiveUi();
 
   const [cityQuery, setCityQuery] = useState('');
@@ -78,6 +84,13 @@ export const ResponsiveSettingsPanel: React.FC = () => {
     await selectManualLocation(loc);
   };
 
+  const activeSavedLoc =
+    config.locationMode === 'manual'
+      ? config.manualLocation
+      : config.locationMode === 'once'
+        ? config.detectedLocation
+        : null;
+
   return (
     <div
       className="p-4 rounded-2xl border space-y-4"
@@ -116,25 +129,25 @@ export const ResponsiveSettingsPanel: React.FC = () => {
       </div>
 
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span
             className="text-[11px] font-semibold uppercase tracking-wider"
             style={{ color: 'var(--text-secondary)' }}
           >
             Location Source
           </span>
-          {config.manualLocation && config.locationMode === 'manual' && (
-            <span className="text-[11px] font-medium" style={{ color: 'var(--accent)' }}>
-              {formatLocationLabel(config.manualLocation)}
+          {activeSavedLoc && (
+            <span className="text-[11px] font-medium truncate" style={{ color: 'var(--accent)' }}>
+              {formatLocationLabel(activeSavedLoc)}
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => void enableAutoLocation()}
-            className="px-3 py-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            className="px-2.5 py-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-all"
             style={
               config.locationMode === 'auto'
                 ? {
@@ -149,14 +162,36 @@ export const ResponsiveSettingsPanel: React.FC = () => {
                   }
             }
           >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Auto (Device GPS)</span>
+            <Compass className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Auto GPS</span>
           </button>
 
           <button
             type="button"
-            onClick={() => updateConfig({ locationMode: 'manual' })}
-            className="px-3 py-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            onClick={() => void enableOneTimeLocation()}
+            className="px-2.5 py-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-all"
+            style={
+              config.locationMode === 'once'
+                ? {
+                    backgroundColor: 'var(--accent)',
+                    borderColor: 'var(--accent)',
+                    color: '#ffffff',
+                  }
+                : {
+                    backgroundColor: 'var(--bg-hover)',
+                    borderColor: 'var(--border-light)',
+                    color: 'var(--text-primary)',
+                  }
+            }
+          >
+            <LocateFixed className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">One-Time GPS</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void enableManualLocationMode()}
+            className="px-2.5 py-2 rounded-xl text-xs font-medium border flex items-center justify-center gap-1.5 cursor-pointer transition-all"
             style={
               config.locationMode === 'manual'
                 ? {
@@ -171,10 +206,71 @@ export const ResponsiveSettingsPanel: React.FC = () => {
                   }
             }
           >
-            <MapPin className="w-3.5 h-3.5" />
-            <span>Manual City</span>
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Manual City</span>
           </button>
         </div>
+
+        {config.locationMode === 'once' && (
+          <div className="space-y-1.5 pt-1">
+            <div
+              className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border"
+              style={{
+                backgroundColor: 'var(--bg-primary)',
+                borderColor: 'var(--border-light)',
+              }}
+            >
+              <div className="flex flex-col gap-0.5 min-w-0">
+                <strong
+                  className="text-xs font-semibold truncate"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {config.detectedLocation
+                    ? formatLocationLabel(config.detectedLocation)
+                    : 'No GPS location saved yet.'}
+                </strong>
+                <small className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {config.detectedLocation
+                    ? 'Reused until you manually reload it'
+                    : 'Prompts device GPS once and saves your location'}
+                </small>
+              </div>
+              <button
+                type="button"
+                onClick={() => void detectOneTimeLocation()}
+                disabled={isDetectingLocation}
+                className="shrink-0 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
+                style={{
+                  backgroundColor: 'var(--bg-hover)',
+                  borderColor: 'var(--border-light)',
+                  color: 'var(--accent)',
+                }}
+              >
+                <RefreshCw className={`w-3 h-3 ${isDetectingLocation ? 'animate-spin' : ''}`} />
+                <span>
+                  {isDetectingLocation
+                    ? 'Detecting…'
+                    : config.detectedLocation
+                      ? 'Reload Location'
+                      : 'Detect Location'}
+                </span>
+              </button>
+            </div>
+            {locationError && (
+              <div
+                role="alert"
+                className="px-3 py-2 rounded-xl border text-[11px] leading-snug"
+                style={{
+                  borderColor: 'rgba(239, 68, 68, 0.35)',
+                  backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                  color: '#ef4444',
+                }}
+              >
+                {locationError}
+              </div>
+            )}
+          </div>
+        )}
 
         {config.locationMode === 'manual' && (
           <div className="space-y-1.5 pt-1">

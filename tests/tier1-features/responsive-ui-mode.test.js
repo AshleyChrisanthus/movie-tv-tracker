@@ -1,12 +1,17 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { getThemeModule, resetDatabase } from '../helpers/setup.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { getThemeModule, mockFetch, resetDatabase, restoreFetch } from '../helpers/setup.js';
 import {
   calculateSolarTimeOfDay,
   getSkyPolarity,
   loadResponsiveUiConfig,
+  resolveCityName,
+  reverseGeocodeLocation,
   saveResponsiveUiConfig,
   DEFAULT_RESPONSIVE_UI_CONFIG,
+  RESPONSIVE_UI_CONFIG_KEY,
 } from '../../src/responsive-ui/atmosphereService.ts';
 
 describe('Tier 1: Responsive UI Mode & Solar Atmosphere', () => {
@@ -99,5 +104,137 @@ describe('Tier 1: Responsive UI Mode & Solar Atmosphere', () => {
     setThemeMode('dark');
     assert.equal(document.documentElement.getAttribute('data-mode'), null);
     assert.equal(document.documentElement.getAttribute('data-theme'), 'dark');
+  });
+
+  it('persists once locationMode and detectedLocation independently and validates malformed config', () => {
+    assert.equal(DEFAULT_RESPONSIVE_UI_CONFIG.detectedLocation, null);
+
+    saveResponsiveUiConfig({
+      ...DEFAULT_RESPONSIVE_UI_CONFIG,
+      locationMode: 'once',
+      detectedLocation: {
+        name: 'Melbourne',
+        region: 'Victoria',
+        country: 'Australia',
+        lat: -37.8136,
+        lon: 144.9631,
+      },
+      manualLocation: {
+        name: 'Tokyo',
+        country: 'Japan',
+        lat: 35.6762,
+        lon: 139.6503,
+      },
+    });
+
+    const reloaded = loadResponsiveUiConfig();
+    assert.equal(reloaded.locationMode, 'once');
+    assert.deepEqual(reloaded.detectedLocation, {
+      name: 'Melbourne',
+      region: 'Victoria',
+      country: 'Australia',
+      lat: -37.8136,
+      lon: 144.9631,
+    });
+    assert.equal(reloaded.manualLocation?.name, 'Tokyo');
+
+    localStorage.setItem(
+      RESPONSIVE_UI_CONFIG_KEY,
+      JSON.stringify({
+        locationMode: 'invalid-mode',
+        manualLocation: { name: '', lat: 10, lon: 20 },
+        detectedLocation: { name: 'Sydney', lat: 'bad', lon: 151.2 },
+      })
+    );
+
+    const sanitized = loadResponsiveUiConfig();
+    assert.equal(sanitized.locationMode, 'auto');
+    assert.equal(sanitized.manualLocation, null);
+    assert.equal(sanitized.detectedLocation, null);
+  });
+
+  it('reverse-geocodes coordinates to SavedLocation and falls back cleanly on errors', async () => {
+    try {
+      mockFetch(async (url) => {
+        assert.match(url, /reverse-geocode-client/);
+        return {
+          ok: true,
+          json: async () => ({
+            city: 'Melbourne',
+            principalSubdivision: 'Victoria',
+            countryName: 'Australia',
+          }),
+        };
+      });
+
+      const melbourne = await reverseGeocodeLocation(-37.8136, 144.9631);
+      assert.deepEqual(melbourne, {
+        name: 'Melbourne',
+        region: 'Victoria',
+        country: 'Australia',
+        lat: -37.8136,
+        lon: 144.9631,
+      });
+
+      mockFetch(async () => ({
+        ok: true,
+        json: async () => ({
+          city: 'Singapore',
+          principalSubdivision: 'Singapore',
+          countryName: 'Singapore',
+        }),
+      }));
+
+      const singapore = await reverseGeocodeLocation(1.3521, 103.8198);
+      assert.deepEqual(singapore, {
+        name: 'Singapore',
+        region: undefined,
+        country: 'Singapore',
+        lat: 1.3521,
+        lon: 103.8198,
+      });
+      assert.equal(await resolveCityName(1.3521, 103.8198), 'Singapore');
+
+      mockFetch(async () => ({ ok: false, status: 503 }));
+      const httpFallback = await reverseGeocodeLocation(-33.8688, 151.2093, 'Local');
+      assert.deepEqual(httpFallback, { name: 'Local', lat: -33.8688, lon: 151.2093 });
+
+      mockFetch(async () => {
+        throw new Error('Network offline');
+      });
+      const netFallback = await reverseGeocodeLocation(-33.8688, 151.2093, 'FallbackCity');
+      assert.deepEqual(netFallback, { name: 'FallbackCity', lat: -33.8688, lon: 151.2093 });
+    } finally {
+      restoreFetch();
+    }
+  });
+
+  it('exposes One-Time GPS mode contracts in Responsive UI context, settings panel, and weather pill', () => {
+    const contextSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/responsive-ui/ResponsiveUiContext.tsx'),
+      'utf8'
+    );
+    const settingsSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/responsive-ui/ResponsiveSettingsPanel.tsx'),
+      'utf8'
+    );
+    const pillSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/responsive-ui/ResponsiveWeatherPill.tsx'),
+      'utf8'
+    );
+
+    assert.match(contextSrc, /targetConfig\.locationMode === 'once'/);
+    assert.match(contextSrc, /detectOneTimeLocation/);
+    assert.match(contextSrc, /enableOneTimeLocation/);
+    assert.match(contextSrc, /reverseGeocodeLocation/);
+
+    assert.match(settingsSrc, /One-Time GPS/);
+    assert.match(settingsSrc, /Reload Location/);
+    assert.match(settingsSrc, /Detect Location/);
+    assert.match(settingsSrc, /detectOneTimeLocation/);
+
+    assert.match(pillSrc, /Saved GPS/);
+    assert.match(pillSrc, /Reload device location \(One-Time GPS\)/);
+    assert.match(pillSrc, /detectOneTimeLocation/);
   });
 });

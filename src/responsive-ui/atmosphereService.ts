@@ -1,5 +1,6 @@
 import type {
   HourlyForecastItem,
+  LocationSourceMode,
   ResponsiveUiConfig,
   SavedLocation,
   SkyPalette,
@@ -13,6 +14,7 @@ export const RESPONSIVE_UI_WEATHER_CACHE_KEY = 'responsive_ui_weather_cache_v1';
 export const DEFAULT_RESPONSIVE_UI_CONFIG: ResponsiveUiConfig = {
   locationMode: 'auto',
   manualLocation: null,
+  detectedLocation: null,
   skyOverride: 'auto',
   weatherEffects: true,
   showWeatherPill: true,
@@ -78,6 +80,23 @@ export const DEFAULT_WEATHER: WeatherCondition = {
   ],
 };
 
+function isValidLocationMode(value: unknown): value is LocationSourceMode {
+  return value === 'auto' || value === 'once' || value === 'manual';
+}
+
+function isValidSavedLocation(value: unknown): value is SavedLocation {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Partial<SavedLocation>;
+  return (
+    typeof candidate.lat === 'number' &&
+    Number.isFinite(candidate.lat) &&
+    typeof candidate.lon === 'number' &&
+    Number.isFinite(candidate.lon) &&
+    typeof candidate.name === 'string' &&
+    candidate.name.length > 0
+  );
+}
+
 export function loadResponsiveUiConfig(): ResponsiveUiConfig {
   try {
     if (typeof localStorage === 'undefined') return { ...DEFAULT_RESPONSIVE_UI_CONFIG };
@@ -87,13 +106,13 @@ export function loadResponsiveUiConfig(): ResponsiveUiConfig {
     return {
       ...DEFAULT_RESPONSIVE_UI_CONFIG,
       ...parsed,
-      manualLocation:
-        parsed.manualLocation &&
-        typeof parsed.manualLocation.lat === 'number' &&
-        typeof parsed.manualLocation.lon === 'number' &&
-        typeof parsed.manualLocation.name === 'string'
-          ? parsed.manualLocation
-          : null,
+      locationMode: isValidLocationMode(parsed.locationMode)
+        ? parsed.locationMode
+        : DEFAULT_RESPONSIVE_UI_CONFIG.locationMode,
+      manualLocation: isValidSavedLocation(parsed.manualLocation) ? parsed.manualLocation : null,
+      detectedLocation: isValidSavedLocation(parsed.detectedLocation)
+        ? parsed.detectedLocation
+        : null,
     };
   } catch {
     return { ...DEFAULT_RESPONSIVE_UI_CONFIG };
@@ -305,21 +324,40 @@ export async function searchLocations(query: string): Promise<SavedLocation[]> {
   }
 }
 
+export async function reverseGeocodeLocation(
+  lat: number,
+  lon: number,
+  fallback: string = 'Local'
+): Promise<SavedLocation> {
+  try {
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`
+    );
+    if (!res.ok) return { name: fallback, lat, lon };
+    const data = await res.json();
+    const name = String(data.city || data.locality || data.principalSubdivision || fallback);
+    const rawRegion = data.principalSubdivision ? String(data.principalSubdivision) : undefined;
+    const region = rawRegion && rawRegion !== name ? rawRegion : undefined;
+    const country = data.countryName ? String(data.countryName) : undefined;
+    return {
+      name,
+      region,
+      country,
+      lat,
+      lon,
+    };
+  } catch {
+    return { name: fallback, lat, lon };
+  }
+}
+
 export async function resolveCityName(
   lat: number,
   lon: number,
   fallback: string = 'Local'
 ): Promise<string> {
-  try {
-    const res = await fetch(
-      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`
-    );
-    if (!res.ok) return fallback;
-    const data = await res.json();
-    return data.city || data.locality || data.principalSubdivision || fallback;
-  } catch {
-    return fallback;
-  }
+  const loc = await reverseGeocodeLocation(lat, lon, fallback);
+  return loc.name;
 }
 
 function findCurrentHourIndex(hourlyTimes: string[], currentTimeIso?: string): number {

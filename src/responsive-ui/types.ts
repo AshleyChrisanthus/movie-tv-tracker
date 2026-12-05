@@ -1,6 +1,6 @@
 export type TimeOfDay = 'dawn' | 'day' | 'goldenHour' | 'dusk' | 'night';
 
-export type LocationSourceMode = 'auto' | 'manual';
+export type LocationSourceMode = 'auto' | 'once' | 'manual';
 
 export interface SavedLocation {
   name: string;
@@ -39,6 +39,7 @@ export interface WeatherCondition {
 export interface ResponsiveUiConfig {
   locationMode: LocationSourceMode;
   manualLocation: SavedLocation | null;
+  detectedLocation: SavedLocation | null;
   skyOverride: 'auto' | TimeOfDay;
   weatherEffects: boolean;
   showWeatherPill: boolean;

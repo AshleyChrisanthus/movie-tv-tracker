@@ -27,13 +27,23 @@ import {
   ChevronDown,
   LayoutGrid,
   ArrowRight,
-  FolderPlus
+  FolderPlus,
+  Upload,
+  Download,
+  X
 } from 'lucide-react';
 import { FranchiseMediaNode } from './FranchiseMediaNode';
 import { FranchiseGroupNode } from './FranchiseGroupNode';
 import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
+import { CanvasImportModal } from './CanvasImportModal';
 import { getCanvases, saveCanvas, deleteCanvas } from '../../db';
+import {
+  serializeCanvasForExport,
+  buildCanvasExportFilename,
+  mergeCanvasGraphs,
+  type ParsedCanvasImport
+} from '../../utils/canvasTransfer';
 import type {
   MediaItem,
   FranchiseCanvas,
@@ -108,6 +118,8 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState('');
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<CanvasEdge | null>(null);
   const [isEdgeModalOpen, setIsEdgeModalOpen] = useState(false);
   const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance | null>(null);
@@ -118,22 +130,54 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   const isSavingRef = useRef(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const findLibraryMatchForNodeData = useCallback(
+    (nodeData: CanvasNodeData): MediaItem | undefined => {
+      const nodeType = nodeData.type;
+      const isMedia = nodeType === 'movie' || nodeType === 'tv' || nodeType === 'book';
+      const nodeTmdbId = nodeData.tmdbId ?? ((!nodeData.source || nodeData.source === 'tmdb') ? nodeData.externalId : null);
+
+      return libraryItems.find((m) => {
+        if (nodeData.mediaId && m.id === nodeData.mediaId) return true;
+        if (isMedia && m.type !== nodeType) return false;
+        if (nodeTmdbId !== null && nodeTmdbId !== undefined && m.tmdbId && String(m.tmdbId) === String(nodeTmdbId)) {
+          return true;
+        }
+        if (nodeData.imdbId && m.imdbId && m.imdbId.toLowerCase() === String(nodeData.imdbId).toLowerCase()) {
+          return true;
+        }
+        if (
+          nodeData.externalId &&
+          m.externalId &&
+          String(m.externalId) === String(nodeData.externalId) &&
+          (!nodeData.source || m.source === nodeData.source)
+        ) {
+          return true;
+        }
+        if (m.title && nodeData.title && m.title.trim().toLowerCase() === nodeData.title.trim().toLowerCase()) {
+          if (nodeData.year && m.year && String(m.year) !== 'N/A' && String(nodeData.year) !== 'N/A') {
+            return String(m.year) === String(nodeData.year);
+          }
+          return true;
+        }
+        return false;
+      });
+    },
+    [libraryItems]
+  );
+
   // Sync node data with library items (for updated watch status and ratings)
   const syncNodesWithLibrary = useCallback((rawNodes: CanvasNode[]): CanvasNode[] => {
     return rawNodes.map((n) => {
       if (n.type === 'groupNode' || !n.data) return n;
-      const matched = libraryItems.find(
-        (m) =>
-          (n.data.mediaId && m.id === n.data.mediaId) ||
-          (n.data.externalId && m.externalId && String(m.externalId) === String(n.data.externalId)) ||
-          (m.title && n.data.title && m.title.trim().toLowerCase() === n.data.title.trim().toLowerCase())
-      );
+      const matched = findLibraryMatchForNodeData(n.data);
       if (matched) {
         return {
           ...n,
           data: {
             ...n.data,
             mediaId: matched.id,
+            tmdbId: n.data.tmdbId ?? matched.tmdbId ?? null,
+            imdbId: n.data.imdbId ?? matched.imdbId ?? null,
             status: matched.status,
             rating: matched.rating ?? n.data.rating,
             communityRating: matched.communityRating ?? n.data.communityRating,
@@ -144,7 +188,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       }
       return n;
     });
-  }, [libraryItems]);
+  }, [findLibraryMatchForNodeData]);
 
   // Load all canvases
   const loadCanvases = useCallback(async () => {
@@ -263,12 +307,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   // Inspect media callback from node
   const handleInspectNodeData = useCallback(
     (nodeData: CanvasNodeData) => {
-      const matched = libraryItems.find(
-        (m) =>
-          (nodeData.mediaId && m.id === nodeData.mediaId) ||
-          (nodeData.externalId && m.externalId && String(m.externalId) === String(nodeData.externalId)) ||
-          (m.title && nodeData.title && m.title.trim().toLowerCase() === nodeData.title.trim().toLowerCase())
-      );
+      const matched = findLibraryMatchForNodeData(nodeData);
       if (matched) {
         onInspectMedia(matched);
       } else {
@@ -285,7 +324,8 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           backdropUrl: nodeData.backdropUrl,
           source: nodeData.source || 'tmdb',
           externalId: nodeData.externalId,
-          tmdbId: nodeData.source === 'tmdb' ? nodeData.externalId : undefined,
+          tmdbId: nodeData.tmdbId ?? (nodeData.source === 'tmdb' ? nodeData.externalId : undefined),
+          imdbId: nodeData.imdbId ?? undefined,
           collectionId: nodeData.collectionId,
           collectionName: nodeData.collectionName,
           totalEpisodes: nodeData.totalEpisodes || 1,
@@ -296,7 +336,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         onInspectMedia(tempMedia);
       }
     },
-    [libraryItems, onInspectMedia]
+    [findLibraryMatchForNodeData, onInspectMedia]
   );
 
   // Delete node callback
@@ -438,24 +478,156 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [edges, triggerAutoSave, setNodes]
   );
 
-  // Import TMDB Collection Graph
+  // Import TMDB Collection Graph (with automatic crossover deduplication)
   const handleImportCollection = useCallback(
     (importedNodes: CanvasNode[], importedEdges: CanvasEdge[]) => {
-      setNodes((nds) => {
-        const nextNodes = [...nds, ...(importedNodes as unknown as Node[])];
-        setEdges((eds) => {
-          const nextEdges = [...eds, ...(importedEdges as Edge[])];
-          const layouted = getLayoutedElements(nextNodes, nextEdges, 'LR');
-          triggerAutoSave(layouted.nodes, layouted.edges);
-          setTimeout(() => {
-            reactFlowInstance?.fitView({ padding: 0.2 });
-          }, 100);
-          return layouted.edges;
-        });
-        return nextNodes;
-      });
+      const collectionLabel =
+        importedNodes.find((n) => n.data?.collectionName)?.data?.collectionName ||
+        'Imported Collection';
+      const merged = mergeCanvasGraphs(
+        nodes as unknown as CanvasNode[],
+        edges as unknown as CanvasEdge[],
+        { name: collectionLabel, nodes: importedNodes, edges: importedEdges },
+        activeCanvas?.name
+      );
+      const syncedNodes = syncNodesWithLibrary(merged.nodes);
+      const layouted = getLayoutedElements(
+        syncedNodes as unknown as Node[],
+        merged.edges as unknown as Edge[],
+        'LR'
+      );
+      setNodes(layouted.nodes);
+      setEdges(layouted.edges);
+      triggerAutoSave(layouted.nodes, layouted.edges);
+      setTimeout(() => {
+        reactFlowInstance?.fitView({ padding: 0.2 });
+      }, 100);
     },
-    [triggerAutoSave, setNodes, setEdges, reactFlowInstance]
+    [nodes, edges, activeCanvas?.name, syncNodesWithLibrary, triggerAutoSave, setNodes, setEdges, reactFlowInstance]
+  );
+
+  // Export current canvas board as standalone JSON
+  const handleExportCanvasJson = useCallback(() => {
+    if (!activeCanvas) return;
+    const cleanedNodes: CanvasNode[] = nodes.map((n) => ({
+      id: n.id,
+      type: n.type,
+      position: n.position,
+      data: n.data as unknown as CanvasNodeData,
+      width: n.measured?.width || n.width,
+      height: n.measured?.height || n.height
+    }));
+    const cleanedEdges: CanvasEdge[] = edges.map((e) => ({
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      sourceHandle: e.sourceHandle,
+      targetHandle: e.targetHandle,
+      relationType: (e.data?.relationType as CanvasEdgeType) || (e as CanvasEdge).relationType || 'sequel',
+      label: typeof e.label === 'string' ? e.label : (e.data?.label as string) || undefined,
+      animated: e.animated
+    }));
+
+    const payload = serializeCanvasForExport({
+      ...activeCanvas,
+      nodes: cleanedNodes,
+      edges: cleanedEdges
+    });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = buildCanvasExportFilename(activeCanvas.name);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setImportNotice(`Exported "${activeCanvas.name}" to ${link.download}`);
+  }, [activeCanvas, nodes, edges]);
+
+  // Import parsed JSON as a brand-new Franchise Canvas board
+  const handleImportAsNewBoard = useCallback(
+    async (parsed: ParsedCanvasImport) => {
+      const syncedNodes = syncNodesWithLibrary(parsed.nodes);
+      const needsLayout =
+        syncedNodes.length > 1 &&
+        syncedNodes.every((n) => (n.position?.x || 0) === 0 && (n.position?.y || 0) === 0);
+
+      let finalNodes = syncedNodes as unknown as Node[];
+      let finalEdges = parsed.edges as unknown as Edge[];
+      if (needsLayout) {
+        const layouted = getLayoutedElements(finalNodes, finalEdges, 'LR');
+        finalNodes = layouted.nodes;
+        finalEdges = layouted.edges;
+      }
+
+      const newBoard = await saveCanvas({
+        name: parsed.name,
+        description: parsed.description || 'Imported Franchise Universe',
+        nodes: finalNodes as unknown as CanvasNode[],
+        edges: finalEdges as unknown as CanvasEdge[],
+        viewport: parsed.viewport
+      });
+      setCanvases((prev) => [newBoard, ...prev]);
+      setActiveCanvas(newBoard);
+      setImportNotice(`Imported "${newBoard.name}" (${newBoard.nodes.length} nodes) as a new board.`);
+      setTimeout(() => {
+        reactFlowInstance?.fitView({ padding: 0.2 });
+      }, 150);
+    },
+    [syncNodesWithLibrary, reactFlowInstance]
+  );
+
+  // Merge parsed JSON into the current board with automatic crossover deduplication
+  const handleMergeIntoCurrentBoard = useCallback(
+    (parsed: ParsedCanvasImport, autoLayout: boolean) => {
+      if (!activeCanvas) return;
+      const currentNodes: CanvasNode[] = nodes.map((n) => ({
+        id: n.id,
+        type: n.type,
+        position: n.position,
+        data: n.data as unknown as CanvasNodeData,
+        width: n.measured?.width || n.width,
+        height: n.measured?.height || n.height
+      }));
+      const currentEdges: CanvasEdge[] = edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        sourceHandle: e.sourceHandle,
+        targetHandle: e.targetHandle,
+        relationType: (e.data?.relationType as CanvasEdgeType) || (e as CanvasEdge).relationType || 'sequel',
+        label: typeof e.label === 'string' ? e.label : (e.data?.label as string) || undefined,
+        animated: e.animated
+      }));
+
+      const merged = mergeCanvasGraphs(currentNodes, currentEdges, parsed, activeCanvas.name);
+      const syncedNodes = syncNodesWithLibrary(merged.nodes);
+
+      let finalNodes = syncedNodes as unknown as Node[];
+      let finalEdges = merged.edges as unknown as Edge[];
+      if (autoLayout) {
+        const layouted = getLayoutedElements(finalNodes, finalEdges, 'LR');
+        finalNodes = layouted.nodes;
+        finalEdges = layouted.edges;
+      }
+
+      setNodes(finalNodes);
+      setEdges(finalEdges);
+      triggerAutoSave(finalNodes, finalEdges);
+
+      const { addedNodes, mergedBridgeNodes, bridgeTitles } = merged.stats;
+      const bridgeNote =
+        mergedBridgeNodes > 0
+          ? ` • ${mergedBridgeNodes} crossover bridge${mergedBridgeNodes === 1 ? '' : 's'} (${bridgeTitles.slice(0, 3).join(', ')}${bridgeTitles.length > 3 ? '…' : ''})`
+          : '';
+      setImportNotice(`Merged "${parsed.name}": +${addedNodes} items${bridgeNote}`);
+
+      setTimeout(() => {
+        reactFlowInstance?.fitView({ padding: 0.2 });
+      }, 150);
+    },
+    [activeCanvas, nodes, edges, syncNodesWithLibrary, setNodes, setEdges, triggerAutoSave, reactFlowInstance]
   );
 
   // Add group node
@@ -635,6 +807,28 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             </button>
           </div>
 
+          {/* Import / Export JSON */}
+          <div className="flex items-center border border-[var(--border-light)] rounded-xl overflow-hidden bg-[var(--bg-tertiary)]">
+            <button
+              type="button"
+              onClick={() => setIsImportModalOpen(true)}
+              className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
+              title="Import Franchise Canvas JSON (New Board or Merge Crossover)"
+            >
+              <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span className="hidden md:inline">Import</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportCanvasJson}
+              className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
+              title="Export current board as standalone JSON"
+            >
+              <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span className="hidden md:inline">Export</span>
+            </button>
+          </div>
+
           {/* Fit View */}
           <button
             type="button"
@@ -705,6 +899,21 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           />
         </ReactFlow>
 
+        {/* Import / Merge Feedback Toast */}
+        {importNotice && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-secondary)]/95 border border-[var(--accent)]/40 shadow-xl backdrop-blur-md text-xs font-semibold text-[var(--text-primary)] max-w-lg">
+            <span className="truncate">{importNotice}</span>
+            <button
+              type="button"
+              onClick={() => setImportNotice(null)}
+              className="p-0.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+              title="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Empty Canvas Prompt */}
         {nodes.length === 0 && (
           <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6 text-center">
@@ -737,6 +946,17 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         onAddMediaNode={handleAddMediaNode}
         onImportCollection={handleImportCollection}
         onAddGroupNode={handleAddGroupNode}
+      />
+
+      {/* Import / Merge JSON Modal */}
+      <CanvasImportModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        activeCanvasName={activeCanvas?.name}
+        existingNodes={nodes as unknown as CanvasNode[]}
+        existingEdges={edges as unknown as CanvasEdge[]}
+        onImportAsNewBoard={handleImportAsNewBoard}
+        onMergeIntoCurrentBoard={handleMergeIntoCurrentBoard}
       />
 
       {/* Edge Edit Modal */}

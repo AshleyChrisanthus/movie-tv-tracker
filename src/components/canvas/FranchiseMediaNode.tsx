@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Film, Tv, BookOpen, Star, Trash2, ExternalLink } from 'lucide-react';
+import { Film, Tv, BookOpen, Star, Trash2, ExternalLink, GitMerge } from 'lucide-react';
 import type { CanvasNodeData } from '../../types';
 
 export type FranchiseMediaNodeType = Node<
@@ -31,12 +31,16 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
   const ratingValue = (data.rating !== null && data.rating !== undefined && data.rating > 0)
     ? data.rating
     : data.communityRating;
+  const universes = Array.isArray(data.universes) ? data.universes.filter((u): u is string => typeof u === 'string' && u.trim().length > 0) : [];
+  const isCrossover = Boolean(data.isCrossover || universes.length > 1);
 
   return (
     <div
       className={`group relative w-64 rounded-2xl bg-[var(--card-bg)] border transition-all duration-200 select-none shadow-xl ${
         selected
           ? 'border-[var(--accent)] ring-2 ring-[var(--accent)]/30 scale-102'
+          : isCrossover
+          ? 'border-fuchsia-400/60 ring-1 ring-fuchsia-400/25 hover:border-fuchsia-400'
           : 'border-[var(--border-light)] hover:border-[var(--accent)]/60'
       }`}
     >
@@ -112,6 +116,18 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
             >
               {data.title}
             </h4>
+
+            {isCrossover && (
+              <div
+                className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-[9px] font-bold uppercase tracking-wide max-w-full"
+                title={universes.length > 0 ? `Bridges: ${universes.join(' ↔ ')}` : 'Crossover Bridge Node'}
+              >
+                <GitMerge className="w-2.5 h-2.5 shrink-0" />
+                <span className="truncate">
+                  {universes.length > 1 ? `Bridge • ${universes.length}` : 'Crossover'}
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Status & Actions */}

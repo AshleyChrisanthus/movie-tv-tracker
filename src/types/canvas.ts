@@ -28,6 +28,10 @@ export interface CanvasNodeData {
   communityRating?: number | null;         // Community / IMDb / TMDB rating
   source?: MediaSource;                    // 'tmdb' | 'tvmaze' | 'itunes' | 'openlibrary' | 'custom'
   externalId?: string | number;            // TMDB or TVMaze ID
+  tmdbId?: string | number | null;         // Explicit TMDB ID (paired with `type` to prevent movie/TV collisions)
+  imdbId?: string | null;                  // Explicit IMDb ID (e.g. 'tt6263850')
+  universes?: string[];                    // Universe/franchise memberships for crossover bridge nodes
+  isCrossover?: boolean;                   // True when node bridges 2+ franchises/universes
   totalEpisodes?: number;                  // Episode count for shows
   watchedEpisodesCount?: number;           // Watched episode count
   overview?: string;                       // Synopsis
@@ -81,4 +85,20 @@ export interface FranchiseCanvas {
   viewport?: { x: number; y: number; zoom: number };
   createdAt: string;                       // ISO date
   updatedAt: string;                       // ISO date
+}
+
+/**
+ * Standalone portable JSON envelope for exporting/importing a single Franchise Canvas board.
+ */
+export interface FranchiseCanvasExportPayload {
+  schemaVersion: 1;
+  app: 'BingeLog';
+  exportedAt: string;
+  canvas: {
+    name: string;
+    description?: string;
+    nodes: CanvasNode[];
+    edges: CanvasEdge[];
+    viewport?: { x: number; y: number; zoom: number };
+  };
 }

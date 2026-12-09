@@ -8,6 +8,7 @@ import {
   buildCanvasExportFilename,
   parseCanvasImportJson,
   mergeCanvasGraphs,
+  mergeMultipleCanvasGraphs,
   getCanonicalMediaKeys
 } from '../../src/utils/canvasTransfer.ts';
 import {
@@ -641,5 +642,143 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
     const third = await seedBundledCanvases();
     assert.equal(third.addedCount, 0);
     assert.equal((await dbModule.getCanvases()).length, 17);
+  });
+
+  it('merges multiple boards sequentially with cross-board bridge deduplication and exposes multi-select UI contracts', () => {
+    const existing = [
+      {
+        id: 'mcu_dw',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: {
+          title: 'Deadpool & Wolverine',
+          type: 'movie',
+          tmdbId: 533535,
+          releaseDate: '2024-07-24',
+          year: 2024,
+          universes: ['Marvel Cinematic Universe']
+        }
+      }
+    ];
+
+    const incomingBoards = [
+      {
+        name: 'Blade Universe',
+        nodes: [
+          {
+            id: 'blade_1',
+            type: 'mediaNode',
+            position: { x: 0, y: 0 },
+            data: { title: 'Blade', type: 'movie', tmdbId: 36647, year: 1998, universes: ['Blade Universe'] }
+          },
+          {
+            id: 'blade_dw',
+            type: 'mediaNode',
+            position: { x: 300, y: 0 },
+            data: { title: 'Deadpool & Wolverine', type: 'movie', tmdbId: 533535, year: 2024, universes: ['Blade Universe'] }
+          }
+        ],
+        edges: [
+          { id: 'e_blade_dw', source: 'blade_1', target: 'blade_dw', relationType: 'release' }
+        ]
+      },
+      {
+        name: 'Daredevil & Elektra',
+        nodes: [
+          {
+            id: 'dd_1',
+            type: 'mediaNode',
+            position: { x: 0, y: 0 },
+            data: { title: 'Daredevil', type: 'movie', tmdbId: 9480, year: 2003, universes: ['Daredevil & Elektra'] }
+          },
+          {
+            id: 'dd_dw',
+            type: 'mediaNode',
+            position: { x: 300, y: 0 },
+            data: { title: 'Deadpool & Wolverine', type: 'movie', tmdbId: 533535, year: 2024, universes: ['Daredevil & Elektra'] }
+          }
+        ],
+        edges: [
+          { id: 'e_dd_dw', source: 'dd_1', target: 'dd_dw', relationType: 'release' }
+        ]
+      },
+      {
+        name: "Sony's Spider-Man Universe",
+        nodes: [
+          {
+            id: 'ssu_venom',
+            type: 'mediaNode',
+            position: { x: 0, y: 0 },
+            data: { title: 'Venom', type: 'movie', tmdbId: 335983, year: 2018, universes: ["Sony's Spider-Man Universe"] }
+          },
+          {
+            id: 'ssu_atsv',
+            type: 'mediaNode',
+            position: { x: 300, y: 0 },
+            data: { title: 'Spider-Man: Across the Spider-Verse', type: 'movie', tmdbId: 569094, year: 2023, universes: ["Sony's Spider-Man Universe"] }
+          }
+        ],
+        edges: [
+          { id: 'e_ssu_atsv', source: 'ssu_venom', target: 'ssu_atsv', relationType: 'release' }
+        ]
+      },
+      {
+        name: 'Spider-Verse Universe',
+        nodes: [
+          {
+            id: 'sv_itsv',
+            type: 'mediaNode',
+            position: { x: 0, y: 0 },
+            data: { title: 'Spider-Man: Into the Spider-Verse', type: 'movie', tmdbId: 324857, year: 2018, universes: ['Spider-Verse Universe'] }
+          },
+          {
+            id: 'sv_atsv',
+            type: 'mediaNode',
+            position: { x: 300, y: 0 },
+            data: { title: 'Spider-Man: Across the Spider-Verse', type: 'movie', tmdbId: 569094, year: 2023, universes: ['Spider-Verse Universe'] }
+          }
+        ],
+        edges: [
+          { id: 'e_sv_atsv', source: 'sv_itsv', target: 'sv_atsv', relationType: 'release' }
+        ]
+      }
+    ];
+
+    const merged = mergeMultipleCanvasGraphs(existing, [], incomingBoards, 'MCU');
+    assert.equal(merged.nodes.length, 6);
+    assert.equal(merged.stats.addedNodes, 5);
+    assert.equal(merged.edges.length, 4);
+
+    const dwNode = merged.nodes.find((n) => n.data.tmdbId === 533535);
+    assert.ok(dwNode);
+    assert.equal(dwNode.id, 'mcu_dw');
+    assert.equal(dwNode.data.isCrossover, true);
+    assert.deepEqual(dwNode.data.universes, [
+      'Marvel Cinematic Universe',
+      'Blade Universe',
+      'Daredevil & Elektra'
+    ]);
+
+    const atsvNode = merged.nodes.find((n) => n.data.tmdbId === 569094);
+    assert.ok(atsvNode);
+    assert.equal(atsvNode.data.isCrossover, true);
+    assert.deepEqual(atsvNode.data.universes, [
+      "Sony's Spider-Man Universe",
+      'Spider-Verse Universe'
+    ]);
+
+    assert.equal(merged.stats.mergedBridgeNodes, 2);
+    assert.deepEqual(merged.stats.bridgeTitles, [
+      'Deadpool & Wolverine',
+      'Spider-Man: Across the Spider-Verse'
+    ]);
+
+    const importModalSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/CanvasImportModal.tsx'),
+      'utf8'
+    );
+    assert.ok(importModalSource.includes('onMergeMultipleIntoCurrentBoard'));
+    assert.ok(importModalSource.includes('selectedBoardIds'));
+    assert.ok(importModalSource.includes('Select Bridges'));
   });
 });

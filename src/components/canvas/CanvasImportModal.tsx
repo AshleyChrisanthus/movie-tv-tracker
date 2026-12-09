@@ -8,11 +8,14 @@ import {
   AlertCircle,
   CheckCircle2,
   Search,
-  Layers
+  Layers,
+  CheckSquare,
+  Square
 } from 'lucide-react';
 import {
   parseCanvasImportJson,
   mergeCanvasGraphs,
+  mergeMultipleCanvasGraphs,
   type ParsedCanvasImport
 } from '../../utils/canvasTransfer';
 import type { CanvasEdge, CanvasNode, FranchiseCanvas } from '../../types';
@@ -27,6 +30,7 @@ export interface CanvasImportModalProps {
   existingEdges: CanvasEdge[];
   onImportAsNewBoard: (parsed: ParsedCanvasImport) => void;
   onMergeIntoCurrentBoard: (parsed: ParsedCanvasImport, autoLayout: boolean) => void;
+  onMergeMultipleIntoCurrentBoard?: (boards: ParsedCanvasImport[], autoLayout: boolean) => void;
 }
 
 export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
@@ -38,13 +42,14 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
   existingNodes,
   existingEdges,
   onImportAsNewBoard,
-  onMergeIntoCurrentBoard
+  onMergeIntoCurrentBoard,
+  onMergeMultipleIntoCurrentBoard
 }) => {
   const [mode, setMode] = useState<'json' | 'saved'>('json');
   const [rawJson, setRawJson] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
   const [savedSearch, setSavedSearch] = useState('');
-  const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
+  const [selectedBoardIds, setSelectedBoardIds] = useState<string[]>([]);
   const [autoLayoutOnMerge, setAutoLayoutOnMerge] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -114,46 +119,91 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
     );
   }, [savedBoardEntries, savedSearch]);
 
-  const selectedSavedEntry = useMemo(
-    () => savedBoardEntries.find((e) => e.board.id === selectedBoardId) || null,
-    [savedBoardEntries, selectedBoardId]
+  const selectedSavedEntries = useMemo(
+    () =>
+      selectedBoardIds
+        .map((id) => savedBoardEntries.find((e) => e.board.id === id))
+        .filter((e): e is (typeof savedBoardEntries)[number] => Boolean(e)),
+    [savedBoardEntries, selectedBoardIds]
   );
 
-  const activeParsed = mode === 'saved' ? selectedSavedEntry?.asParsed || null : parsed;
+  const selectedSavedParsed = useMemo(
+    () => selectedSavedEntries.map((e) => e.asParsed),
+    [selectedSavedEntries]
+  );
+
+  const filteredBridgedIds = useMemo(
+    () =>
+      filteredSavedBoards
+        .filter((e) => e.mergeStats.mergedBridgeNodes > 0)
+        .map((e) => e.board.id),
+    [filteredSavedBoards]
+  );
+
+  const filteredAllIds = useMemo(
+    () => filteredSavedBoards.map((e) => e.board.id),
+    [filteredSavedBoards]
+  );
+
+  const toggleBoardSelection = (boardId: string) => {
+    setSelectedBoardIds((prev) =>
+      prev.includes(boardId) ? prev.filter((id) => id !== boardId) : [...prev, boardId]
+    );
+  };
 
   const previewCounts = useMemo(() => {
-    if (!activeParsed) return null;
+    const targetBoards: ParsedCanvasImport[] =
+      mode === 'saved' ? selectedSavedParsed : parsed ? [parsed] : [];
+    if (targetBoards.length === 0) return null;
+
+    let totalNodes = 0;
+    let totalEdges = 0;
     let movies = 0;
     let tv = 0;
     let books = 0;
     let groups = 0;
 
-    for (const node of activeParsed.nodes) {
-      if (node.type === 'groupNode' || node.data?.type === 'group') {
-        groups++;
-      } else if (node.data?.type === 'tv') {
-        tv++;
-      } else if (node.data?.type === 'book') {
-        books++;
-      } else {
-        movies++;
+    for (const board of targetBoards) {
+      totalNodes += board.nodes.length;
+      totalEdges += board.edges.length;
+      for (const node of board.nodes) {
+        if (node.type === 'groupNode' || node.data?.type === 'group') {
+          groups++;
+        } else if (node.data?.type === 'tv') {
+          tv++;
+        } else if (node.data?.type === 'book') {
+          books++;
+        } else {
+          movies++;
+        }
       }
     }
 
     const mergePreview =
-      mode === 'saved' && selectedSavedEntry
-        ? { stats: selectedSavedEntry.mergeStats }
-        : mergeCanvasGraphs(existingNodes, existingEdges, activeParsed, activeCanvasName);
+      targetBoards.length === 1 && mode === 'saved' && selectedSavedEntries.length === 1
+        ? { stats: selectedSavedEntries[0].mergeStats }
+        : mergeMultipleCanvasGraphs(existingNodes, existingEdges, targetBoards, activeCanvasName);
+
+    const headline =
+      targetBoards.length === 1
+        ? targetBoards[0].name
+        : `${targetBoards.length} boards selected`;
+    const description = targetBoards.length === 1 ? targetBoards[0].description : undefined;
 
     return {
+      headline,
+      description,
+      boardCount: targetBoards.length,
+      selectedEntries: mode === 'saved' ? selectedSavedEntries : [],
+      totalNodes,
       movies,
       tv,
       books,
       groups,
-      edges: activeParsed.edges.length,
+      edges: totalEdges,
       mergeStats: mergePreview.stats
     };
-  }, [activeParsed, mode, selectedSavedEntry, existingNodes, existingEdges, activeCanvasName]);
+  }, [mode, parsed, selectedSavedParsed, selectedSavedEntries, existingNodes, existingEdges, activeCanvasName]);
 
   if (!isOpen) return null;
 
@@ -171,19 +221,35 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
     setRawJson('');
     setFileName(null);
     setSavedSearch('');
-    setSelectedBoardId(null);
+    setSelectedBoardIds([]);
     onClose();
   };
 
   const handleNewBoard = () => {
-    if (!activeParsed || mode !== 'json') return;
-    onImportAsNewBoard(activeParsed);
+    if (!parsed || mode !== 'json') return;
+    onImportAsNewBoard(parsed);
     resetAndClose();
   };
 
+  const canMerge =
+    Boolean(activeCanvasName) &&
+    (mode === 'saved' ? selectedSavedParsed.length > 0 : Boolean(parsed));
+
   const handleMerge = () => {
-    if (!activeParsed) return;
-    onMergeIntoCurrentBoard(activeParsed, autoLayoutOnMerge);
+    if (!canMerge) return;
+    if (mode === 'saved') {
+      if (selectedSavedParsed.length === 1) {
+        onMergeIntoCurrentBoard(selectedSavedParsed[0], autoLayoutOnMerge);
+      } else if (onMergeMultipleIntoCurrentBoard) {
+        onMergeMultipleIntoCurrentBoard(selectedSavedParsed, autoLayoutOnMerge);
+      } else {
+        for (const board of selectedSavedParsed) {
+          onMergeIntoCurrentBoard(board, autoLayoutOnMerge);
+        }
+      }
+    } else if (parsed) {
+      onMergeIntoCurrentBoard(parsed, autoLayoutOnMerge);
+    }
     resetAndClose();
   };
 
@@ -317,16 +383,61 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
             </>
           ) : (
             <div className="space-y-3">
-              {/* Saved Board Filter */}
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={savedSearch}
-                  onChange={(e) => setSavedSearch(e.target.value)}
-                  placeholder="Filter saved boards by universe or bridge title (e.g. Deadpool)..."
-                  className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
-                />
+              {/* Saved Board Filter & Quick Select Controls */}
+              <div className="space-y-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={savedSearch}
+                    onChange={(e) => setSavedSearch(e.target.value)}
+                    placeholder="Filter saved boards by universe or bridge title (e.g. Deadpool)..."
+                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[var(--text-secondary)] font-medium">
+                    Click one or more boards to batch-merge
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {filteredBridgedIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedBoardIds((prev) =>
+                            Array.from(new Set([...prev, ...filteredBridgedIds]))
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-fuchsia-300 border border-fuchsia-500/30 font-bold transition-colors"
+                      >
+                        Select Bridges ({filteredBridgedIds.length})
+                      </button>
+                    )}
+                    {filteredAllIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedBoardIds((prev) =>
+                            Array.from(new Set([...prev, ...filteredAllIds]))
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] font-semibold transition-colors"
+                      >
+                        Select All
+                      </button>
+                    )}
+                    {selectedBoardIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBoardIds([])}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-semibold transition-colors"
+                      >
+                        Clear ({selectedBoardIds.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Selectable Saved Boards List */}
@@ -337,28 +448,35 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                   </p>
                 ) : (
                   filteredSavedBoards.map(({ board, mergeStats }) => {
-                    const isSelected = board.id === selectedBoardId;
+                    const isSelected = selectedBoardIds.includes(board.id);
                     const bridgeCount = mergeStats.mergedBridgeNodes;
                     return (
                       <button
                         key={board.id}
                         type="button"
-                        onClick={() => setSelectedBoardId(board.id)}
+                        onClick={() => toggleBoardSelection(board.id)}
                         className={`w-full text-left p-3 rounded-2xl border transition-all flex items-center justify-between gap-3 ${
                           isSelected
                             ? 'bg-[var(--accent)]/12 border-[var(--accent)] shadow-xs'
                             : 'bg-[var(--bg-tertiary)]/60 border-[var(--border-light)] hover:bg-[var(--bg-hover)]'
                         }`}
                       >
-                        <div className="min-w-0">
-                          <div className="text-xs font-bold text-[var(--text-primary)] truncate">
-                            {board.name}
-                          </div>
-                          <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                            {(board.nodes || []).length} node{(board.nodes || []).length === 1 ? '' : 's'}
-                            {bridgeCount > 0 && mergeStats.bridgeTitles.length > 0
-                              ? ` • Bridges: ${mergeStats.bridgeTitles.slice(0, 2).join(', ')}${mergeStats.bridgeTitles.length > 2 ? '…' : ''}`
-                              : ''}
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {isSelected ? (
+                            <CheckSquare className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                          ) : (
+                            <Square className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                              {board.name}
+                            </div>
+                            <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                              {(board.nodes || []).length} node{(board.nodes || []).length === 1 ? '' : 's'}
+                              {bridgeCount > 0 && mergeStats.bridgeTitles.length > 0
+                                ? ` • Bridges: ${mergeStats.bridgeTitles.slice(0, 2).join(', ')}${mergeStats.bridgeTitles.length > 2 ? '…' : ''}`
+                                : ''}
+                            </div>
                           </div>
                         </div>
                         {bridgeCount > 0 ? (
@@ -379,22 +497,45 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
           )}
 
           {/* Validated Preview Card */}
-          {activeParsed && previewCounts && (
+          {previewCounts && (
             <div className="p-4 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] space-y-3">
               <div className="flex items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <h3 className="text-sm font-bold text-[var(--text-primary)]">{activeParsed.name}</h3>
+                    <h3 className="text-sm font-bold text-[var(--text-primary)] truncate">
+                      {previewCounts.headline}
+                    </h3>
                   </div>
-                  {activeParsed.description && (
-                    <p className="text-xs text-[var(--text-secondary)] mt-1">{activeParsed.description}</p>
+                  {previewCounts.description && (
+                    <p className="text-xs text-[var(--text-secondary)] mt-1">{previewCounts.description}</p>
                   )}
                 </div>
                 <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
-                  {activeParsed.nodes.length} nodes • {previewCounts.edges} links
+                  {previewCounts.totalNodes} nodes • {previewCounts.edges} links
                 </span>
               </div>
+
+              {previewCounts.boardCount > 1 && previewCounts.selectedEntries.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {previewCounts.selectedEntries.map(({ board }) => (
+                    <span
+                      key={board.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[var(--card-bg)] border border-[var(--border-light)] text-[11px] font-semibold text-[var(--text-primary)]"
+                    >
+                      <span className="truncate max-w-[180px]">{board.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => toggleBoardSelection(board.id)}
+                        className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                        title={`Remove ${board.name}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2 text-[11px] font-semibold text-[var(--text-secondary)]">
                 {previewCounts.movies > 0 && (
@@ -466,7 +607,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
           {mode === 'json' && (
             <button
               type="button"
-              disabled={!activeParsed}
+              disabled={!parsed}
               onClick={handleNewBoard}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:pointer-events-none border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] transition-all"
             >
@@ -477,12 +618,16 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
 
           <button
             type="button"
-            disabled={!activeParsed || !activeCanvasName}
+            disabled={!canMerge}
             onClick={handleMerge}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
           >
             <GitMerge className="w-3.5 h-3.5" />
-            <span>Merge into Current Board</span>
+            <span>
+              {mode === 'saved' && selectedSavedParsed.length > 1
+                ? `Merge ${selectedSavedParsed.length} Boards into Current Board`
+                : 'Merge into Current Board'}
+            </span>
           </button>
         </div>
       </div>

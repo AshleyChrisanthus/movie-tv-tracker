@@ -50,6 +50,7 @@ import {
   serializeCanvasForExport,
   buildCanvasExportFilename,
   mergeCanvasGraphs,
+  mergeMultipleCanvasGraphs,
   type ParsedCanvasImport
 } from '../../utils/canvasTransfer';
 import type {
@@ -758,10 +759,10 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [syncNodesWithLibrary, reactFlowInstance]
   );
 
-  // Merge parsed JSON into the current board with automatic crossover deduplication
-  const handleMergeIntoCurrentBoard = useCallback(
-    (parsed: ParsedCanvasImport, autoLayout: boolean) => {
-      if (!activeCanvas) return;
+  // Merge one or more parsed boards into the current board with automatic crossover deduplication
+  const applyMergedBoardsToCurrent = useCallback(
+    (boardsToMerge: ParsedCanvasImport[], autoLayout: boolean, noticePrefix: string) => {
+      if (!activeCanvas || boardsToMerge.length === 0) return;
       const currentNodes: CanvasNode[] = nodes.map((n) => ({
         id: n.id,
         type: n.type,
@@ -781,7 +782,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         animated: e.animated
       }));
 
-      const merged = mergeCanvasGraphs(currentNodes, currentEdges, parsed, activeCanvas.name);
+      const merged = mergeMultipleCanvasGraphs(currentNodes, currentEdges, boardsToMerge, activeCanvas.name);
       const syncedNodes = syncNodesWithLibrary(merged.nodes);
 
       let finalNodes = syncedNodes as unknown as Node[];
@@ -801,13 +802,30 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         mergedBridgeNodes > 0
           ? ` • ${mergedBridgeNodes} crossover bridge${mergedBridgeNodes === 1 ? '' : 's'} (${bridgeTitles.slice(0, 3).join(', ')}${bridgeTitles.length > 3 ? '…' : ''})`
           : '';
-      setImportNotice(`Merged "${parsed.name}": +${addedNodes} items${bridgeNote}`);
+      setImportNotice(`${noticePrefix}: +${addedNodes} items${bridgeNote}`);
 
       setTimeout(() => {
         reactFlowInstance?.fitView({ padding: 0.2 });
       }, 150);
     },
     [activeCanvas, nodes, edges, syncNodesWithLibrary, setNodes, setEdges, triggerAutoSave, reactFlowInstance]
+  );
+
+  const handleMergeIntoCurrentBoard = useCallback(
+    (parsed: ParsedCanvasImport, autoLayout: boolean) => {
+      applyMergedBoardsToCurrent([parsed], autoLayout, `Merged "${parsed.name}"`);
+    },
+    [applyMergedBoardsToCurrent]
+  );
+
+  const handleMergeMultipleIntoCurrentBoard = useCallback(
+    (boards: ParsedCanvasImport[], autoLayout: boolean) => {
+      if (boards.length === 0) return;
+      const label =
+        boards.length === 1 ? `Merged "${boards[0].name}"` : `Merged ${boards.length} boards`;
+      applyMergedBoardsToCurrent(boards, autoLayout, label);
+    },
+    [applyMergedBoardsToCurrent]
   );
 
   // Add group node
@@ -1179,6 +1197,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         existingEdges={edges as unknown as CanvasEdge[]}
         onImportAsNewBoard={handleImportAsNewBoard}
         onMergeIntoCurrentBoard={handleMergeIntoCurrentBoard}
+        onMergeMultipleIntoCurrentBoard={handleMergeMultipleIntoCurrentBoard}
       />
 
       {/* Edge Edit Modal */}

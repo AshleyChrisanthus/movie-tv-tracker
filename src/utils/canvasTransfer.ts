@@ -470,3 +470,51 @@ export function mergeCanvasGraphs(
     }
   };
 }
+
+/**
+ * Merge multiple incoming canvas graphs sequentially into an existing canvas graph,
+ * deduplicating crossover bridge nodes shared both with the existing board and between incoming boards.
+ */
+export function mergeMultipleCanvasGraphs(
+  existingNodes: CanvasNode[],
+  existingEdges: CanvasEdge[],
+  incomingList: Array<Pick<ParsedCanvasImport, 'name' | 'nodes' | 'edges'>>,
+  existingBoardName?: string
+): MergeCanvasResult {
+  let accNodes = existingNodes.map(sanitizeCanvasNode);
+  let accEdges = existingEdges.map(sanitizeCanvasEdge);
+
+  let totalAddedNodes = 0;
+  let totalAddedEdges = 0;
+  let totalSkippedDuplicateEdges = 0;
+  const bridgeTitles: string[] = [];
+  const seenBridgeTitles = new Set<string>();
+
+  for (const incoming of incomingList) {
+    const step = mergeCanvasGraphs(accNodes, accEdges, incoming, existingBoardName);
+    accNodes = step.nodes;
+    accEdges = step.edges;
+    totalAddedNodes += step.stats.addedNodes;
+    totalAddedEdges += step.stats.addedEdges;
+    totalSkippedDuplicateEdges += step.stats.skippedDuplicateEdges;
+    for (const title of step.stats.bridgeTitles) {
+      const normalized = title.trim().toLowerCase();
+      if (!seenBridgeTitles.has(normalized)) {
+        seenBridgeTitles.add(normalized);
+        bridgeTitles.push(title);
+      }
+    }
+  }
+
+  return {
+    nodes: accNodes,
+    edges: accEdges,
+    stats: {
+      addedNodes: totalAddedNodes,
+      mergedBridgeNodes: bridgeTitles.length,
+      addedEdges: totalAddedEdges,
+      skippedDuplicateEdges: totalSkippedDuplicateEdges,
+      bridgeTitles
+    }
+  };
+}

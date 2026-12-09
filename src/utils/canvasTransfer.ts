@@ -250,21 +250,25 @@ export function getCanonicalMediaKeys(node: CanvasNode): string[] {
   }
 
   const mediaType = data.type || 'movie';
+  const seasonSuffix =
+    mediaType === 'tv' && typeof data.seasonNumber === 'number' && data.seasonNumber > 0
+      ? `:s${data.seasonNumber}`
+      : '';
   const keys: string[] = [];
 
   const tmdbId = resolveTmdbId(data);
   if (tmdbId) {
-    keys.push(`tmdb:${mediaType}:${tmdbId}`);
+    keys.push(`tmdb:${mediaType}:${tmdbId}${seasonSuffix}`);
   }
 
   if (typeof data.imdbId === 'string' && data.imdbId.trim()) {
-    keys.push(`imdb:${data.imdbId.trim().toLowerCase()}`);
+    keys.push(`imdb:${data.imdbId.trim().toLowerCase()}${seasonSuffix}`);
   }
 
   const normTitle = (data.title || '').trim().toLowerCase();
   if (normTitle) {
     const yearStr = normalizeYearValue(data.year, data.releaseDate);
-    keys.push(`title:${mediaType}:${normTitle}:${yearStr}`);
+    keys.push(`title:${mediaType}:${normTitle}:${yearStr}${seasonSuffix}`);
   }
 
   return keys;
@@ -360,6 +364,10 @@ export function mergeCanvasGraphs(
           communityRating: existingData.communityRating ?? incomingData.communityRating ?? null,
           collectionId: existingData.collectionId ?? incomingData.collectionId,
           collectionName: existingData.collectionName ?? incomingData.collectionName ?? null,
+          seasonNumber: existingData.seasonNumber ?? incomingData.seasonNumber ?? null,
+          seasonName: existingData.seasonName ?? incomingData.seasonName ?? null,
+          seriesTitle: existingData.seriesTitle ?? incomingData.seriesTitle ?? null,
+          seasons: existingData.seasons ?? incomingData.seasons,
           universes: mergedUniverses,
           isCrossover: true
         }

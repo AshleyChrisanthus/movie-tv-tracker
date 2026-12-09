@@ -11,6 +11,32 @@ export interface ParsedReleaseDate {
 export interface CalendarMediaEntry {
   node: CanvasNode;
   date: ParsedReleaseDate;
+  seasonNumber?: number | null;
+  seasonLabel?: string | null;
+}
+
+export interface SeasonBadgePalette {
+  bg: string;
+  text: string;
+  border: string;
+}
+
+const SEASON_BADGE_PALETTES: SeasonBadgePalette[] = [
+  { bg: 'bg-sky-500/20', text: 'text-sky-300', border: 'border-sky-400/45' },
+  { bg: 'bg-violet-500/20', text: 'text-violet-300', border: 'border-violet-400/45' },
+  { bg: 'bg-emerald-500/20', text: 'text-emerald-300', border: 'border-emerald-400/45' },
+  { bg: 'bg-amber-500/20', text: 'text-amber-300', border: 'border-amber-400/45' },
+  { bg: 'bg-rose-500/20', text: 'text-rose-300', border: 'border-rose-400/45' },
+  { bg: 'bg-cyan-500/20', text: 'text-cyan-300', border: 'border-cyan-400/45' },
+  { bg: 'bg-fuchsia-500/20', text: 'text-fuchsia-300', border: 'border-fuchsia-400/45' }
+];
+
+/**
+ * Distinct color-coded Tailwind palette per season number (S1, S2, S3, ...).
+ */
+export function getSeasonBadgePalette(seasonNumber: number): SeasonBadgePalette {
+  const idx = Math.max(0, Math.floor(seasonNumber) - 1) % SEASON_BADGE_PALETTES.length;
+  return SEASON_BADGE_PALETTES[idx];
 }
 
 export interface MonthBucket {
@@ -133,19 +159,59 @@ export function parseNodeReleaseDate(node: CanvasNode): ParsedReleaseDate | null
 }
 
 /**
+ * Expand any whole-show TV node that carries `data.seasons` (>= 2 seasons) into per-season virtual nodes
+ * so each season plots on its own premiere date in Calendar View.
+ */
+function expandNodeSeasonsForCalendar(node: CanvasNode): CanvasNode[] {
+  if (!isMediaCanvasNode(node)) return [];
+  const seasons = Array.isArray(node.data.seasons) ? node.data.seasons : [];
+  const hasExplicitSeason = typeof node.data.seasonNumber === 'number' && node.data.seasonNumber > 0;
+
+  if (node.data.type !== 'tv' || hasExplicitSeason || seasons.length < 2) {
+    return [node];
+  }
+
+  const baseTitle = node.data.seriesTitle || node.data.title;
+  return seasons.map((s) => ({
+    ...node,
+    id: `${node.id}__s${s.seasonNumber}`,
+    data: {
+      ...node.data,
+      title: `${baseTitle} — Season ${s.seasonNumber}`,
+      seriesTitle: baseTitle,
+      seasonNumber: s.seasonNumber,
+      seasonName: s.name || `Season ${s.seasonNumber}`,
+      releaseDate: s.airDate || '',
+      year: s.airDate && /^\d{4}/.test(s.airDate) ? Number(s.airDate.slice(0, 4)) : 'TBA',
+      posterUrl: s.posterUrl || node.data.posterUrl || null,
+      overview: s.overview || node.data.overview,
+      status: s.status ?? node.data.status,
+      totalEpisodes: s.episodeCount ?? node.data.totalEpisodes,
+      watchedEpisodesCount: s.watchedCount ?? node.data.watchedEpisodesCount
+    }
+  }));
+}
+
+/**
  * Group media nodes chronologically by Year -> Month, separating undated TBA entries.
  */
 export function groupCanvasNodesByYearAndMonth(nodes: CanvasNode[]): CalendarTimelineData {
   const datedEntries: CalendarMediaEntry[] = [];
   const undated: CanvasNode[] = [];
 
-  for (const node of nodes) {
-    if (!isMediaCanvasNode(node)) continue;
-    const parsed = parseNodeReleaseDate(node);
-    if (parsed) {
-      datedEntries.push({ node, date: parsed });
-    } else {
-      undated.push(node);
+  for (const rawNode of nodes) {
+    for (const node of expandNodeSeasonsForCalendar(rawNode)) {
+      const seasonNumber =
+        typeof node.data.seasonNumber === 'number' && node.data.seasonNumber > 0
+          ? node.data.seasonNumber
+          : null;
+      const seasonLabel = seasonNumber ? `S${seasonNumber}` : null;
+      const parsed = parseNodeReleaseDate(node);
+      if (parsed) {
+        datedEntries.push({ node, date: parsed, seasonNumber, seasonLabel });
+      } else {
+        undated.push(node);
+      }
     }
   }
 

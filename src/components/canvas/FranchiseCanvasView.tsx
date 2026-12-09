@@ -44,7 +44,7 @@ import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
-import { getCanvases, saveCanvas, deleteCanvas } from '../../db';
+import { db, getCanvases, saveCanvas, deleteCanvas } from '../../db';
 import {
   serializeCanvasForExport,
   buildCanvasExportFilename,
@@ -53,11 +53,13 @@ import {
 } from '../../utils/canvasTransfer';
 import type {
   MediaItem,
+  MediaStatus,
   FranchiseCanvas,
   CanvasNode,
   CanvasEdge,
   CanvasNodeData,
-  CanvasEdgeType
+  CanvasEdgeType,
+  CanvasSeasonEntry
 } from '../../types';
 
 export interface FranchiseCanvasViewProps {
@@ -147,11 +149,89 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   const isSavingRef = useRef(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  type SeasonProgressInfo = {
+    airDate: string;
+    totalEpisodes: number;
+    watchedEpisodes: number;
+    status: MediaStatus;
+  };
+  const [seasonProgressMap, setSeasonProgressMap] = useState<Record<string, Map<number, SeasonProgressInfo>>>({});
+
+  // Batch-load episode progress by season for all TV shows in library
+  useEffect(() => {
+    let cancelled = false;
+    const tvShows = libraryItems.filter((m) => m.type === 'tv');
+    if (tvShows.length === 0) {
+      setSeasonProgressMap({});
+      return;
+    }
+
+    (async () => {
+      try {
+        const tvIds = tvShows.map((m) => m.id);
+        const showStatusMap = new Map(tvShows.map((m) => [m.id, m.status]));
+        const allEps = await db.episodes.where('mediaId').anyOf(tvIds).toArray();
+        if (cancelled) return;
+
+        const grouped = new Map<string, Map<number, { airDate: string; total: number; watched: number }>>();
+        for (const ep of allEps) {
+          const sNum = Number(ep.seasonNumber);
+          if (!Number.isFinite(sNum) || sNum <= 0) continue;
+          let sMap = grouped.get(ep.mediaId);
+          if (!sMap) {
+            sMap = new Map();
+            grouped.set(ep.mediaId, sMap);
+          }
+          const cur = sMap.get(sNum) || { airDate: '', total: 0, watched: 0 };
+          cur.total += 1;
+          if (ep.isWatched === 1) cur.watched += 1;
+          if (ep.airDate && (!cur.airDate || ep.airDate < cur.airDate)) {
+            cur.airDate = ep.airDate;
+          }
+          sMap.set(sNum, cur);
+        }
+
+        const nextMap: Record<string, Map<number, SeasonProgressInfo>> = {};
+        for (const [mediaId, sMap] of grouped.entries()) {
+          const showStatus = showStatusMap.get(mediaId);
+          const converted = new Map<number, SeasonProgressInfo>();
+          for (const [sNum, info] of sMap.entries()) {
+            let status: MediaStatus = 'plan_to_watch';
+            if (info.total > 0 && info.watched >= info.total) {
+              status = 'completed';
+            } else if (info.watched > 0) {
+              status = 'watching';
+            } else if (showStatus === 'dropped' || showStatus === 'on_hold') {
+              status = showStatus;
+            }
+            converted.set(sNum, {
+              airDate: info.airDate,
+              totalEpisodes: info.total,
+              watchedEpisodes: info.watched,
+              status
+            });
+          }
+          nextMap[mediaId] = converted;
+        }
+        setSeasonProgressMap(nextMap);
+      } catch (err) {
+        console.warn('Failed to batch-load season progress for canvas:', err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [libraryItems]);
+
   const findLibraryMatchForNodeData = useCallback(
     (nodeData: CanvasNodeData): MediaItem | undefined => {
       const nodeType = nodeData.type;
       const isMedia = nodeType === 'movie' || nodeType === 'tv' || nodeType === 'book';
       const nodeTmdbId = nodeData.tmdbId ?? ((!nodeData.source || nodeData.source === 'tmdb') ? nodeData.externalId : null);
+      const candidateTitles = [nodeData.seriesTitle, nodeData.title]
+        .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+        .map((t) => t.trim().toLowerCase());
 
       return libraryItems.find((m) => {
         if (nodeData.mediaId && m.id === nodeData.mediaId) return true;
@@ -170,8 +250,8 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         ) {
           return true;
         }
-        if (m.title && nodeData.title && m.title.trim().toLowerCase() === nodeData.title.trim().toLowerCase()) {
-          if (nodeData.year && m.year && String(m.year) !== 'N/A' && String(nodeData.year) !== 'N/A') {
+        if (m.title && candidateTitles.includes(m.title.trim().toLowerCase())) {
+          if (nodeData.year && m.year && String(m.year) !== 'N/A' && String(nodeData.year) !== 'N/A' && !nodeData.seriesTitle) {
             return String(m.year) === String(nodeData.year);
           }
           return true;
@@ -182,30 +262,71 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [libraryItems]
   );
 
-  // Sync node data with library items (for updated watch status and ratings)
+  // Sync node data with library items (including per-season progress for TV shows)
   const syncNodesWithLibrary = useCallback((rawNodes: CanvasNode[]): CanvasNode[] => {
     return rawNodes.map((n) => {
       if (n.type === 'groupNode' || !n.data) return n;
       const matched = findLibraryMatchForNodeData(n.data);
-      if (matched) {
-        return {
-          ...n,
-          data: {
-            ...n.data,
-            mediaId: matched.id,
-            tmdbId: n.data.tmdbId ?? matched.tmdbId ?? null,
-            imdbId: n.data.imdbId ?? matched.imdbId ?? null,
-            status: matched.status,
-            rating: matched.rating ?? n.data.rating,
-            communityRating: matched.communityRating ?? n.data.communityRating,
-            watchedEpisodesCount: matched.watchedEpisodesCount,
-            totalEpisodes: matched.totalEpisodes
-          }
-        };
+      if (!matched) return n;
+
+      const sMap = matched.type === 'tv' ? seasonProgressMap[matched.id] : undefined;
+      const explicitSeason =
+        typeof n.data.seasonNumber === 'number' && n.data.seasonNumber > 0
+          ? n.data.seasonNumber
+          : null;
+
+      if (matched.type === 'tv' && explicitSeason && sMap) {
+        const sInfo = sMap.get(explicitSeason);
+        if (sInfo) {
+          return {
+            ...n,
+            data: {
+              ...n.data,
+              mediaId: matched.id,
+              tmdbId: n.data.tmdbId ?? matched.tmdbId ?? null,
+              imdbId: n.data.imdbId ?? matched.imdbId ?? null,
+              status: sInfo.status,
+              rating: matched.rating ?? n.data.rating,
+              communityRating: matched.communityRating ?? n.data.communityRating,
+              watchedEpisodesCount: sInfo.watchedEpisodes,
+              totalEpisodes: sInfo.totalEpisodes
+            }
+          };
+        }
       }
-      return n;
+
+      let derivedSeasons = n.data.seasons;
+      if (matched.type === 'tv' && !explicitSeason && sMap && sMap.size >= 2) {
+        const entries: CanvasSeasonEntry[] = Array.from(sMap.entries())
+          .sort((a, b) => a[0] - b[0])
+          .map(([seasonNumber, info]) => ({
+            seasonNumber,
+            name: `Season ${seasonNumber}`,
+            airDate: info.airDate,
+            episodeCount: info.totalEpisodes,
+            watchedCount: info.watchedEpisodes,
+            status: info.status
+          }));
+        derivedSeasons = entries;
+      }
+
+      return {
+        ...n,
+        data: {
+          ...n.data,
+          mediaId: matched.id,
+          tmdbId: n.data.tmdbId ?? matched.tmdbId ?? null,
+          imdbId: n.data.imdbId ?? matched.imdbId ?? null,
+          status: matched.status,
+          rating: matched.rating ?? n.data.rating,
+          communityRating: matched.communityRating ?? n.data.communityRating,
+          watchedEpisodesCount: matched.watchedEpisodesCount,
+          totalEpisodes: matched.totalEpisodes,
+          ...(derivedSeasons ? { seasons: derivedSeasons } : {})
+        }
+      };
     });
-  }, [findLibraryMatchForNodeData]);
+  }, [findLibraryMatchForNodeData, seasonProgressMap]);
 
   // Load all canvases
   const loadCanvases = useCallback(async () => {

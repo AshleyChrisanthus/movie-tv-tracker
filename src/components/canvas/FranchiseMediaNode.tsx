@@ -2,6 +2,7 @@ import React, { memo, useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Film, Tv, BookOpen, Star, Trash2, ExternalLink, GitMerge } from 'lucide-react';
 import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
+import { getSeasonBadgePalette } from '../../utils/canvasCalendar';
 import type { CanvasNodeData } from '../../types';
 
 export type FranchiseMediaNodeType = Node<
@@ -38,6 +39,8 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
     : data.communityRating;
   const universes = Array.isArray(data.universes) ? data.universes.filter((u): u is string => typeof u === 'string' && u.trim().length > 0) : [];
   const isCrossover = Boolean(data.isCrossover || universes.length > 1);
+  const seasonNumber = typeof data.seasonNumber === 'number' && data.seasonNumber > 0 ? data.seasonNumber : null;
+  const seasonPalette = seasonNumber ? getSeasonBadgePalette(seasonNumber) : null;
 
   return (
     <div
@@ -98,6 +101,16 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
           <div className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-black/75 backdrop-blur-xs text-white">
             {isMovie ? 'Movie' : isTv ? 'TV' : isBook ? 'Book' : 'Media'}
           </div>
+
+          {/* Season Badge on Poster */}
+          {seasonNumber && seasonPalette && (
+            <div
+              className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider border backdrop-blur-xs bg-black/80 ${seasonPalette.text} ${seasonPalette.border}`}
+              title={data.seasonName || `Season ${seasonNumber}`}
+            >
+              S{seasonNumber}
+            </div>
+          )}
         </div>
 
         {/* Info Column */}
@@ -121,6 +134,12 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
             >
               {data.title}
             </h4>
+
+            {isTv && typeof data.totalEpisodes === 'number' && data.totalEpisodes > 0 && (
+              <div className="mt-1 text-[10px] font-semibold text-[var(--text-secondary)]">
+                {data.watchedEpisodesCount || 0}/{data.totalEpisodes} eps
+              </div>
+            )}
 
             {isCrossover && (
               <div

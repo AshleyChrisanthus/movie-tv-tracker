@@ -465,7 +465,7 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
     const focus = findDefaultCalendarFocus(timeline, '2026-12-09');
     assert.deepEqual(focus, { year: 2026, month: 11 });
 
-    // If MCU export exists locally, verify all 99 nodes parse cleanly into calendar buckets
+    // If MCU export exists locally, verify all nodes parse cleanly into calendar buckets
     const mcuExportPath = path.resolve(process.cwd(), 'exports/mcu-complete-canvas.json');
     if (fs.existsSync(mcuExportPath)) {
       const mcuParsed = parseCanvasImportJson(fs.readFileSync(mcuExportPath, 'utf8'));
@@ -473,6 +473,7 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
       assert.equal(mcuTimeline.totalDated + mcuTimeline.totalUndated, mcuParsed.nodes.length);
       assert.ok(mcuTimeline.years.some((y) => y.year === 2008));
       assert.ok(mcuTimeline.years.some((y) => y.year === 2026));
+      assert.ok(mcuParsed.nodes.some((n) => n.data.seriesTitle === 'Loki' && n.data.seasonNumber === 2));
     }
 
     const viewSrc = fs.readFileSync(
@@ -490,5 +491,97 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
     assert.match(calSrc, /Month Calendar/);
     assert.match(calSrc, /Year Timeline/);
     assert.match(calSrc, /Undated \/ TBA/);
+  });
+
+  it('should keep Season 1 and Season 2 distinct in merge and expand multi-season TV nodes in Calendar View', () => {
+    const existing = [
+      {
+        id: 'loki_s1',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: {
+          title: 'Loki — Season 1',
+          seriesTitle: 'Loki',
+          seasonNumber: 1,
+          type: 'tv',
+          tmdbId: 84958,
+          releaseDate: '2021-06-09',
+          year: 2021,
+          universes: ['MCU']
+        }
+      }
+    ];
+    const incoming = {
+      name: 'Multiverse Saga',
+      nodes: [
+        {
+          id: 'ms_loki_s1',
+          type: 'mediaNode',
+          position: { x: 0, y: 0 },
+          data: {
+            title: 'Loki — Season 1',
+            seriesTitle: 'Loki',
+            seasonNumber: 1,
+            type: 'tv',
+            tmdbId: 84958,
+            releaseDate: '2021-06-09',
+            year: 2021
+          }
+        },
+        {
+          id: 'ms_loki_s2',
+          type: 'mediaNode',
+          position: { x: 300, y: 0 },
+          data: {
+            title: 'Loki — Season 2',
+            seriesTitle: 'Loki',
+            seasonNumber: 2,
+            type: 'tv',
+            tmdbId: 84958,
+            releaseDate: '2023-10-05',
+            year: 2023
+          }
+        }
+      ],
+      edges: [
+        { id: 'e_loki', source: 'ms_loki_s1', target: 'ms_loki_s2', relationType: 'sequel' }
+      ]
+    };
+
+    const merged = mergeCanvasGraphs(existing, [], incoming, 'MCU');
+    assert.equal(merged.nodes.length, 2);
+    assert.equal(merged.stats.mergedBridgeNodes, 1);
+    assert.equal(merged.stats.addedNodes, 1);
+    assert.equal(merged.edges[0].source, 'loki_s1');
+    assert.equal(merged.edges[0].target, 'ms_loki_s2');
+
+    // Whole-show TV node with data.seasons expands into 2 distinct calendar entries
+    const wholeShow = [
+      {
+        id: 'dd_born_again',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: {
+          title: 'Daredevil: Born Again',
+          type: 'tv',
+          tmdbId: 202555,
+          releaseDate: '2025-03-04',
+          year: 2025,
+          seasons: [
+            { seasonNumber: 1, name: 'Season 1', airDate: '2025-03-04', episodeCount: 9, watchedCount: 9, status: 'completed' },
+            { seasonNumber: 2, name: 'Season 2', airDate: '2026-03-04', episodeCount: 8, watchedCount: 0, status: 'plan_to_watch' }
+          ]
+        }
+      }
+    ];
+    const expandedTimeline = groupCanvasNodesByYearAndMonth(wholeShow);
+    assert.equal(expandedTimeline.totalDated, 2);
+    assert.equal(expandedTimeline.years.length, 2);
+    assert.equal(expandedTimeline.years[0].year, 2025);
+    assert.equal(expandedTimeline.years[0].months[0].items[0].seasonLabel, 'S1');
+    assert.equal(expandedTimeline.years[0].watchedCount, 1);
+    assert.equal(expandedTimeline.years[1].year, 2026);
+    assert.equal(expandedTimeline.years[1].months[0].items[0].seasonLabel, 'S2');
+    assert.equal(expandedTimeline.years[1].watchedCount, 0);
   });
 });

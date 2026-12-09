@@ -20,6 +20,7 @@ import {
   groupCanvasNodesByYearAndMonth,
   buildMonthGrid,
   findDefaultCalendarFocus,
+  getSeasonBadgePalette,
   MONTH_NAMES,
   type CalendarMediaEntry
 } from '../../utils/canvasCalendar';
@@ -79,7 +80,19 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
       }
       if (filter === 'unwatched' && isWatchedStatus(node.data.status)) return false;
 
-      if (q && !(node.data.title || '').toLowerCase().includes(q)) return false;
+      if (q) {
+        const haystack = [
+          node.data.title || '',
+          node.data.seriesTitle || '',
+          node.data.seasonName || '',
+          typeof node.data.seasonNumber === 'number' && node.data.seasonNumber > 0
+            ? `s${node.data.seasonNumber} season ${node.data.seasonNumber}`
+            : ''
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
       return true;
     });
   }, [nodes, filter, searchQuery]);
@@ -409,11 +422,12 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                       )}
 
                       <div className="space-y-1">
-                        {cell.items.map(({ node, date }) => {
+                        {cell.items.map(({ node, date, seasonNumber, seasonLabel }) => {
                           const watched = isWatchedStatus(node.data.status);
                           const universes = Array.isArray(node.data.universes) ? node.data.universes : [];
                           const isCrossover = Boolean(node.data.isCrossover || universes.length > 1);
                           const isTv = node.data.type === 'tv';
+                          const seasonPalette = seasonNumber ? getSeasonBadgePalette(seasonNumber) : null;
 
                           return (
                             <button
@@ -446,7 +460,13 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                                   {node.data.title}
                                 </div>
                                 <div className="flex items-center gap-1 mt-0.5 text-[9px] font-semibold text-[var(--text-secondary)]">
-                                  <span>{isTv ? 'TV' : 'Movie'}</span>
+                                  {seasonLabel && seasonPalette ? (
+                                    <span className={`px-1 py-0 rounded border text-[8px] font-extrabold ${seasonPalette.bg} ${seasonPalette.text} ${seasonPalette.border}`}>
+                                      {seasonLabel}
+                                    </span>
+                                  ) : (
+                                    <span>{isTv ? 'TV' : 'Movie'}</span>
+                                  )}
                                   {date.approximate && <span>• ~</span>}
                                   {watched && <Check className="w-2.5 h-2.5 text-emerald-400 shrink-0" />}
                                   {isCrossover && <GitMerge className="w-2.5 h-2.5 text-fuchsia-300 shrink-0" />}
@@ -534,12 +554,13 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        {monthBucket.items.map(({ node, date }) => {
+                        {monthBucket.items.map(({ node, date, seasonNumber, seasonLabel }) => {
                           const isTv = node.data.type === 'tv';
                           const isBook = node.data.type === 'book';
                           const universes = Array.isArray(node.data.universes) ? node.data.universes : [];
                           const isCrossover = Boolean(node.data.isCrossover || universes.length > 1);
                           const statusInfo = node.data.status ? statusBadgeStyles[node.data.status] : null;
+                          const seasonPalette = seasonNumber ? getSeasonBadgePalette(seasonNumber) : null;
                           const ratingValue =
                             node.data.rating && node.data.rating > 0
                               ? node.data.rating
@@ -573,8 +594,15 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
 
                               <div className="min-w-0 flex-1 space-y-1">
                                 <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[var(--text-secondary)]">
-                                  <span>
-                                    {date.approximate ? `~${yearBucket.year}` : `${monthBucket.shortMonthName} ${date.day}`} • {isTv ? 'TV' : isBook ? 'Book' : 'Movie'}
+                                  <span className="flex items-center gap-1.5">
+                                    <span>
+                                      {date.approximate ? `~${yearBucket.year}` : `${monthBucket.shortMonthName} ${date.day}`} • {isTv ? 'TV' : isBook ? 'Book' : 'Movie'}
+                                    </span>
+                                    {seasonLabel && seasonPalette && (
+                                      <span className={`px-1.5 py-0 rounded border text-[9px] font-extrabold ${seasonPalette.bg} ${seasonPalette.text} ${seasonPalette.border}`}>
+                                        {seasonLabel}
+                                      </span>
+                                    )}
                                   </span>
                                   {ratingValue && ratingValue > 0 ? (
                                     <span className="flex items-center gap-0.5 text-amber-400">
@@ -637,30 +665,42 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
 
             {showUndated && (
               <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                {timeline.undated.map((node) => (
-                  <button
-                    key={node.id}
-                    type="button"
-                    onClick={() => onInspectNode(node.data)}
-                    className="text-left p-2.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--border-light)] hover:border-[var(--accent)] flex items-center gap-2.5 transition-all cursor-pointer"
-                  >
-                    <div className="w-9 h-12 rounded-lg bg-[var(--bg-tertiary)] overflow-hidden shrink-0 flex items-center justify-center text-[var(--text-tertiary)]">
-                      {node.data.posterUrl ? (
-                        <img src={node.data.posterUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-                      ) : node.data.type === 'tv' ? (
-                        <Tv className="w-4 h-4" />
-                      ) : (
-                        <Film className="w-4 h-4" />
-                      )}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-bold text-[var(--text-primary)] truncate">{node.data.title}</div>
-                      <div className="text-[10px] font-semibold text-[var(--text-secondary)]">
-                        {node.data.type === 'tv' ? 'TV' : 'Movie'} • TBA
+                {timeline.undated.map((node) => {
+                  const sNum =
+                    typeof node.data.seasonNumber === 'number' && node.data.seasonNumber > 0
+                      ? node.data.seasonNumber
+                      : null;
+                  const sPalette = sNum ? getSeasonBadgePalette(sNum) : null;
+                  return (
+                    <button
+                      key={node.id}
+                      type="button"
+                      onClick={() => onInspectNode(node.data)}
+                      className="text-left p-2.5 rounded-2xl bg-[var(--card-bg)] border border-[var(--border-light)] hover:border-[var(--accent)] flex items-center gap-2.5 transition-all cursor-pointer"
+                    >
+                      <div className="w-9 h-12 rounded-lg bg-[var(--bg-tertiary)] overflow-hidden shrink-0 flex items-center justify-center text-[var(--text-tertiary)]">
+                        {node.data.posterUrl ? (
+                          <img src={node.data.posterUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
+                        ) : node.data.type === 'tv' ? (
+                          <Tv className="w-4 h-4" />
+                        ) : (
+                          <Film className="w-4 h-4" />
+                        )}
                       </div>
-                    </div>
-                  </button>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-[var(--text-primary)] truncate">{node.data.title}</div>
+                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                          <span>{node.data.type === 'tv' ? 'TV' : 'Movie'} • TBA</span>
+                          {sNum && sPalette && (
+                            <span className={`px-1 py-0 rounded border text-[9px] font-extrabold ${sPalette.bg} ${sPalette.text} ${sPalette.border}`}>
+                              S{sNum}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>

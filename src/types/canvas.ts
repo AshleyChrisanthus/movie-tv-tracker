@@ -13,6 +13,20 @@ export type CanvasEdgeType =
   | 'custom';       // User-specified relation
 
 /**
+ * Per-season metadata summary attached to TV show canvas nodes.
+ */
+export interface CanvasSeasonEntry {
+  seasonNumber: number;
+  name?: string;
+  airDate?: string;
+  episodeCount?: number;
+  watchedCount?: number;
+  status?: MediaStatus;
+  posterUrl?: string | null;
+  overview?: string;
+}
+
+/**
  * Metadata carried within a single canvas node.
  */
 export interface CanvasNodeData {
@@ -34,6 +48,10 @@ export interface CanvasNodeData {
   isCrossover?: boolean;                   // True when node bridges 2+ franchises/universes
   totalEpisodes?: number;                  // Episode count for shows
   watchedEpisodesCount?: number;           // Watched episode count
+  seasonNumber?: number | null;            // Optional specific season number for per-season TV nodes
+  seasonName?: string | null;              // Optional season title (e.g. 'Season 2')
+  seriesTitle?: string | null;             // Parent series title for per-season nodes (e.g. 'Loki')
+  seasons?: CanvasSeasonEntry[];           // Optional multi-season metadata for calendar expansion
   overview?: string;                       // Synopsis
   label?: string;                          // Title/label for group or note
   description?: string;                    // Subtitle or description

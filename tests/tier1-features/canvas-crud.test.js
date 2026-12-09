@@ -7,7 +7,8 @@ import {
   serializeCanvasForExport,
   buildCanvasExportFilename,
   parseCanvasImportJson,
-  mergeCanvasGraphs
+  mergeCanvasGraphs,
+  getCanonicalMediaKeys
 } from '../../src/utils/canvasTransfer.ts';
 import {
   parseNodeReleaseDate,
@@ -583,5 +584,62 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
     assert.equal(expandedTimeline.years[1].year, 2026);
     assert.equal(expandedTimeline.years[1].months[0].items[0].seasonLabel, 'S2');
     assert.equal(expandedTimeline.years[1].watchedCount, 0);
+  });
+
+  it('validates BUNDLED_CANVASES and seeds all 18 boards once without respawning deleted boards', async () => {
+    const {
+      SEEDED_BUNDLED_CANVASES_SETTING_KEY,
+      seedBundledCanvases
+    } = await import('../../src/utils/canvasSeed.ts');
+    const { BUNDLED_CANVASES } = await import('../../src/data/bundledCanvases.ts');
+    assert.equal(BUNDLED_CANVASES.length, 18);
+
+    const bladeEntry = BUNDLED_CANVASES.find((e) => e.seedKey === 'marvel_legacy_blade');
+    const ddEntry = BUNDLED_CANVASES.find((e) => e.seedKey === 'marvel_legacy_daredevil_elektra');
+    assert.ok(bladeEntry);
+    assert.ok(ddEntry);
+
+    for (const entry of BUNDLED_CANVASES) {
+      assert.equal(entry.payload.schemaVersion, 1);
+      assert.equal(entry.payload.app, 'BingeLog');
+      assert.ok(Array.isArray(entry.payload.canvas.nodes) && entry.payload.canvas.nodes.length > 0);
+      assert.ok(Array.isArray(entry.payload.canvas.edges));
+    }
+
+    const bladeKeys = bladeEntry.payload.canvas.nodes.flatMap((n) => getCanonicalMediaKeys(n));
+    const ddKeys = ddEntry.payload.canvas.nodes.flatMap((n) => getCanonicalMediaKeys(n));
+    assert.ok(bladeKeys.includes('tmdb:movie:533535'));
+    assert.ok(ddKeys.includes('tmdb:movie:533535'));
+
+    // First seed: pre-create one matching board by case-insensitive name to ensure it's skipped cleanly
+    await dbModule.saveCanvas({
+      name: 'blade universe',
+      description: 'Pre-existing Blade board',
+      nodes: [],
+      edges: []
+    });
+
+    const first = await seedBundledCanvases();
+    assert.equal(first.addedCount, 17);
+    const canvasesAfterFirst = await dbModule.getCanvases();
+    assert.equal(canvasesAfterFirst.length, 18);
+
+    const recordedKeys = await dbModule.getSetting(SEEDED_BUNDLED_CANVASES_SETTING_KEY, []);
+    assert.equal(recordedKeys.length, 18);
+
+    // Second seed: idempotent (0 added)
+    const second = await seedBundledCanvases();
+    assert.equal(second.addedCount, 0);
+    assert.equal((await dbModule.getCanvases()).length, 18);
+
+    // Delete a seeded board; subsequent seed should NOT respawn it
+    const toDelete = canvasesAfterFirst.find((c) => c.name === 'Howard the Duck (1986) Universe');
+    assert.ok(toDelete);
+    await dbModule.deleteCanvas(toDelete.id);
+    assert.equal((await dbModule.getCanvases()).length, 17);
+
+    const third = await seedBundledCanvases();
+    assert.equal(third.addedCount, 0);
+    assert.equal((await dbModule.getCanvases()).length, 17);
   });
 });

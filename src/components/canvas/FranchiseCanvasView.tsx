@@ -45,6 +45,7 @@ import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
 import { db, getCanvases, saveCanvas, deleteCanvas } from '../../db';
+import { seedBundledCanvases } from '../../utils/canvasSeed';
 import {
   serializeCanvasForExport,
   buildCanvasExportFilename,
@@ -328,9 +329,18 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     });
   }, [findLibraryMatchForNodeData, seasonProgressMap]);
 
-  // Load all canvases
+  // Load all canvases (and seed bundled curated boards once if not yet added)
   const loadCanvases = useCallback(async () => {
-    const list = await getCanvases();
+    const existingBeforeSeed = await getCanvases();
+    const seedResult = await seedBundledCanvases();
+    const list = seedResult.addedCount > 0 || existingBeforeSeed.length === 0
+      ? await getCanvases()
+      : existingBeforeSeed;
+
+    if (seedResult.addedCount > 0) {
+      setImportNotice(`Added ${seedResult.addedCount} curated Marvel boards to your board list.`);
+    }
+
     if (list.length === 0) {
       // Create initial starter canvas
       const starter: FranchiseCanvas = {
@@ -352,7 +362,11 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         setActiveCanvas(found || list[0]);
       } else {
         setActiveCanvas((prev) => {
-          if (!prev) return list[0];
+          if (!prev) {
+            return existingBeforeSeed[0]
+              ? list.find((c) => c.id === existingBeforeSeed[0].id) || list[0]
+              : list[0];
+          }
           return list.find((c) => c.id === prev.id) || list[0];
         });
       }
@@ -1158,7 +1172,9 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       <CanvasImportModal
         isOpen={isImportModalOpen}
         onClose={() => setIsImportModalOpen(false)}
+        activeCanvasId={activeCanvas?.id}
         activeCanvasName={activeCanvas?.name}
+        availableBoards={canvases}
         existingNodes={nodes as unknown as CanvasNode[]}
         existingEdges={edges as unknown as CanvasEdge[]}
         onImportAsNewBoard={handleImportAsNewBoard}

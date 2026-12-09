@@ -7,10 +7,14 @@ import {
   useNodesState,
   useEdgesState,
   addEdge,
+  applyNodeChanges,
+  applyEdgeChanges,
   BackgroundVariant,
   type Connection,
   type Edge,
+  type EdgeChange,
   type Node,
+  type NodeChange,
   type OnConnect,
   type ReactFlowInstance
 } from '@xyflow/react';
@@ -18,6 +22,7 @@ import '@xyflow/react/dist/style.css';
 import dagre from 'dagre';
 import {
   Network,
+  CalendarDays,
   Plus,
   Sparkles,
   Maximize2,
@@ -34,6 +39,8 @@ import {
 } from 'lucide-react';
 import { FranchiseMediaNode } from './FranchiseMediaNode';
 import { FranchiseGroupNode } from './FranchiseGroupNode';
+import { FranchiseCalendarView } from './FranchiseCalendarView';
+import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
@@ -120,12 +127,22 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'graph' | 'calendar'>('graph');
   const [selectedEdge, setSelectedEdge] = useState<CanvasEdge | null>(null);
   const [isEdgeModalOpen, setIsEdgeModalOpen] = useState(false);
   const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance | null>(null);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [nodes, setNodes] = useNodesState<Node>([]);
+  const [edges, setEdges] = useEdgesState<Edge>([]);
+
+  const nodesRef = useRef<Node[]>(nodes);
+  const edgesRef = useRef<Edge[]>(edges);
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+  useEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
 
   const isSavingRef = useRef(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -355,17 +372,45 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [triggerAutoSave, setNodes, setEdges]
   );
 
-  // Custom node types with attached handlers
-  const decoratedNodes = useMemo(() => {
-    return nodes.map((n) => ({
-      ...n,
-      data: {
-        ...n.data,
-        onInspect: handleInspectNodeData,
-        onDelete: handleDeleteNode
-      }
-    }));
-  }, [nodes, handleInspectNodeData, handleDeleteNode]);
+  // Stable node callback context so React.memo on FranchiseMediaNode avoids per-render cloning
+  const nodeActions = useMemo(
+    () => ({
+      onInspect: handleInspectNodeData,
+      onDelete: handleDeleteNode
+    }),
+    [handleInspectNodeData, handleDeleteNode]
+  );
+
+  // Only persist when nodes are added, removed, or finished dragging (skip select/dimensions noise)
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<Node>[]) => {
+      const shouldPersist = changes.some(
+        (c) => c.type === 'remove' || c.type === 'add' || (c.type === 'position' && c.dragging === false)
+      );
+      setNodes((prev) => {
+        const next = applyNodeChanges(changes, prev);
+        if (shouldPersist) {
+          triggerAutoSave(next, edgesRef.current);
+        }
+        return next;
+      });
+    },
+    [setNodes, triggerAutoSave]
+  );
+
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange<Edge>[]) => {
+      const shouldPersist = changes.some((c) => c.type === 'remove' || c.type === 'add');
+      setEdges((prev) => {
+        const next = applyEdgeChanges(changes, prev);
+        if (shouldPersist) {
+          triggerAutoSave(nodesRef.current, next);
+        }
+        return next;
+      });
+    },
+    [setEdges, triggerAutoSave]
+  );
 
   // Click on edge to edit relation
   const onEdgeClick = useCallback(
@@ -774,7 +819,37 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Graph | Calendar View Toggle */}
+          <div className="flex items-center p-1 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
+            <button
+              type="button"
+              onClick={() => setViewMode('graph')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                viewMode === 'graph'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title="Node-and-edge graph view"
+            >
+              <Network className="w-3.5 h-3.5" />
+              <span>Graph</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('calendar')}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+                viewMode === 'calendar'
+                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title="Release-date calendar and timeline view"
+            >
+              <CalendarDays className="w-3.5 h-3.5" />
+              <span>Calendar</span>
+            </button>
+          </div>
+
           {/* Add to Board Button */}
           <button
             type="button"
@@ -785,27 +860,29 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             <span>Add / Import Series</span>
           </button>
 
-          {/* Auto Layout Options */}
-          <div className="hidden sm:flex items-center border border-[var(--border-light)] rounded-xl overflow-hidden bg-[var(--bg-tertiary)]">
-            <button
-              type="button"
-              onClick={() => handleAutoLayout('LR')}
-              className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
-              title="Auto-arrange timeline left-to-right"
-            >
-              <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Timeline</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleAutoLayout('TB')}
-              className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
-              title="Auto-arrange tree top-to-bottom"
-            >
-              <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent)]" />
-              <span>Tree</span>
-            </button>
-          </div>
+          {/* Auto Layout Options (Graph mode only) */}
+          {viewMode === 'graph' && (
+            <div className="hidden sm:flex items-center border border-[var(--border-light)] rounded-xl overflow-hidden bg-[var(--bg-tertiary)]">
+              <button
+                type="button"
+                onClick={() => handleAutoLayout('LR')}
+                className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
+                title="Auto-arrange timeline left-to-right"
+              >
+                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>Timeline</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAutoLayout('TB')}
+                className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
+                title="Auto-arrange tree top-to-bottom"
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <span>Tree</span>
+              </button>
+            </div>
+          )}
 
           {/* Import / Export JSON */}
           <div className="flex items-center border border-[var(--border-light)] rounded-xl overflow-hidden bg-[var(--bg-tertiary)]">
@@ -829,15 +906,17 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             </button>
           </div>
 
-          {/* Fit View */}
-          <button
-            type="button"
-            onClick={() => reactFlowInstance?.fitView({ padding: 0.2 })}
-            className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-colors"
-            title="Fit View"
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
+          {/* Fit View (Graph mode only) */}
+          {viewMode === 'graph' && (
+            <button
+              type="button"
+              onClick={() => reactFlowInstance?.fitView({ padding: 0.2 })}
+              className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-colors"
+              title="Fit View"
+            >
+              <Maximize2 className="w-4 h-4" />
+            </button>
+          )}
 
           {/* Clear Board */}
           <button
@@ -863,41 +942,47 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         </div>
       </div>
 
-      {/* React Flow Canvas Area */}
-      <div className="flex-1 w-full h-full relative">
-        <ReactFlow
-          nodes={decoratedNodes}
-          edges={edges}
-          onNodesChange={(changes) => {
-            onNodesChange(changes);
-            triggerAutoSave(nodes, edges);
-          }}
-          onEdgesChange={(changes) => {
-            onEdgesChange(changes);
-            triggerAutoSave(nodes, edges);
-          }}
-          onConnect={onConnect}
-          onEdgeClick={onEdgeClick}
-          onInit={setReactFlowInstance}
-          nodeTypes={nodeTypes}
-          fitView
-          minZoom={0.15}
-          maxZoom={2.0}
-          defaultEdgeOptions={{
-            type: 'smoothstep',
-            animated: false,
-            style: { stroke: 'var(--accent)', strokeWidth: 2 }
-          }}
-        >
-          <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="rgba(255, 255, 255, 0.08)" />
-          <Controls className="!bg-[var(--bg-secondary)] !border-[var(--border-light)] !shadow-xl !rounded-2xl overflow-hidden" />
-          <MiniMap
-            nodeStrokeWidth={3}
-            zoomable
-            pannable
-            className="!bg-[var(--bg-secondary)] !border-[var(--border-light)] !rounded-2xl !shadow-xl overflow-hidden"
+      {/* Main Canvas Area: Calendar View or Virtualized React Flow Graph */}
+      <div className="flex-1 w-full min-h-0 flex flex-col relative">
+        {viewMode === 'calendar' ? (
+          <FranchiseCalendarView
+            nodes={nodes as unknown as CanvasNode[]}
+            boardName={activeCanvas?.name || 'Franchise Canvas'}
+            onInspectNode={handleInspectNodeData}
+            onOpenQuickAdd={() => setIsQuickAddOpen(true)}
           />
-        </ReactFlow>
+        ) : (
+          <CanvasNodeActionsContext.Provider value={nodeActions}>
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              onNodesChange={handleNodesChange}
+              onEdgesChange={handleEdgesChange}
+              onConnect={onConnect}
+              onEdgeClick={onEdgeClick}
+              onInit={setReactFlowInstance}
+              nodeTypes={nodeTypes}
+              onlyRenderVisibleElements
+              fitView
+              minZoom={0.15}
+              maxZoom={2.0}
+              defaultEdgeOptions={{
+                type: 'smoothstep',
+                animated: false,
+                style: { stroke: 'var(--accent)', strokeWidth: 2 }
+              }}
+            >
+              <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="rgba(255, 255, 255, 0.08)" />
+              <Controls className="!bg-[var(--bg-secondary)] !border-[var(--border-light)] !shadow-xl !rounded-2xl overflow-hidden" />
+              <MiniMap
+                nodeStrokeWidth={3}
+                zoomable
+                pannable
+                className="!bg-[var(--bg-secondary)] !border-[var(--border-light)] !rounded-2xl !shadow-xl overflow-hidden"
+              />
+            </ReactFlow>
+          </CanvasNodeActionsContext.Provider>
+        )}
 
         {/* Import / Merge Feedback Toast */}
         {importNotice && (
@@ -914,8 +999,8 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           </div>
         )}
 
-        {/* Empty Canvas Prompt */}
-        {nodes.length === 0 && (
+        {/* Empty Canvas Prompt (Graph mode) */}
+        {viewMode === 'graph' && nodes.length === 0 && (
           <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6 text-center">
             <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] mb-4">
               <Sparkles className="w-8 h-8" />

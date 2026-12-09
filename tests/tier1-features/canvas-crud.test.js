@@ -9,6 +9,12 @@ import {
   parseCanvasImportJson,
   mergeCanvasGraphs
 } from '../../src/utils/canvasTransfer.ts';
+import {
+  parseNodeReleaseDate,
+  groupCanvasNodesByYearAndMonth,
+  buildMonthGrid,
+  findDefaultCalendarFocus
+} from '../../src/utils/canvasCalendar.ts';
 
 describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
   let dbModule;
@@ -380,5 +386,109 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
     assert.match(viewSrc, /handleExportCanvasJson/);
     assert.match(modalSrc, /Import as New Board/);
     assert.match(modalSrc, /Merge into Current Board/);
+  });
+
+  it('should parse release dates, group by year/month, build month grids, and expose Calendar + perf contracts', () => {
+    const sampleNodes = [
+      {
+        id: 'g1',
+        type: 'groupNode',
+        position: { x: 0, y: 0 },
+        data: { title: 'Phase 6', type: 'group' }
+      },
+      {
+        id: 'm1',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: { title: 'Iron Man', type: 'movie', releaseDate: '2008-05-02', year: 2008, status: 'completed' }
+      },
+      {
+        id: 'm2',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: { title: 'Avengers: Doomsday', type: 'movie', releaseDate: '2026-12-16', year: 2026, status: 'plan_to_watch' }
+      },
+      {
+        id: 'm3',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: { title: 'Spider-Man: (Brand New) Brand New Day', type: 'movie', releaseDate: '2026-12-04', year: 2026 }
+      },
+      {
+        id: 'm4',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: { title: 'Approx Month Show', type: 'tv', releaseDate: '2025-07', year: 2025 }
+      },
+      {
+        id: 'm5',
+        type: 'mediaNode',
+        position: { x: 0, y: 0 },
+        data: { title: 'Blade', type: 'movie', releaseDate: '', year: 'TBA' }
+      }
+    ];
+
+    assert.equal(parseNodeReleaseDate(sampleNodes[0]), null);
+    assert.deepEqual(parseNodeReleaseDate(sampleNodes[1]), {
+      year: 2008,
+      month: 4,
+      day: 2,
+      iso: '2008-05-02'
+    });
+    assert.deepEqual(parseNodeReleaseDate(sampleNodes[4]), {
+      year: 2025,
+      month: 6,
+      day: 1,
+      iso: '2025-07-01',
+      approximate: true
+    });
+    assert.equal(parseNodeReleaseDate(sampleNodes[5]), null);
+
+    const timeline = groupCanvasNodesByYearAndMonth(sampleNodes);
+    assert.equal(timeline.totalDated, 4);
+    assert.equal(timeline.totalUndated, 1);
+    assert.equal(timeline.minYear, 2008);
+    assert.equal(timeline.maxYear, 2026);
+    assert.equal(timeline.years[0].watchedCount, 1);
+
+    const dec2026 = timeline.years.find((y) => y.year === 2026)?.months.find((m) => m.month === 11);
+    assert.ok(dec2026);
+    assert.equal(dec2026.items.length, 2);
+
+    const grid = buildMonthGrid(2026, 11, dec2026.items);
+    assert.ok(grid.length === 35 || grid.length === 42);
+    const dec4 = grid.find((c) => c.dateIso === '2026-12-04');
+    const dec16 = grid.find((c) => c.dateIso === '2026-12-16');
+    assert.equal(dec4?.items[0].node.data.title, 'Spider-Man: (Brand New) Brand New Day');
+    assert.equal(dec16?.items[0].node.data.title, 'Avengers: Doomsday');
+
+    const focus = findDefaultCalendarFocus(timeline, '2026-12-09');
+    assert.deepEqual(focus, { year: 2026, month: 11 });
+
+    // If MCU export exists locally, verify all 99 nodes parse cleanly into calendar buckets
+    const mcuExportPath = path.resolve(process.cwd(), 'exports/mcu-complete-canvas.json');
+    if (fs.existsSync(mcuExportPath)) {
+      const mcuParsed = parseCanvasImportJson(fs.readFileSync(mcuExportPath, 'utf8'));
+      const mcuTimeline = groupCanvasNodesByYearAndMonth(mcuParsed.nodes);
+      assert.equal(mcuTimeline.totalDated + mcuTimeline.totalUndated, mcuParsed.nodes.length);
+      assert.ok(mcuTimeline.years.some((y) => y.year === 2008));
+      assert.ok(mcuTimeline.years.some((y) => y.year === 2026));
+    }
+
+    const viewSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/FranchiseCanvasView.tsx'),
+      'utf8'
+    );
+    const calSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/FranchiseCalendarView.tsx'),
+      'utf8'
+    );
+    assert.match(viewSrc, /onlyRenderVisibleElements/);
+    assert.match(viewSrc, /CanvasNodeActionsContext\.Provider/);
+    assert.match(viewSrc, /FranchiseCalendarView/);
+    assert.match(viewSrc, /setViewMode\('calendar'\)/);
+    assert.match(calSrc, /Month Calendar/);
+    assert.match(calSrc, /Year Timeline/);
+    assert.match(calSrc, /Undated \/ TBA/);
   });
 });

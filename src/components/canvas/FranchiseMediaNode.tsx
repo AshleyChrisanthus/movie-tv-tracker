@@ -1,6 +1,7 @@
-import React, { memo } from 'react';
+import React, { memo, useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Film, Tv, BookOpen, Star, Trash2, ExternalLink, GitMerge } from 'lucide-react';
+import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import type { CanvasNodeData } from '../../types';
 
 export type FranchiseMediaNodeType = Node<
@@ -23,6 +24,10 @@ const statusStyles: Record<string, { label: string; bg: string; text: string }> 
 };
 
 export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNodeProps) => {
+  const actions = useContext(CanvasNodeActionsContext);
+  const onInspect = data.onInspect || actions.onInspect;
+  const onDelete = data.onDelete || actions.onDelete;
+
   const isMovie = data.type === 'movie';
   const isTv = data.type === 'tv';
   const isBook = data.type === 'book';
@@ -147,19 +152,19 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  data.onInspect?.(data);
+                  onInspect?.(data);
                 }}
                 className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-white text-[var(--text-secondary)] transition-colors"
                 title="Inspect / Edit in Library"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
-              {data.onDelete && (
+              {onDelete && (
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
-                    data.onDelete?.(id);
+                    onDelete(id);
                   }}
                   className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] transition-colors"
                   title="Remove from board"

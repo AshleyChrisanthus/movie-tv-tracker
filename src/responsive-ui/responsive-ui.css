@@ -10,7 +10,8 @@ html[data-mode="responsive-ui"] {
 }
 
 html[data-mode="responsive-ui"] body,
-html[data-mode="responsive-ui"] .rui-app-shell {
+html[data-mode="responsive-ui"] .rui-app-shell,
+html[data-mode="responsive-ui"] .franchise-canvas-view {
   background-color: transparent !important;
   color: var(--text-primary);
 }
@@ -99,6 +100,24 @@ html[data-mode="responsive-ui"] .apple-btn {
     background: rgba(15, 23, 42, 0.56);
     border: 1px solid rgba(255, 255, 255, 0.14);
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.34);
+  }
+
+  html[data-mode="responsive-ui"] .franchise-canvas-topbar {
+    width: calc(100% - 2rem);
+    max-width: 82rem;
+    margin: 12px auto 0;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+  }
+
+  html[data-mode="responsive-ui"][data-theme="dark"] .franchise-canvas-topbar {
+    background: rgba(15, 23, 42, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
   }
 }
 

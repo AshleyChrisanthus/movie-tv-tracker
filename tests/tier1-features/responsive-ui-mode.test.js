@@ -237,4 +237,37 @@ describe('Tier 1: Responsive UI Mode & Solar Atmosphere', () => {
     assert.match(pillSrc, /Reload device location \(One-Time GPS\)/);
     assert.match(pillSrc, /detectOneTimeLocation/);
   });
+
+  it('prevents Franchise Canvas top bar overlap under the floating Responsive UI header', () => {
+    const canvasSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/FranchiseCanvasView.tsx'),
+      'utf8'
+    );
+    const appSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/App.tsx'),
+      'utf8'
+    );
+    const navbarSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/Navbar.tsx'),
+      'utf8'
+    );
+    const ruiCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/responsive-ui/responsive-ui.css'),
+      'utf8'
+    );
+
+    assert.match(canvasSrc, /flex-1 min-h-0/);
+    assert.match(canvasSrc, /franchise-canvas-topbar shrink-0/);
+    assert.doesNotMatch(canvasSrc, /h-\[calc\(100vh-65px\)\]/);
+
+    assert.match(appSrc, /mainTab === 'canvas' \? 'h-dvh overflow-hidden' : 'min-h-screen'/);
+    assert.match(appSrc, /window\.scrollTo\(0, 0\)/);
+
+    assert.match(navbarSrc, /<header className="hidden md:block shrink-0 sticky/);
+    assert.match(navbarSrc, /<span className="truncate">Search movies & TV shows to add\.\.\.<\/span>/);
+    assert.match(navbarSrc, /whitespace-nowrap/);
+
+    assert.match(ruiCss, /\.franchise-canvas-topbar/);
+    assert.match(ruiCss, /margin:\s*12px auto 0/);
+  });
 });

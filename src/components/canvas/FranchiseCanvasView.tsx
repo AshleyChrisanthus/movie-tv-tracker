@@ -530,9 +530,9 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-65px)] bg-[var(--bg-primary)] overflow-hidden relative">
+    <div className="franchise-canvas-view flex-1 min-h-0 flex flex-col bg-[var(--bg-primary)] overflow-hidden relative pb-20 md:pb-0">
       {/* Canvas Top Bar */}
-      <div className="z-10 bg-[var(--bg-secondary)]/90 backdrop-blur-md border-b border-[var(--border-light)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      <div className="franchise-canvas-topbar shrink-0 z-10 bg-[var(--bg-secondary)]/90 backdrop-blur-md border-b border-[var(--border-light)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         {/* Left: Universe / Board Selector */}
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center font-bold">

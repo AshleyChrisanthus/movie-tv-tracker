@@ -93,6 +93,9 @@ export default function App(): React.JSX.Element {
     setMainTab(tab);
     localStorage.setItem('bingelog_main_tab', tab);
     setIsMobileUpcomingView(tab === 'upcoming');
+    if (tab === 'canvas' && typeof window !== 'undefined') {
+      window.scrollTo(0, 0);
+    }
   };
 
   const handleStatusChange = (status: string) => {
@@ -996,7 +999,7 @@ export default function App(): React.JSX.Element {
   return (
     <ResponsiveUiProvider isActive={themeMode === 'responsive-ui'}>
       <ResponsiveAtmosphere />
-      <div className="rui-app-shell relative z-10 min-h-screen bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-white transition-colors duration-200">
+      <div className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-white transition-colors duration-200`}>
       {/* Mobile Header Bar (Issue #50) */}
       <MobileHeader
         cloudSyncStatus={cloudSyncStatus}

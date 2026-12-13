@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, X, Film, Tv, Plus, Check, Loader2, Key, Eye, BookOpen, Star, Globe, ChevronDown, ChevronUp, Headphones, AlertCircle } from 'lucide-react';
+import { Search, X, Film, Tv, Plus, Check, Loader2, Key, Eye, BookOpen, Star, Globe, ChevronDown, ChevronUp, Headphones, AlertCircle, Pin } from 'lucide-react';
 import { searchMedia, fetchFullMediaDetails, getTmdbApiKey, fetchOpenLibraryEditions, fetchBookEditionByIsbn } from '../services/api';
-import { saveMediaItem, computeAutoStatus, getAllMedia, getSetting, db } from '../db';
+import { saveMediaItem, computeAutoStatus, getAllMedia, getSetting, toggleMediaPinned, db } from '../db';
 import { isEpisodeAired } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { formatAudioDuration, isAudiobookItem } from '../utils/audioDuration';
@@ -37,6 +37,8 @@ export default function SearchModal({
   const [isSearchingBooks, setIsSearchingBooks] = useState<boolean>(false);
   const [addingId, setAddingId] = useState<string | number | null>(null);
   const [addedIds, setAddedIds] = useState<Set<string | number>>(new Set());
+  const [pinOnAdd, setPinOnAdd] = useState<boolean>(false);
+  const [pinningId, setPinningId] = useState<string | null>(null);
   const [hasTmdbKey, setHasTmdbKey] = useState<boolean>(false);
   const [expandedWorkId, setExpandedWorkId] = useState<string | null>(null);
   const [editionsCache, setEditionsCache] = useState<Record<string, BookEdition[]>>({});
@@ -66,6 +68,7 @@ export default function SearchModal({
       setResults([]);
       setExpandedWorkId(null);
       setFallbackNotice(null);
+      setPinOnAdd(false);
     }
   }, [isOpen, initialQuery, initialTypeTab]);
 
@@ -294,6 +297,7 @@ export default function SearchModal({
         ...(item.isbn ? { isbn: item.isbn } : {}),
         ...(item.totalPages ? { totalPages: item.totalPages } : {}),
         ...(item.posterUrl ? { posterUrl: item.posterUrl, backdropUrl: item.posterUrl } : {}),
+        ...(pinOnAdd ? { isPinned: true, pinnedAt: new Date().toISOString() } : {}),
         status: finalStatus,
         currentSeason,
         currentEpisode
@@ -308,6 +312,25 @@ export default function SearchModal({
       alert('Failed to retrieve full series details. Please check your connection.');
     } finally {
       setAddingId(null);
+    }
+  };
+
+  // Quick-pin or unpin an existing library item directly from search results
+  const handleToggleExistingPin = async (existingItem: MediaItem) => {
+    setPinningId(existingItem.id);
+    try {
+      const nextPinned = await toggleMediaPinned(existingItem.id);
+      const updatedItem: MediaItem = {
+        ...existingItem,
+        isPinned: nextPinned,
+        pinnedAt: nextPinned ? new Date().toISOString() : undefined
+      };
+      setExistingItems(prev => prev.map(x => (x.id === existingItem.id ? updatedItem : x)));
+      if (onItemAdded) onItemAdded(updatedItem);
+    } catch (err) {
+      console.error('Failed to toggle pin:', err);
+    } finally {
+      setPinningId(null);
     }
   };
 
@@ -411,7 +434,27 @@ export default function SearchModal({
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Pin on Add toggle (Issue #67) */}
+            <button
+              type="button"
+              aria-pressed={pinOnAdd}
+              onClick={() => setPinOnAdd(prev => !prev)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer active:scale-95 ${
+                pinOnAdd
+                  ? 'bg-[var(--accent)] text-white border border-[var(--accent)] shadow-sm'
+                  : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
+              }`}
+              title={
+                pinOnAdd
+                  ? 'Items added from this search will be pinned to the top of your library'
+                  : 'Pin newly added items to the top of your library'
+              }
+            >
+              <Pin className={`w-3.5 h-3.5 ${pinOnAdd ? 'fill-current' : ''}`} />
+              <span>{pinOnAdd ? 'Pinned on add' : 'Pin on add'}</span>
+            </button>
+
             {searchTypeTab === 'book' && (
               <div className="flex items-center gap-1 text-xs bg-[var(--card-bg)] px-2 py-0.5 rounded-lg border border-[var(--border-light)]">
                 <span className="text-[10px] text-[var(--text-secondary)] font-medium">Source:</span>
@@ -714,27 +757,44 @@ export default function SearchModal({
                   {/* Add Actions or In Library Button */}
                   <div className="flex items-center gap-2 shrink-0">
                     {existingMatch ? (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (item.source === 'tmdb' && !existingMatch.tmdbId) {
-                            await db.media.update(existingMatch.id, {
-                              tmdbId: item.externalId,
-                              ...(item.imdbId && !existingMatch.imdbId ? { imdbId: item.imdbId } : {}),
-                              updatedAt: new Date().toISOString()
-                            }).catch(() => {});
-                            existingMatch.tmdbId = item.externalId;
-                            if (item.imdbId && !existingMatch.imdbId) existingMatch.imdbId = item.imdbId;
-                          }
-                          if (onSelectExisting) onSelectExisting(existingMatch);
-                          onClose();
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 hover:text-emerald-300 border border-emerald-800/60 text-xs font-bold transition-all active:scale-95 shadow-sm"
-                        title="Already in library - click to open details"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>In Library</span>
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleExistingPin(existingMatch)}
+                          disabled={pinningId === existingMatch.id}
+                          aria-pressed={Boolean(existingMatch.isPinned)}
+                          aria-label={existingMatch.isPinned ? 'Unpin from top of library' : 'Pin to top of library'}
+                          title={existingMatch.isPinned ? 'Pinned in library — click to unpin' : 'Pin to top of library'}
+                          className={`p-1.5 rounded-lg border text-xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer ${
+                            existingMatch.isPinned
+                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                              : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
+                          }`}
+                        >
+                          <Pin className={`w-3.5 h-3.5 ${existingMatch.isPinned ? 'fill-current' : ''}`} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (item.source === 'tmdb' && !existingMatch.tmdbId) {
+                              await db.media.update(existingMatch.id, {
+                                tmdbId: item.externalId,
+                                ...(item.imdbId && !existingMatch.imdbId ? { imdbId: item.imdbId } : {}),
+                                updatedAt: new Date().toISOString()
+                              }).catch(() => {});
+                              existingMatch.tmdbId = item.externalId;
+                              if (item.imdbId && !existingMatch.imdbId) existingMatch.imdbId = item.imdbId;
+                            }
+                            if (onSelectExisting) onSelectExisting(existingMatch);
+                            onClose();
+                          }}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-950/80 hover:bg-emerald-900 text-emerald-400 hover:text-emerald-300 border border-emerald-800/60 text-xs font-bold transition-all active:scale-95 shadow-sm"
+                          title="Already in library - click to open details"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>In Library</span>
+                        </button>
+                      </div>
                     ) : (
                       <div className="flex items-center gap-1.5">
                         <button

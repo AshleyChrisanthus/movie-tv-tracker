@@ -37,6 +37,43 @@ describe('Tier 1: Issue #47 Pinned Cards Section & Persistence', () => {
       assert.equal(retrieved.pinnedAt, pinDate);
     });
 
+    it('should auto-populate pinnedAt when saveMediaItem receives isPinned: true without pinnedAt', async () => {
+      const item = await dbModule.saveMediaItem({
+        ...mockMovieItem,
+        id: 'movie_auto_pinned_at',
+        isPinned: true
+      });
+      assert.equal(item.isPinned, true);
+      assert.ok(item.pinnedAt);
+      assert.ok(new Date(item.pinnedAt).getTime() > 0);
+
+      const retrieved = await dbModule.getMediaById(item.id);
+      assert.equal(retrieved.isPinned, true);
+      assert.equal(retrieved.pinnedAt, item.pinnedAt);
+    });
+
+    it('should clear pinnedAt when saveMediaItem updates an existing pinned item with isPinned: false', async () => {
+      const initial = await dbModule.saveMediaItem({
+        ...mockMovieItem,
+        id: 'movie_clear_pinned_at',
+        isPinned: true,
+        pinnedAt: '2026-10-18T00:00:00.000Z'
+      });
+      assert.equal(initial.isPinned, true);
+      assert.equal(initial.pinnedAt, '2026-10-18T00:00:00.000Z');
+
+      const updated = await dbModule.saveMediaItem({
+        ...initial,
+        isPinned: false
+      });
+      assert.equal(updated.isPinned, false);
+      assert.equal(updated.pinnedAt, undefined);
+
+      const retrieved = await dbModule.getMediaById(initial.id);
+      assert.equal(retrieved.isPinned, false);
+      assert.equal(retrieved.pinnedAt, undefined);
+    });
+
     it('should toggle media pinned state from unpinned to pinned', async () => {
       const item = await dbModule.saveMediaItem(mockMovieItem);
       const isPinned = await dbModule.toggleMediaPinned(item.id);
@@ -219,6 +256,28 @@ describe('Tier 1: Issue #47 Pinned Cards Section & Persistence', () => {
         appSource.includes('pb-6 mb-6 border-b border-[var(--border-light)]'),
         'Pinned section must render a bottom border divider matching the pinned header border'
       );
+    });
+  });
+
+  describe('Pin on Add in SearchModal & ManualMediaModal (Issue #67)', () => {
+    it('SearchModal.tsx should expose Pin on add toggle, pass isPinned on save, and offer quick-pin next to In Library', async () => {
+      const fs = await import('fs');
+      const searchSource = fs.readFileSync('src/components/SearchModal.tsx', 'utf8');
+
+      assert.ok(searchSource.includes('Pin') && searchSource.includes('toggleMediaPinned'), 'SearchModal must import Pin icon and toggleMediaPinned');
+      assert.ok(searchSource.includes('pinOnAdd') && searchSource.includes('Pin on add') && searchSource.includes('Pinned on add'), 'SearchModal must render Pin on add toggle');
+      assert.ok(searchSource.includes('isPinned: true'), 'SearchModal must pass isPinned: true to saveMediaItem when pinOnAdd is enabled');
+      assert.ok(searchSource.includes('handleToggleExistingPin') && searchSource.includes('In Library'), 'SearchModal must render quick-pin button alongside In Library');
+    });
+
+    it('ManualMediaModal.tsx should expose Pin on add toggle and persist isPinned and pinnedAt in mediaPayload', async () => {
+      const fs = await import('fs');
+      const manualSource = fs.readFileSync('src/components/ManualMediaModal.tsx', 'utf8');
+
+      assert.ok(manualSource.includes('Pin'), 'ManualMediaModal must import Pin icon');
+      assert.ok(manualSource.includes('isPinned') && manualSource.includes('setIsPinned'), 'ManualMediaModal must track isPinned state');
+      assert.ok(manualSource.includes('Pin on add') && manualSource.includes('Pinned on add'), 'ManualMediaModal must render Pin on add toggle button');
+      assert.ok(manualSource.includes('pinnedAt: isPinned'), 'ManualMediaModal must persist pinnedAt inside mediaPayload');
     });
   });
 });

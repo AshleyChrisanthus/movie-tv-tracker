@@ -238,6 +238,14 @@ export async function saveMediaItem(
       storedEpisodes
     );
 
+    const resolvedIsPinned =
+      mediaItem.isPinned !== undefined
+        ? Boolean(mediaItem.isPinned)
+        : (existingMedia?.isPinned ?? false);
+    const resolvedPinnedAt = resolvedIsPinned
+      ? (mediaItem.pinnedAt || existingMedia?.pinnedAt || now)
+      : undefined;
+
     const payload: MediaItem = {
       title: 'Untitled',
       type: 'movie',
@@ -278,8 +286,8 @@ export async function saveMediaItem(
       rating: mediaItem.rating !== undefined ? mediaItem.rating : (existingMedia?.rating ?? null),
       communityRating: mediaItem.communityRating !== undefined ? mediaItem.communityRating : (existingMedia?.communityRating ?? null),
       communityRatingCount: mediaItem.communityRatingCount !== undefined ? mediaItem.communityRatingCount : (existingMedia?.communityRatingCount ?? null),
-      isPinned: mediaItem.isPinned !== undefined ? mediaItem.isPinned : (existingMedia?.isPinned ?? false),
-      pinnedAt: mediaItem.pinnedAt !== undefined ? mediaItem.pinnedAt : existingMedia?.pinnedAt,
+      isPinned: resolvedIsPinned,
+      pinnedAt: resolvedPinnedAt,
       updatedAt: now,
       createdAt: existingMedia?.createdAt || now,
       year: mediaItem.year ?? existingMedia?.year ?? 'N/A'

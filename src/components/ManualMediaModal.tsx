@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Film, Tv, Save, AlertCircle, Eye, BookOpen, Headphones } from 'lucide-react';
+import { X, Film, Tv, Save, AlertCircle, Eye, BookOpen, Headphones, Pin } from 'lucide-react';
 import { saveMediaItem, getAllMedia, type EpisodeInput } from '../db';
 import type { MediaItem, MediaType, MediaStatus, RatingScale } from '../types';
 import { normalizeRating, denormalizeRating, RATING_SCALE_CONFIG } from '../utils/rating';
@@ -73,13 +73,15 @@ export default function ManualMediaModal({
       : 10
   );
 
+  const [isPinned, setIsPinned] = useState<boolean>(Boolean(item?.isPinned));
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   useEffect(() => {
     if (isOpen) {
       getAllMedia().then(setExistingItems);
+      setIsPinned(Boolean(item?.isPinned));
     }
-  }, [isOpen]);
+  }, [isOpen, item?.id, item?.isPinned]);
 
   // Handle Escape key to close modal
   useEffect(() => {
@@ -174,7 +176,9 @@ export default function ManualMediaModal({
         totalSeasons: type === 'tv' ? sCount : 0,
         totalEpisodes,
         watchedEpisodesCount: watchedCount,
-        runtime: type === 'movie' ? (parsedMovieMins && parsedMovieMins > 0 ? parsedMovieMins : (item?.runtime ?? null)) : (item?.runtime ?? null)
+        runtime: type === 'movie' ? (parsedMovieMins && parsedMovieMins > 0 ? parsedMovieMins : (item?.runtime ?? null)) : (item?.runtime ?? null),
+        isPinned,
+        pinnedAt: isPinned ? (item?.pinnedAt || new Date().toISOString()) : undefined
       };
 
       await saveMediaItem(mediaPayload, generatedEpisodes);
@@ -695,22 +699,39 @@ export default function ManualMediaModal({
           </div>
 
           {/* Footer Submit */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--border-light)]">
+          <div className="flex items-center justify-between flex-wrap gap-2 pt-3 border-t border-[var(--border-light)]">
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-medium transition-all"
+              aria-pressed={isPinned}
+              onClick={() => setIsPinned(prev => !prev)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95 ${
+                isPinned
+                  ? 'bg-[var(--accent)] text-white border border-[var(--accent)] shadow-sm shadow-[var(--accent)]/25'
+                  : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
+              }`}
+              title={isPinned ? 'Pinned to top of library' : 'Pin to top of library when saved'}
             >
-              Cancel
+              <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : ''}`} />
+              <span>{isEditing ? (isPinned ? 'Pinned' : 'Pin to Top') : (isPinned ? 'Pinned on add' : 'Pin on add')}</span>
             </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              <span>{isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Add to Library'}</span>
-            </button>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs font-medium transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Add to Library'}</span>
+              </button>
+            </div>
           </div>
 
         </form>

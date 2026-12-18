@@ -937,7 +937,7 @@ export default function MediaDetailModal({
         onClose={onClose}
         labelledBy={titleId}
         backdropClassName="fixed inset-0 z-50 hidden md:flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto animate-fadeIn"
-        panelClassName="relative w-full max-w-4xl bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
+        panelClassName="relative w-full max-w-4xl bg-[var(--modal-bg)] text-[var(--text-primary)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
       >
         
         {/* Backdrop & Header Banner */}
@@ -949,7 +949,7 @@ export default function MediaDetailModal({
               className="w-full h-full object-cover opacity-35"
             />
           ) : null}
-          <div className="absolute inset-0 bg-gradient-to-t from-zinc-900 via-zinc-900/60 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/55 to-black/15" />
 
           {/* Close button */}
           <IconButton
@@ -1065,39 +1065,39 @@ export default function MediaDetailModal({
 
           {/* Next in Franchise Prompt Banner (Issue #34) */}
           {nextFranchiseMovie && (
-            <div className="relative overflow-hidden p-4 rounded-xl bg-gradient-to-r from-purple-950/50 via-purple-900/25 to-zinc-900/60 border border-purple-500/40 shadow-lg">
+            <div className="relative overflow-hidden p-4 rounded-xl bg-[var(--badge-purple-bg)] border border-[var(--badge-purple-border)] shadow-lg">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5 min-w-0">
                   {nextFranchiseMovie.part.poster_path ? (
                     <img
                       src={nextFranchiseMovie.part.poster_path.startsWith('http') ? nextFranchiseMovie.part.poster_path : `https://image.tmdb.org/t/p/w200${nextFranchiseMovie.part.poster_path}`}
                       alt={nextFranchiseMovie.part.title}
-                      className="w-12 h-16 sm:w-14 sm:h-20 object-cover rounded-lg shadow-md shrink-0 border border-white/10"
+                      className="w-12 h-16 sm:w-14 sm:h-20 object-cover rounded-lg shadow-md shrink-0 border border-[var(--border-light)]"
                     />
                   ) : (
-                    <div className="w-12 h-16 sm:w-14 sm:h-20 bg-purple-900/40 rounded-lg flex items-center justify-center text-purple-300 shrink-0 border border-purple-500/20">
+                    <div className="w-12 h-16 sm:w-14 sm:h-20 bg-[var(--bg-secondary)] rounded-lg flex items-center justify-center text-[var(--badge-purple-text)] shrink-0 border border-[var(--badge-purple-border)]">
                       <Film className="w-6 h-6" />
                     </div>
                   )}
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 mb-1 flex-wrap">
-                      <span className="flex items-center gap-1 text-[11px] font-bold text-purple-300 bg-purple-500/20 border border-purple-500/35 px-2 py-0.5 rounded-full">
-                        <Sparkles className="w-3 h-3 text-amber-400" />
+                      <span className="flex items-center gap-1 text-[11px] font-bold text-[var(--badge-purple-text)] bg-[var(--bg-secondary)]/80 border border-[var(--badge-purple-border)] px-2 py-0.5 rounded-full">
+                        <Sparkles className="w-3 h-3 text-[var(--badge-amber-text)]" />
                         Next in Franchise
                       </span>
-                      <span className="text-[11px] text-zinc-400 font-medium">
+                      <span className="text-[11px] text-[var(--text-secondary)] font-medium">
                         Part {nextFranchiseMovie.nextIndex + 1} of {nextFranchiseMovie.totalParts}
                       </span>
                     </div>
-                    <h4 className="text-sm sm:text-base font-bold text-white truncate" title={nextFranchiseMovie.part.title}>
+                    <h4 className="text-sm sm:text-base font-bold text-[var(--text-primary)] truncate" title={nextFranchiseMovie.part.title}>
                       {nextFranchiseMovie.part.title}
                     </h4>
-                    <div className="flex items-center gap-2 text-xs text-zinc-400 mt-0.5">
+                    <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] mt-0.5">
                       <span>{nextFranchiseMovie.part.release_date ? nextFranchiseMovie.part.release_date.slice(0, 4) : 'Upcoming'}</span>
                       {nextFranchiseMovie.part.vote_average ? (
                         <>
                           <span>•</span>
-                          <span className="flex items-center gap-0.5 text-amber-300 font-semibold">
+                          <span className="flex items-center gap-0.5 text-[var(--badge-amber-text)] font-semibold">
                             <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
                             {nextFranchiseMovie.part.vote_average.toFixed(1)}
                           </span>
@@ -1105,7 +1105,7 @@ export default function MediaDetailModal({
                       ) : null}
                     </div>
                     {nextFranchiseMovie.part.overview && (
-                      <p className="text-[11px] text-zinc-400 line-clamp-1 mt-1 max-w-xl">
+                      <p className="text-[11px] text-[var(--text-secondary)] line-clamp-1 mt-1 max-w-xl">
                         {nextFranchiseMovie.part.overview}
                       </p>
                     )}
@@ -1148,7 +1148,7 @@ export default function MediaDetailModal({
                         type="button"
                         disabled={isAddingFranchisePartId === nextFranchiseMovie.part.id}
                         onClick={() => handleAddFranchisePart(nextFranchiseMovie.part, 'plan_to_watch')}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-white font-semibold text-xs border border-zinc-700 transition-all shadow-md active:scale-95 cursor-pointer"
+                        className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] disabled:opacity-50 text-[var(--text-primary)] font-semibold text-xs border border-[var(--border-light)] transition-all shadow-md active:scale-95 cursor-pointer"
                         title="Add to Plan to Watch"
                       >
                         {isAddingFranchisePartId === nextFranchiseMovie.part.id ? (
@@ -1187,22 +1187,22 @@ export default function MediaDetailModal({
 
           {/* Franchise / Series Collection Full Sequence (Issue #34) */}
           {(collection || media.collectionName) && (
-            <div className="p-4 rounded-xl bg-zinc-950/60 border border-zinc-800/80 space-y-3">
+            <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-light)] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-purple-500/20 text-purple-400 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] flex items-center justify-center shrink-0">
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xs sm:text-sm font-bold text-purple-300 flex items-center gap-1.5 truncate">
+                    <h3 className="text-xs sm:text-sm font-bold text-[var(--badge-purple-text)] flex items-center gap-1.5 truncate">
                       <span>{collection ? collection.name : media.collectionName}</span>
                       {collection && (
-                        <span className="text-[10px] text-zinc-400 font-normal">
+                        <span className="text-[10px] text-[var(--text-secondary)] font-normal">
                           ({collection.parts.length} movies)
                         </span>
                       )}
                     </h3>
-                    <p className="text-[10px] text-zinc-400">
+                    <p className="text-[10px] text-[var(--text-secondary)]">
                       Official TMDB Movie Franchise Sequence
                     </p>
                   </div>
@@ -1225,8 +1225,8 @@ export default function MediaDetailModal({
 
               {/* Sequence Carousel */}
               {isLoadingCollection ? (
-                <div className="flex items-center justify-center py-6 text-zinc-400 text-xs">
-                  <RefreshCw className="w-4 h-4 animate-spin mr-2 text-purple-400" />
+                <div className="flex items-center justify-center py-6 text-[var(--text-secondary)] text-xs">
+                  <RefreshCw className="w-4 h-4 animate-spin mr-2 text-[var(--badge-purple-text)]" />
                   <span>Loading franchise collection sequence...</span>
                 </div>
               ) : franchiseSequence.length > 0 ? (
@@ -1240,12 +1240,12 @@ export default function MediaDetailModal({
                     return (
                       <div
                         key={part.id}
-                        className={`group relative flex flex-col w-32 sm:w-36 shrink-0 rounded-xl overflow-hidden bg-zinc-900 border transition-all ${
+                        className={`group relative flex flex-col w-32 sm:w-36 shrink-0 rounded-xl overflow-hidden bg-[var(--card-bg)] border transition-all ${
                           isCurrent
                             ? 'border-purple-500 ring-2 ring-purple-500/40 shadow-lg shadow-purple-500/10'
                             : isInLibrary
-                            ? 'border-zinc-700 hover:border-zinc-500 cursor-pointer'
-                            : 'border-zinc-800/80 hover:border-zinc-700'
+                            ? 'border-[var(--border-light)] hover:border-[var(--accent)] cursor-pointer'
+                            : 'border-[var(--border-light)] hover:border-[var(--accent)]/60'
                         }`}
                         onClick={() => {
                           if (!isCurrent && isInLibrary && libraryItem) {
@@ -1254,7 +1254,7 @@ export default function MediaDetailModal({
                         }}
                       >
                         {/* Poster */}
-                        <div className="relative aspect-[2/3] w-full bg-zinc-950 overflow-hidden">
+                        <div className="relative aspect-[2/3] w-full bg-[var(--bg-tertiary)] overflow-hidden">
                           {posterUrl ? (
                             <img
                               src={posterUrl}
@@ -1263,7 +1263,7 @@ export default function MediaDetailModal({
                               loading="lazy"
                             />
                           ) : (
-                            <div className="w-full h-full flex items-center justify-center text-zinc-600">
+                            <div className="w-full h-full flex items-center justify-center text-[var(--text-tertiary)]">
                               <Film className="w-8 h-8 opacity-40" />
                             </div>
                           )}
@@ -1277,7 +1277,7 @@ export default function MediaDetailModal({
 
                           {/* Year Badge */}
                           <div className="absolute top-1.5 right-1.5">
-                            <span className="px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[9px] font-medium text-zinc-300 border border-white/10">
+                            <span className="px-1.5 py-0.5 rounded bg-black/70 backdrop-blur-xs text-[9px] font-medium text-zinc-200 border border-white/10">
                               {year}
                             </span>
                           </div>
@@ -1295,22 +1295,22 @@ export default function MediaDetailModal({
 
                         {/* Title & Status */}
                         <div className="p-2 flex flex-col flex-1 justify-between gap-1.5">
-                          <h5 className="text-[11px] font-bold text-white truncate" title={part.title}>
+                          <h5 className="text-[11px] font-bold text-[var(--text-primary)] truncate" title={part.title}>
                             {part.title}
                           </h5>
 
                           {/* Status Pill or Quick Add */}
                           {isCurrent ? (
-                            <span className="text-center text-[9px] font-bold py-0.5 px-1 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
+                            <span className="text-center text-[9px] font-bold py-0.5 px-1 rounded bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border border-[var(--badge-purple-border)]">
                               Viewing Now
                             </span>
                           ) : isInLibrary && libraryItem ? (
                             <div className="flex items-center justify-between gap-1">
                               <span className={`text-[9px] font-bold py-0.5 px-1.5 rounded border truncate ${
                                 partStatus === 'completed'
-                                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                                  ? 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]'
                                   : partStatus === 'watching'
-                                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                                  ? 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
                                   : 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30'
                               }`}>
                                 {partStatus === 'completed' ? 'Watched' : partStatus === 'watching' ? 'Watching' : 'Plan to Watch'}
@@ -1326,13 +1326,13 @@ export default function MediaDetailModal({
                                     const all = await getAllMedia();
                                     setLibraryMovies(all.filter(m => m.type === 'movie'));
                                   }}
-                                  className="p-1 rounded bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 transition-all cursor-pointer shrink-0"
+                                  className="p-1 rounded bg-[var(--badge-emerald-bg)] hover:bg-emerald-600 text-[var(--badge-emerald-text)] hover:text-white border border-[var(--badge-emerald-border)] transition-all cursor-pointer shrink-0"
                                   title="Mark as Watched"
                                 >
                                   <Check className="w-2.5 h-2.5" />
                                 </button>
                               ) : (
-                                <Eye className="w-3 h-3 text-[var(--text-tertiary)] group-hover:text-white transition-colors shrink-0" />
+                                <Eye className="w-3 h-3 text-[var(--text-tertiary)] group-hover:text-[var(--text-primary)] transition-colors shrink-0" />
                               )}
                             </div>
                           ) : (
@@ -1378,7 +1378,7 @@ export default function MediaDetailModal({
           )}
           
           {/* Controls Bar: Status, Rating, and Quick Actions */}
-          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
+          <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)]">
             {/* Status Selector */}
             <div className="flex items-center gap-2">
               <label htmlFor="detail-status-select" className="text-xs text-[var(--text-secondary)] font-medium">Status:</label>
@@ -1431,7 +1431,7 @@ export default function MediaDetailModal({
                       (e.target as HTMLInputElement).blur();
                     }
                   }}
-                  className="w-16 bg-transparent text-xs font-semibold text-amber-300 placeholder-[var(--text-secondary)]"
+                  className="w-16 bg-transparent text-xs font-semibold text-[var(--badge-amber-text)] placeholder-[var(--text-secondary)]"
                 />
                 <select
                   aria-label="Rating scale"
@@ -1501,7 +1501,7 @@ export default function MediaDetailModal({
                 }`}
                 title={isPinned ? 'Unpin from top of library' : 'Pin to top of library'}
               >
-                <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current text-white' : 'text-[var(--accent-text)]'}`} />
+                <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current' : 'text-[var(--accent-text)]'}`} />
                 <span>{isPinned ? 'Unpin' : 'Pin to Top'}</span>
               </button>
 
@@ -1518,17 +1518,18 @@ export default function MediaDetailModal({
               )}
               <button
                 type="button"
+                aria-label="Delete from library"
                 onClick={handleDelete}
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-red-950/60 text-zinc-400 hover:text-red-400 border border-zinc-800 hover:border-red-800/60 text-xs transition-all"
+                className="p-1.5 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--badge-red-bg)] text-[var(--text-secondary)] hover:text-[var(--badge-red-text)] border border-[var(--border-light)] hover:border-[var(--badge-red-border)] text-xs transition-all"
                 title="Delete from library"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {/* Folders & Custom Lists assignment */}
-          <div className="p-3.5 bg-zinc-950/60 rounded-xl border border-zinc-800/80 space-y-2">
+          <div className="p-3.5 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
                 <Folder className="w-3.5 h-3.5 text-[var(--accent-text)]" />
@@ -1557,7 +1558,7 @@ export default function MediaDetailModal({
                   <IconButton
                     label="Cancel new folder"
                     onClick={() => setIsCreatingList(false)}
-                    className="p-0.5 text-zinc-400 hover:text-white"
+                    className="p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </IconButton>
@@ -1603,11 +1604,23 @@ export default function MediaDetailModal({
 
           {/* Sync Notice Banner */}
           {syncNotice && (
-            <div className={`p-3 rounded-xl text-xs flex items-center justify-between gap-2 border animate-fadeIn ${
-              syncNotice.success ? 'bg-emerald-950/50 text-emerald-300 border-emerald-800/60' : 'bg-red-950/50 text-red-300 border-red-800/60'
-            }`}>
+            <div
+              role={syncNotice.success ? 'status' : 'alert'}
+              className={`p-3 rounded-xl text-xs flex items-center justify-between gap-2 border animate-fadeIn ${
+                syncNotice.success
+                  ? 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]'
+                  : 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]'
+              }`}
+            >
               <span>{syncNotice.message}</span>
-              <button type="button" onClick={() => setSyncNotice(null)} className="text-zinc-400 hover:text-white text-xs px-1">✕</button>
+              <button
+                type="button"
+                aria-label="Dismiss notice"
+                onClick={() => setSyncNotice(null)}
+                className="text-current opacity-75 hover:opacity-100 text-xs px-1"
+              >
+                ✕
+              </button>
             </div>
           )}
 
@@ -1615,7 +1628,7 @@ export default function MediaDetailModal({
           {(media.overview || isBook) && (
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">Overview</h3>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">Overview</h3>
                 {isBook && (
                   <button
                     type="button"
@@ -1630,7 +1643,7 @@ export default function MediaDetailModal({
                 )}
               </div>
               {media.overview ? (
-                <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">{media.overview}</p>
+                <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-line">{media.overview}</p>
               ) : (
                 <p className="text-xs italic text-[var(--text-tertiary)] py-1">
                   No synopsis available yet. Click "Fetch Blurb & Genres" above to retrieve one.
@@ -1658,12 +1671,12 @@ export default function MediaDetailModal({
                   {!isTv && movieStreamingInfo && movieStreamingInfo.state !== 'unknown' && (
                     <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold border ${
                       movieStreamingInfo.state === 'streaming'
-                        ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                        ? 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]'
                         : movieStreamingInfo.state === 'digital_upcoming'
-                        ? 'bg-sky-500/15 text-sky-400 border-sky-500/30'
+                        ? 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]'
                         : movieStreamingInfo.state === 'in_theaters'
-                        ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                        : 'bg-purple-500/15 text-purple-400 border-purple-500/30'
+                        ? 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
+                        : 'bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]'
                     }`}>
                       {movieStreamingInfo.badgeLabel}
                     </span>
@@ -1727,7 +1740,7 @@ export default function MediaDetailModal({
                         <span className="font-semibold text-[var(--text-primary)] font-mono">
                           {new Date(media.digitalReleaseDate).toLocaleDateString(undefined, { dateStyle: 'medium' })}
                           {movieStreamingInfo?.countdownDays && movieStreamingInfo.countdownDays > 0 ? (
-                            <span className="text-[11px] text-sky-400 font-normal ml-1">
+                            <span className="text-[11px] text-[var(--badge-sky-text)] font-normal ml-1">
                               ({movieStreamingInfo.countdownDays} days away)
                             </span>
                           ) : null}
@@ -1742,7 +1755,7 @@ export default function MediaDetailModal({
 
           {/* BOOK READING PROGRESS TRACKING */}
           {isBook && (
-            <div className="space-y-4 pt-2 border-t border-zinc-800">
+            <div className="space-y-4 pt-2 border-t border-[var(--border-light)]">
               <div className="p-4 bg-[var(--accent-bg)] rounded-xl border border-[var(--accent)]/30 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
@@ -1837,7 +1850,7 @@ export default function MediaDetailModal({
                     </div>
 
                     {(Number(media.totalDurationSeconds) || 0) > 0 ? (
-                      <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
                         <div
                           className={`h-full transition-all duration-300 rounded-full ${
                             (media.currentDurationSeconds || 0) >= (media.totalDurationSeconds || 0)
@@ -1989,7 +2002,7 @@ export default function MediaDetailModal({
                           <button
                             type="button"
                             onClick={handleFinishBook}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-900/50 hover:bg-emerald-800 text-emerald-300 text-xs font-semibold border border-emerald-700/50 transition-all active:scale-95"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--badge-emerald-bg)] hover:bg-emerald-600 text-[var(--badge-emerald-text)] hover:text-white text-xs font-semibold border border-[var(--badge-emerald-border)] transition-all active:scale-95"
                             title="Mark audiobook as finished"
                           >
                             Finished Audiobook
@@ -2018,7 +2031,7 @@ export default function MediaDetailModal({
                       </span>
                     </div>
                     {(Number(media.totalChapters) || 0) > 0 ? (
-                      <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
                         <div
                           className={`h-full transition-all duration-300 rounded-full ${
                             (media.currentChapter || 0) >= (media.totalChapters || 0)
@@ -2111,7 +2124,7 @@ export default function MediaDetailModal({
                           <button
                             type="button"
                             onClick={handleFinishBook}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-900/50 hover:bg-emerald-800 text-emerald-300 text-xs font-semibold border border-emerald-700/50 transition-all active:scale-95"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--badge-emerald-bg)] hover:bg-emerald-600 text-[var(--badge-emerald-text)] hover:text-white text-xs font-semibold border border-[var(--badge-emerald-border)] transition-all active:scale-95"
                             title="Mark entire book as finished (completes both chapters and pages)"
                           >
                             Finished Book
@@ -2132,7 +2145,7 @@ export default function MediaDetailModal({
 
                     {/* Progress Bar */}
                     {(Number(media.totalPages) || 0) > 0 ? (
-                      <div className="w-full h-2 bg-zinc-800 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
                         <div
                           className={`h-full transition-all duration-300 rounded-full ${
                             (media.currentPage || 0) >= (media.totalPages || 0)
@@ -2236,7 +2249,7 @@ export default function MediaDetailModal({
                           <button
                             type="button"
                             onClick={handleFinishBook}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-900/50 hover:bg-emerald-800 text-emerald-300 text-xs font-semibold border border-emerald-700/50 transition-all active:scale-95"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--badge-emerald-bg)] hover:bg-emerald-600 text-[var(--badge-emerald-text)] hover:text-white text-xs font-semibold border border-[var(--badge-emerald-border)] transition-all active:scale-95"
                             title="Mark entire book as finished (completes both pages and chapters)"
                           >
                             Finished Book
@@ -2316,27 +2329,27 @@ export default function MediaDetailModal({
               {/* Book Metadata details */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 {media.author && (
-                  <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
-                    <span className="text-zinc-400 block mb-0.5">Author(s)</span>
-                    <span className="text-white font-medium">{media.author}</span>
+                  <div className="p-3 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)]">
+                    <span className="text-[var(--text-secondary)] block mb-0.5">Author(s)</span>
+                    <span className="text-[var(--text-primary)] font-medium">{media.author}</span>
                   </div>
                 )}
                 {media.publisher && (
-                  <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
-                    <span className="text-zinc-400 block mb-0.5">Publisher</span>
-                    <span className="text-white font-medium">{media.publisher}</span>
+                  <div className="p-3 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)]">
+                    <span className="text-[var(--text-secondary)] block mb-0.5">Publisher</span>
+                    <span className="text-[var(--text-primary)] font-medium">{media.publisher}</span>
                   </div>
                 )}
                 {media.isbn && (
-                  <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
-                    <span className="text-zinc-400 block mb-0.5">ISBN</span>
-                    <span className="text-white font-mono">{media.isbn}</span>
+                  <div className="p-3 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)]">
+                    <span className="text-[var(--text-secondary)] block mb-0.5">ISBN</span>
+                    <span className="text-[var(--text-primary)] font-mono">{media.isbn}</span>
                   </div>
                 )}
                 {media.bookFormat && (
-                  <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
-                    <span className="text-zinc-400 block mb-0.5">Format</span>
-                    <span className="text-white capitalize">{media.bookFormat}</span>
+                  <div className="p-3 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)]">
+                    <span className="text-[var(--text-secondary)] block mb-0.5">Format</span>
+                    <span className="text-[var(--text-primary)] capitalize">{media.bookFormat}</span>
                   </div>
                 )}
               </div>
@@ -2388,7 +2401,7 @@ export default function MediaDetailModal({
                     <div className="space-y-1.5 my-2">
                       <div className="flex items-center gap-2">
                         <div className="relative flex-1">
-                          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+                          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]" />
                           <input
                             type="text"
                             aria-label="Filter editions or lookup ISBN"
@@ -2413,7 +2426,7 @@ export default function MediaDetailModal({
                                 setEditionSearchQuery('');
                                 setIsbnLookupMessage(null);
                               }}
-                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer"
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs cursor-pointer"
                             >
                               ✕
                             </IconButton>
@@ -2453,7 +2466,7 @@ export default function MediaDetailModal({
                         <div className="text-center py-8 text-xs text-[var(--text-secondary)] space-y-1">
                           <p>{editionSearchQuery ? 'No editions match your search filter.' : 'No other editions found for this book work.'}</p>
                           {editionSearchQuery && (
-                            <p className="text-[11px] text-zinc-400">
+                            <p className="text-[11px] text-[var(--text-tertiary)]">
                               Tip: Click "Lookup ISBN" above to fetch this specific edition directly from Open Library or Google Books.
                             </p>
                           )}
@@ -2466,7 +2479,7 @@ export default function MediaDetailModal({
                           className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-light)] hover:border-[var(--accent)] transition-all"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 aspect-[2/3] rounded bg-zinc-800 overflow-hidden shrink-0 border border-[var(--border-light)]">
+                            <div className="w-9 aspect-[2/3] rounded bg-[var(--bg-tertiary)] overflow-hidden shrink-0 border border-[var(--border-light)]">
                               {ed.coverUrl ? (
                                 <img src={ed.coverUrl} alt={ed.title} className="w-full h-full object-cover" />
                               ) : (
@@ -2516,7 +2529,7 @@ export default function MediaDetailModal({
 
           {/* TV SERIES SPECIFIC TRACKING */}
           {isTv && (
-            <div className="space-y-6 pt-2 border-t border-zinc-800">
+            <div className="space-y-6 pt-2 border-t border-[var(--border-light)]">
               
               {/* 1. PRECISE SEASON & EPISODE INSERTION TOOL */}
               <div className="p-4 bg-[var(--accent-bg)] rounded-xl border border-[var(--accent)]/30 space-y-3">
@@ -2605,11 +2618,11 @@ export default function MediaDetailModal({
                   </button>
                 </div>
               ) : status === 'caught_up' ? (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-sky-500/15 border border-sky-500/30 text-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)] text-xs">
                   <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-5 h-5 text-sky-400 shrink-0" />
+                    <CheckCircle2 className="w-5 h-5 text-[var(--badge-sky-text)] shrink-0" />
                     <div>
-                      <span className="font-bold text-sky-400">All Caught Up! </span>
+                      <span className="font-bold text-[var(--badge-sky-text)]">All Caught Up! </span>
                       <span className="text-[var(--text-secondary)] font-medium ml-1">
                         {(() => {
                           const unairedEps = episodes
@@ -2623,7 +2636,7 @@ export default function MediaDetailModal({
                           return (
                             <>
                               Next up: <strong className="text-[var(--text-primary)]">S{nextEp.seasonNumber}E{nextEp.episodeNumber}</strong> dropping on{' '}
-                              <strong className="text-sky-300">{formatEpisodeAirDate(nextEp.airDate, nextEp.airstamp, userTz, media?.networkTimezone)}</strong>
+                              <strong className="text-[var(--badge-sky-text)]">{formatEpisodeAirDate(nextEp.airDate, nextEp.airstamp, userTz, media?.networkTimezone)}</strong>
                               {cd.label ? ` (${cd.label})` : null}
                             </>
                           );
@@ -2666,7 +2679,11 @@ export default function MediaDetailModal({
                           <span>Season {sNum}</span>
                           <span
                             className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                              isDone ? 'bg-emerald-950 text-emerald-400' : isSelected ? 'bg-black/20 text-white' : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'
+                              isDone
+                                ? 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)]'
+                                : isSelected
+                                ? 'bg-black/15 text-[var(--accent-fg)]'
+                                : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'
                             }`}
                           >
                             {watched}/{seasonEps.length}
@@ -2685,8 +2702,8 @@ export default function MediaDetailModal({
                 {currentSeasonEpisodes.length > 0 && (() => {
                   const seasonRuntime = calculateSeasonRuntime(episodes, activeSeason, media.runtime);
                   return (
-                    <div className="flex items-center justify-between bg-zinc-950 px-3.5 py-2 rounded-xl border border-zinc-800/80 mb-3">
-                      <span className="text-xs font-semibold text-zinc-300">
+                    <div className="flex items-center justify-between bg-[var(--bg-primary)] px-3.5 py-2 rounded-xl border border-[var(--border-light)] mb-3">
+                      <span className="text-xs font-semibold text-[var(--text-primary)]">
                         Season {activeSeason} ({currentSeasonWatchedCount}/{currentSeasonEpisodes.length} watched
                         {seasonRuntime > 0 ? ` • ${formatRuntime(seasonRuntime, runtimeDisplayFormat)}` : ''})
                       </span>
@@ -2696,8 +2713,8 @@ export default function MediaDetailModal({
                         onClick={() => handleToggleSeason(activeSeason, !isSeasonFullyWatched)}
                         className={`text-xs px-2.5 py-1 rounded-lg font-medium transition-all ${
                           isSeasonFullyWatched
-                            ? 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
-                            : 'bg-emerald-900/40 text-emerald-300 hover:bg-emerald-800/50 border border-emerald-700/50'
+                            ? 'bg-[var(--bg-tertiary)] text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)]'
+                            : 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] hover:bg-emerald-600 hover:text-white border border-[var(--badge-emerald-border)]'
                         }`}
                       >
                         {isSeasonFullyWatched ? 'Mark Season Unwatched' : 'Mark Season Watched'}
@@ -2719,8 +2736,8 @@ export default function MediaDetailModal({
                         key={ep.id}
                         className={`p-3 rounded-xl border transition-all ${
                           isWatched
-                            ? 'bg-zinc-950/40 border-zinc-800/60 opacity-80'
-                            : 'bg-zinc-950 border-zinc-800/90 hover:border-zinc-700'
+                            ? 'bg-[var(--bg-tertiary)]/60 border-[var(--border-light)] opacity-80'
+                            : 'bg-[var(--card-bg)] border-[var(--border-light)] hover:border-[var(--accent)]/50'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-3">
@@ -2751,12 +2768,12 @@ export default function MediaDetailModal({
                                     <span className="text-[var(--text-secondary)] opacity-75 italic">Air date TBA</span>
                                   ) : null}
                                   {ep.runtime && ep.runtime > 0 ? (
-                                    <span className="font-mono text-zinc-400">
+                                    <span className="font-mono text-[var(--text-secondary)]">
                                       {(ep.airDate || isUndatedFuture) ? '• ' : ''}{ep.runtime}m
                                     </span>
                                   ) : null}
                                   {ep.airDate && !isAired && (
-                                    <span className="px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-400 font-medium text-[10px] border border-sky-500/30">
+                                    <span className="px-1.5 py-0.2 rounded bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] font-medium text-[10px] border border-[var(--badge-sky-border)]">
                                       {getEpisodeCountdown(ep.airDate, ep.airstamp, media?.networkTimezone).label}
                                     </span>
                                   )}
@@ -2773,7 +2790,7 @@ export default function MediaDetailModal({
                               className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--accent-fg)] border border-[var(--border-light)] hover:border-[var(--accent)] transition-all active:scale-95 group/btn"
                               title={`Strike off / mark all episodes up to S${ep.seasonNumber}E${ep.episodeNumber} as watched`}
                             >
-                              <CheckCheck className="w-3.5 h-3.5 text-[var(--accent-text)] group-hover/btn:text-white transition-colors" />
+                              <CheckCheck className="w-3.5 h-3.5 text-[var(--accent-text)] group-hover/btn:text-[var(--accent-fg)] transition-colors" />
                               <span className="hidden sm:inline">Up to here</span>
                             </button>
 

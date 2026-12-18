@@ -13,30 +13,30 @@ interface StatusStyle {
 }
 
 const STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
-  watching: { label: 'Watching', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
-  completed: { label: 'Completed', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  watching: { label: 'Watching', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Completed', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
   plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
-  on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
-  dropped: { label: 'Dropped', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Dropped', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
 const BOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
-  watching: { label: 'Reading', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
-  completed: { label: 'Read', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  watching: { label: 'Reading', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Read', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
   plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
-  on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
-  dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Did Not Finish', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
 const AUDIOBOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
-  watching: { label: 'Listening', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
-  completed: { label: 'Finished', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
+  watching: { label: 'Listening', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Finished', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
   plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
-  on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
-  dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Did Not Finish', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
 export interface MediaListViewProps {
@@ -124,7 +124,7 @@ export default function MediaListView({
         return (
           <MediaItemSurface
             key={item.id}
-            className="group flex items-center gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] hover:border-[var(--accent)] transition-all cursor-pointer select-none"
+            className="group flex items-center gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-xl bg-[var(--card-bg)] border border-[var(--border-light)] hover:border-[var(--accent)] hover:shadow-md transition-all cursor-pointer select-none"
           >
             {/* Poster Thumbnail */}
             <div className="w-10 sm:w-12 aspect-[2/3] rounded-lg overflow-hidden bg-[var(--bg-primary)] shrink-0 border border-[var(--border-light)]">
@@ -181,7 +181,7 @@ export default function MediaListView({
                 </span>
 
                 {countdown && !countdown.isAired && (
-                  <span className="flex items-center gap-1 text-[10px] text-sky-400 font-medium truncate">
+                  <span className="flex items-center gap-1 text-[10px] text-[var(--badge-sky-text)] font-medium truncate">
                     <Clock className="w-2.5 h-2.5" />
                     <span>Next: {countdown.label}</span>
                   </span>
@@ -194,7 +194,7 @@ export default function MediaListView({
                 )}
 
                 {item.collectionName && (
-                  <span className="text-[10px] text-purple-400 font-medium truncate hidden lg:inline" title={`Part of ${item.collectionName}`}>
+                  <span className="text-[10px] text-[var(--badge-purple-text)] font-medium truncate hidden lg:inline" title={`Part of ${item.collectionName}`}>
                     ✨ {item.nextFranchiseMovieTitle ? `Next: ${item.nextFranchiseMovieTitle}` : item.collectionName}
                   </span>
                 )}
@@ -301,7 +301,7 @@ export default function MediaListView({
                   className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                   title="Quick mark +1 episode watched"
                 >
-                  <Plus aria-hidden="true" className="w-3 h-3" />
+                  <Plus aria-hidden="true" className="w-3 h-3 sm:hidden" />
                   <span className="hidden sm:inline">+1 Ep</span>
                 </button>
               )}
@@ -320,7 +320,7 @@ export default function MediaListView({
                   className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                   title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
                 >
-                  <Plus aria-hidden="true" className="w-3 h-3" />
+                  <Plus aria-hidden="true" className="w-3 h-3 sm:hidden" />
                   <span className="hidden sm:inline">{isTimeMode ? '+15m' : (isChapters ? '+1 Ch' : '+10 p')}</span>
                 </button>
               )}

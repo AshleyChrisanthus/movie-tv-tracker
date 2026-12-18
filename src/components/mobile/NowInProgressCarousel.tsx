@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlayCircle, Clock, Tv, Film, BookOpen, Headphones, Star, Globe, Plus, Check } from 'lucide-react';
+import { PlayCircle, Clock, Tv, Film, BookOpen, Headphones, Star, Globe, Check } from 'lucide-react';
 import type { MediaItem, RatingScale } from '../../types';
 import { getEpisodeCountdown } from '../../utils/timezone';
 import { formatRating } from '../../utils/rating';
@@ -261,10 +261,10 @@ export default function NowInProgressCarousel({
                   <div className="min-w-0 pr-1">
                     {streamingProvider ? (
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-semibold truncate max-w-[140px]"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--badge-emerald-bg)] border border-[var(--badge-emerald-border)] text-[var(--badge-emerald-text)] text-[10px] font-semibold truncate max-w-[140px]"
                         title={streamingProvider.name}
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                         <span className="truncate">{streamingProvider.name}</span>
                         {extraProvidersCount > 0 && (
                           <span className="text-[9px] opacity-80">+{extraProvidersCount}</span>
@@ -310,25 +310,13 @@ export default function NowInProgressCarousel({
                       }
                     >
                       {isTv ? (
-                        <>
-                          <Plus aria-hidden="true" className="w-3 h-3" />
-                          <span>+1 Ep</span>
-                        </>
+                        <span>+1 Ep</span>
                       ) : isAudio ? (
-                        <>
-                          <Plus aria-hidden="true" className="w-3 h-3" />
-                          <span>+15m</span>
-                        </>
+                        <span>+15m</span>
                       ) : isChapters ? (
-                        <>
-                          <Plus aria-hidden="true" className="w-3 h-3" />
-                          <span>+1 Ch</span>
-                        </>
+                        <span>+1 Ch</span>
                       ) : isBook ? (
-                        <>
-                          <Plus aria-hidden="true" className="w-3 h-3" />
-                          <span>+10 p</span>
-                        </>
+                        <span>+10 p</span>
                       ) : (
                         <>
                           <Check aria-hidden="true" className="w-3 h-3" />

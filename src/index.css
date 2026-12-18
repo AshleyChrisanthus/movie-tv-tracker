@@ -48,6 +48,24 @@
   --scrollbar-thumb: #48484a;
   --tag-bg: rgba(10, 132, 255, 0.12);
   --tag-text: #409cff;
+  --badge-sky-bg: rgba(14, 165, 233, 0.14);
+  --badge-sky-border: rgba(56, 189, 248, 0.32);
+  --badge-sky-text: #7dd3fc;
+  --badge-emerald-bg: rgba(16, 185, 129, 0.15);
+  --badge-emerald-border: rgba(52, 211, 153, 0.34);
+  --badge-emerald-text: #6ee7b7;
+  --badge-amber-bg: rgba(245, 158, 11, 0.15);
+  --badge-amber-border: rgba(251, 191, 36, 0.34);
+  --badge-amber-text: #fcd34d;
+  --badge-purple-bg: rgba(168, 85, 247, 0.16);
+  --badge-purple-border: rgba(192, 132, 252, 0.34);
+  --badge-purple-text: #d8b4fe;
+  --badge-orange-bg: rgba(249, 115, 22, 0.15);
+  --badge-orange-border: rgba(251, 146, 60, 0.34);
+  --badge-orange-text: #fdba74;
+  --badge-red-bg: rgba(239, 68, 68, 0.15);
+  --badge-red-border: rgba(248, 113, 113, 0.34);
+  --badge-red-text: #fca5a5;
   --favorite-color: #ffd60a;
 }
 
@@ -84,6 +102,24 @@
   --scrollbar-thumb: #c7c7cc;
   --tag-bg: rgba(0, 113, 227, 0.1);
   --tag-text: #0066cc;
+  --badge-sky-bg: rgba(2, 132, 199, 0.12);
+  --badge-sky-border: rgba(3, 105, 161, 0.32);
+  --badge-sky-text: #0369a1;
+  --badge-emerald-bg: rgba(5, 150, 105, 0.12);
+  --badge-emerald-border: rgba(4, 120, 87, 0.32);
+  --badge-emerald-text: #047857;
+  --badge-amber-bg: rgba(217, 119, 6, 0.14);
+  --badge-amber-border: rgba(180, 83, 9, 0.34);
+  --badge-amber-text: #92400e;
+  --badge-purple-bg: rgba(147, 51, 234, 0.12);
+  --badge-purple-border: rgba(126, 34, 206, 0.32);
+  --badge-purple-text: #6b21a8;
+  --badge-orange-bg: rgba(234, 88, 12, 0.12);
+  --badge-orange-border: rgba(194, 65, 12, 0.32);
+  --badge-orange-text: #9a3412;
+  --badge-red-bg: rgba(220, 38, 38, 0.12);
+  --badge-red-border: rgba(185, 28, 28, 0.32);
+  --badge-red-text: #b91c1c;
   --favorite-color: #ff9f0a;
 }
 
@@ -120,6 +156,24 @@
   --scrollbar-thumb: #48484a;
   --tag-bg: rgba(10, 132, 255, 0.12);
   --tag-text: #409cff;
+  --badge-sky-bg: rgba(14, 165, 233, 0.14);
+  --badge-sky-border: rgba(56, 189, 248, 0.32);
+  --badge-sky-text: #7dd3fc;
+  --badge-emerald-bg: rgba(16, 185, 129, 0.15);
+  --badge-emerald-border: rgba(52, 211, 153, 0.34);
+  --badge-emerald-text: #6ee7b7;
+  --badge-amber-bg: rgba(245, 158, 11, 0.15);
+  --badge-amber-border: rgba(251, 191, 36, 0.34);
+  --badge-amber-text: #fcd34d;
+  --badge-purple-bg: rgba(168, 85, 247, 0.16);
+  --badge-purple-border: rgba(192, 132, 252, 0.34);
+  --badge-purple-text: #d8b4fe;
+  --badge-orange-bg: rgba(249, 115, 22, 0.15);
+  --badge-orange-border: rgba(251, 146, 60, 0.34);
+  --badge-orange-text: #fdba74;
+  --badge-red-bg: rgba(239, 68, 68, 0.15);
+  --badge-red-border: rgba(248, 113, 113, 0.34);
+  --badge-red-text: #fca5a5;
   --favorite-color: #ffd60a;
 }
 

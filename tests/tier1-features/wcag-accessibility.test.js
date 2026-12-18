@@ -270,4 +270,41 @@ describe('Tier 1: WCAG 2.2 Accessibility Upgrades (Issue #69 / PR #68)', () => {
       assert.ok(readSrc('App.tsx').includes('role="status"'));
     });
   });
+
+  describe('Visual Regressions: Frosted Cards, Light/Responsive UI Detail Modal, Darkened Badges, and +1 Ep Button', () => {
+    it('styles <article> grid cards with frosted Responsive UI surfaces and solid hover fills', () => {
+      const ruiCss = readSrc('responsive-ui', 'responsive-ui.css');
+      assert.ok(ruiCss.includes('.bingelog-media-grid > article'), 'Responsive UI CSS must target semantic <article> cards');
+      assert.ok(ruiCss.includes('.bingelog-media-grid > article:hover'), 'Responsive UI CSS must style explicit hover fills on cards');
+
+      const cardCode = readSrc('components', 'MediaCard.tsx');
+      assert.equal(cardCode.includes('hover:bg-[var(--bg-hover)]'), false, 'MediaCard must not wash out cards with --bg-hover');
+      assert.equal(cardCode.includes('<Plus'), false, 'MediaCard must not duplicate + icon before +1 Ep');
+      assert.ok(cardCode.includes('var(--badge-sky-text)'), 'MediaCard must use theme-aware sky badge text');
+      assert.ok(cardCode.includes('var(--badge-emerald-text)'), 'MediaCard must use theme-aware emerald badge text');
+    });
+
+    it('uses theme-aware modal and section surfaces across MediaDetailModal', () => {
+      const detailCode = readSrc('components', 'MediaDetailModal.tsx');
+      assert.ok(detailCode.includes('bg-[var(--modal-bg)]'), 'MediaDetailModal panel must use --modal-bg');
+      const bodyStart = detailCode.indexOf('Modal Scrollable Body');
+      assert.ok(bodyStart > -1, 'Expected Modal Scrollable Body marker');
+      const modalBody = detailCode.slice(bodyStart);
+      assert.equal(/\bbg-zinc-9[05]0\b/.test(modalBody), false, 'Modal body sections must not hardcode dark bg-zinc-900/950 surfaces');
+    });
+
+    it('defines light-mode semantic badge tokens passing >= 4.5:1 contrast on light card backgrounds', () => {
+      const css = readSrc('index.css');
+      const lightMatch = css.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
+      assert.ok(lightMatch, 'Expected [data-theme="light"] block in index.css');
+      const lightBlock = lightMatch[1];
+
+      for (const varName of ['--badge-sky-text', '--badge-emerald-text', '--badge-amber-text', '--badge-purple-text']) {
+        const tokenMatch = lightBlock.match(new RegExp(`${varName}:\\s*(#[0-9a-fA-F]{6})`));
+        assert.ok(tokenMatch, `Expected ${varName} hex token in [data-theme="light"]`);
+        const ratio = contrastRatio(tokenMatch[1], '#ffffff');
+        assert.ok(ratio >= 4.5, `${varName} (${tokenMatch[1]}) on #ffffff contrast ${ratio.toFixed(2)} < 4.5`);
+      }
+    });
+  });
 });

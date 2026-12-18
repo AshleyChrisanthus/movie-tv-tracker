@@ -170,13 +170,13 @@ export default function Navbar({
         <button
           type="button"
           onClick={onOpenSearch}
-          className="flex-1 min-w-0 max-w-md hidden sm:flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--input-bg)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] hover:border-[var(--input-focus)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs group shadow-inner"
+          className="flex-1 min-w-0 max-w-md hidden sm:flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--input-bg)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] hover:border-[var(--input-focus)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs group shadow-inner overflow-hidden"
         >
           <div className="flex items-center gap-2 min-w-0">
             <Search className="w-4 h-4 text-[var(--text-secondary)] group-hover:text-[var(--accent-text)] transition-colors shrink-0" aria-hidden="true" />
             <span className="truncate">Search movies & TV shows to add...</span>
           </div>
-          <kbd className="shrink-0 text-[11px] font-mono uppercase bg-[var(--bg-secondary)] text-[var(--text-secondary)] px-1.5 py-0.5 rounded border border-[var(--border-light)] shadow-xs">
+          <kbd className="hidden 2xl:inline-block shrink-0 text-[11px] font-mono uppercase bg-[var(--bg-secondary)] text-[var(--text-secondary)] px-1.5 py-0.5 rounded border border-[var(--border-light)] shadow-xs">
             Ctrl+K
           </kbd>
         </button>

@@ -1,7 +1,8 @@
 import React, { memo, useContext } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Film, Tv, BookOpen, Star, Trash2, ExternalLink, GitMerge } from 'lucide-react';
+import { Film, Tv, BookOpen, Star, Trash2, ExternalLink, GitMerge, Link2 } from 'lucide-react';
 import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
+import { CompactIconButton } from '../ui/CompactIconButton';
 import { getSeasonBadgePalette } from '../../utils/canvasCalendar';
 import type { CanvasNodeData } from '../../types';
 
@@ -28,6 +29,7 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
   const actions = useContext(CanvasNodeActionsContext);
   const onInspect = data.onInspect || actions.onInspect;
   const onDelete = data.onDelete || actions.onDelete;
+  const onConnectFromNode = actions.onConnectFromNode;
 
   const isMovie = data.type === 'movie';
   const isTv = data.type === 'tv';
@@ -52,30 +54,34 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
           : 'border-[var(--border-light)] hover:border-[var(--accent)]/60'
       }`}
     >
-      {/* Handles on 4 sides */}
+      {/* Handles on 4 sides (24px target size, visible on hover, focus-within, or selected) */}
       <Handle
         type="target"
         position={Position.Left}
         id="left-target"
-        className="!w-3 !h-3 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 transition-opacity"
+        aria-hidden="true"
+        className={`!w-6 !h-6 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ${selected ? '!opacity-100' : ''} transition-opacity`}
       />
       <Handle
         type="source"
         position={Position.Right}
         id="right-source"
-        className="!w-3 !h-3 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 transition-opacity"
+        aria-hidden="true"
+        className={`!w-6 !h-6 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ${selected ? '!opacity-100' : ''} transition-opacity`}
       />
       <Handle
         type="target"
         position={Position.Top}
         id="top-target"
-        className="!w-3 !h-3 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 transition-opacity"
+        aria-hidden="true"
+        className={`!w-6 !h-6 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ${selected ? '!opacity-100' : ''} transition-opacity`}
       />
       <Handle
         type="source"
         position={Position.Bottom}
         id="bottom-source"
-        className="!w-3 !h-3 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 transition-opacity"
+        aria-hidden="true"
+        className={`!w-6 !h-6 !bg-[var(--accent)] !border-2 !border-[var(--bg-primary)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 ${selected ? '!opacity-100' : ''} transition-opacity`}
       />
 
       {/* Card Content */}
@@ -166,30 +172,43 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
               <span className="text-[10px] text-[var(--text-tertiary)]">Unlisted</span>
             )}
 
-            <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity">
-              <button
-                type="button"
+            <div className={`flex items-center gap-1 transition-opacity ${selected ? 'opacity-100' : 'opacity-80 group-hover:opacity-100 group-focus-within:opacity-100'}`}>
+              {onConnectFromNode && (
+                <CompactIconButton
+                  label={`Connect ${data.title} to another node`}
+                  title="Connect to another node"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onConnectFromNode(id);
+                  }}
+                  className="bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] text-[var(--text-secondary)]"
+                >
+                  <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </CompactIconButton>
+              )}
+              <CompactIconButton
+                label={`Inspect ${data.title} in Library`}
+                title="Inspect / Edit in Library"
                 onClick={(e) => {
                   e.stopPropagation();
                   onInspect?.(data);
                 }}
-                className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] text-[var(--text-secondary)] transition-colors"
-                title="Inspect / Edit in Library"
+                className="bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] text-[var(--text-secondary)]"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </button>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </CompactIconButton>
               {onDelete && (
-                <button
-                  type="button"
+                <CompactIconButton
+                  label={`Remove ${data.title} from board`}
+                  title="Remove from board"
                   onClick={(e) => {
                     e.stopPropagation();
                     onDelete(id);
                   }}
-                  className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] transition-colors"
-                  title="Remove from board"
+                  className="bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)]"
                 >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                </CompactIconButton>
               )}
             </div>
           </div>

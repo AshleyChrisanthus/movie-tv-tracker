@@ -1,6 +1,8 @@
-import React, { memo } from 'react';
+import React, { memo, useContext } from 'react';
 import { type Node, type NodeProps } from '@xyflow/react';
 import { Layers, Trash2 } from 'lucide-react';
+import { CompactIconButton } from '../ui/CompactIconButton';
+import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import type { CanvasNodeData } from '../../types';
 
 export type FranchiseGroupNodeType = Node<
@@ -13,6 +15,8 @@ export type FranchiseGroupNodeType = Node<
 export type FranchiseGroupNodeProps = NodeProps<FranchiseGroupNodeType>;
 
 export const FranchiseGroupNode = memo(({ id, data, selected }: FranchiseGroupNodeProps) => {
+  const actions = useContext(CanvasNodeActionsContext);
+  const onDelete = data.onDelete || actions.onDelete;
   const accentColor = data.color || '#6366f1';
 
   return (
@@ -45,18 +49,18 @@ export const FranchiseGroupNode = memo(({ id, data, selected }: FranchiseGroupNo
           </div>
         </div>
 
-        {data.onDelete && (
-          <button
-            type="button"
+        {onDelete && (
+          <CompactIconButton
+            label={`Delete ${data.label || data.title || 'Franchise Phase / Era'} group`}
+            title="Delete Phase Group"
             onClick={(e) => {
               e.stopPropagation();
-              data.onDelete?.(id);
+              onDelete(id);
             }}
-            className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] transition-colors opacity-0 group-hover:opacity-100"
-            title="Delete Phase Group"
+            className={`bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 ${selected ? '!opacity-100' : ''}`}
           >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </CompactIconButton>
         )}
       </div>
     </div>

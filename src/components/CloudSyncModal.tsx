@@ -35,6 +35,8 @@ import {
 import { ModalDialog } from './ModalDialog';
 import { IconButton } from './ui/IconButton';
 import { FormField } from './ui/FormField';
+import { StatusBanner } from './ui/StatusBanner';
+import { useLiveAnnouncer } from '../hooks/useLiveAnnouncer';
 
 export interface CloudSyncModalProps {
   isOpen: boolean;
@@ -48,6 +50,7 @@ export default function CloudSyncModal({
   onSynced
 }: CloudSyncModalProps): React.JSX.Element | null {
   const titleId = useId();
+  const { announce } = useLiveAnnouncer();
   const [status, setStatus] = useState<SyncStatus>(() => syncManager.getStatus());
   const [config, setConfig] = useState<SyncConfig | null>(() => syncManager.getConfig());
   const [viewStep, setViewStep] = useState<'choices' | 'join'>('choices');
@@ -103,13 +106,11 @@ export default function CloudSyncModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    if (!notice) return;
+    announce(notice.message, {
+      politeness: notice.type === 'error' ? 'assertive' : 'polite'
+    });
+  }, [notice, announce]);
 
   if (!isOpen) return null;
 
@@ -413,20 +414,20 @@ export default function CloudSyncModal({
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {notice && (
-            <div
-              className={`p-3 rounded-xl text-xs flex items-start gap-2.5 border ${
-                notice.type === 'success'
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
-                  : 'bg-rose-950/60 text-rose-300 border-rose-800/60'
-              }`}
-            >
-              {notice.type === 'success' ? (
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              )}
-              <span className="leading-relaxed">{notice.message}</span>
-            </div>
+            <StatusBanner
+              tone={notice.type}
+              message={notice.message}
+              onDismiss={() => setNotice(null)}
+              dismissLabel="Dismiss sync notice"
+              className="p-3"
+              icon={
+                notice.type === 'success' ? (
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                )
+              }
+            />
           )}
 
           {!isConfigured ? (

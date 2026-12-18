@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { 
-  X, Key, Download, Upload, Folder, FolderCheck, CheckCircle, 
-  AlertCircle, ExternalLink, HardDrive, RefreshCw, FileText, Link2, Unlink,
+  X, Key, Download, Upload, Folder, FolderCheck, 
+  ExternalLink, HardDrive, RefreshCw, FileText, Link2, Unlink,
   Zap, Archive, Sparkles, Globe, Clock, Star, Calendar, BookOpen, Tv, Play, Cloud, QrCode
 } from 'lucide-react';
 import { getSetting, setSetting, clearAllPersonalRatings, getAllMedia } from '../db';
@@ -22,6 +22,9 @@ import { ModalDialog } from './ModalDialog';
 import { IconButton } from './ui/IconButton';
 import { FormField } from './ui/FormField';
 import { SelectField } from './ui/SelectField';
+import { StatusBanner } from './ui/StatusBanner';
+import { ProgressIndicator } from './ui/ProgressIndicator';
+import { useLiveAnnouncer } from '../hooks/useLiveAnnouncer';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -56,6 +59,7 @@ export default function SettingsModal({
   onRuntimeDisplayFormatChange
 }: SettingsModalProps): React.JSX.Element | null {
   const titleId = useId();
+  const { announce } = useLiveAnnouncer();
   const [apiKey, setApiKey] = useState<string>('');
   const [isTestingKey, setIsTestingKey] = useState<boolean>(false);
   const [keyStatus, setKeyStatus] = useState<NoticeStatus | null>(null);
@@ -107,6 +111,21 @@ export default function SettingsModal({
   const [overwriteMode, setOverwriteMode] = useState<boolean>(false);
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [importNotice, setImportNotice] = useState<NoticeStatus | null>(null);
+
+  const prevNoticesRef = useRef<(NoticeStatus | null)[]>([]);
+  useEffect(() => {
+    const notices = [keyStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice];
+    notices.forEach((notice, idx) => {
+      if (notice && prevNoticesRef.current[idx] !== notice) {
+        announce(notice.message, {
+          politeness: notice.success ? 'polite' : 'assertive',
+          throttleKey: `settings-notice-${idx}`,
+          throttleMs: 1500
+        });
+      }
+    });
+    prevNoticesRef.current = notices;
+  }, [keyStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice, announce]);
 
   // Load state on modal open
   useEffect(() => {
@@ -528,12 +547,12 @@ export default function SettingsModal({
             </div>
 
             {keyStatus && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                keyStatus.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-red-950/60 text-red-300 border border-red-800/60'
-              }`}>
-                {keyStatus.success ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-                <span>{keyStatus.message}</span>
-              </div>
+              <StatusBanner
+                tone={keyStatus.success ? 'success' : 'error'}
+                message={keyStatus.message}
+                onDismiss={() => setKeyStatus(null)}
+                dismissLabel="Dismiss TMDB API status"
+              />
             )}
           </div>
 
@@ -597,10 +616,12 @@ export default function SettingsModal({
             </div>
 
             {timezoneNotice && (
-              <div className="p-2.5 rounded-lg text-xs flex items-center gap-2 bg-sky-950/60 text-sky-300 border border-sky-800/60">
-                <CheckCircle className="w-4 h-4 text-sky-400" />
-                <span>{timezoneNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={timezoneNotice.success ? 'info' : 'error'}
+                message={timezoneNotice.message}
+                onDismiss={() => setTimezoneNotice(null)}
+                dismissLabel="Dismiss timezone notice"
+              />
             )}
           </div>
 
@@ -679,19 +700,23 @@ export default function SettingsModal({
             </div>
 
             {isUpdatingStreaming && streamingProgress && (
-              <div className="w-full bg-[var(--bg-tertiary)] rounded-full h-1.5 overflow-hidden">
-                <div
-                  className="bg-emerald-500 h-1.5 rounded-full transition-all duration-300"
-                  style={{ width: `${Math.round((streamingProgress.completed / Math.max(1, streamingProgress.total)) * 100)}%` }}
-                />
-              </div>
+              <ProgressIndicator
+                value={streamingProgress.completed}
+                max={Math.max(1, streamingProgress.total)}
+                label="Streaming availability update progress"
+                valueText={`${streamingProgress.completed} of ${streamingProgress.total} titles`}
+                trackClassName="w-full bg-[var(--bg-tertiary)] rounded-full h-1.5 overflow-hidden"
+                fillClassName="bg-emerald-500 h-1.5 rounded-full transition-all duration-300"
+              />
             )}
 
             {regionNotice && (
-              <div className="p-2.5 rounded-lg text-xs flex items-center gap-2 bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
-                <CheckCircle className="w-4 h-4 text-emerald-400" />
-                <span>{regionNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={regionNotice.success ? 'success' : 'error'}
+                message={regionNotice.message}
+                onDismiss={() => setRegionNotice(null)}
+                dismissLabel="Dismiss streaming region notice"
+              />
             )}
           </div>
 
@@ -728,7 +753,7 @@ export default function SettingsModal({
                   }`}
                 >
                   <div className="text-xs font-bold">{label}</div>
-                  <div className={`text-[10px] mt-0.5 ${ratingScale === scale ? 'text-white/80' : 'text-[var(--text-secondary)] font-mono'}`}>
+                  <div className={`text-[10px] mt-0.5 ${ratingScale === scale ? 'opacity-85' : 'text-[var(--text-secondary)] font-mono'}`}>
                     {sub}
                   </div>
                 </button>
@@ -754,12 +779,12 @@ export default function SettingsModal({
             </div>
 
             {ratingNotice && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                ratingNotice.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-rose-950/60 text-rose-300 border border-rose-800/60'
-              }`}>
-                {ratingNotice.success ? <CheckCircle className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-rose-400" />}
-                <span>{ratingNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={ratingNotice.success ? 'success' : 'error'}
+                message={ratingNotice.message}
+                onDismiss={() => setRatingNotice(null)}
+                dismissLabel="Dismiss ratings reset notice"
+              />
             )}
           </div>
 
@@ -795,7 +820,7 @@ export default function SettingsModal({
                   }`}
                 >
                   <div className="text-xs font-bold">{label}</div>
-                  <div className={`text-[10px] mt-0.5 ${runtimeDisplayFormat === format ? 'text-white/80' : 'text-[var(--text-secondary)] font-mono'}`}>
+                  <div className={`text-[10px] mt-0.5 ${runtimeDisplayFormat === format ? 'opacity-85' : 'text-[var(--text-secondary)] font-mono'}`}>
                     {sub}
                   </div>
                 </button>
@@ -830,7 +855,7 @@ export default function SettingsModal({
                 }`}
               >
                 <div className="text-xs font-bold">Open Library (Default)</div>
-                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'openlibrary' ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'openlibrary' ? 'opacity-85' : 'text-[var(--text-secondary)]'}`}>
                   Structured works, print editions & ISBNs
                 </div>
               </button>
@@ -845,7 +870,7 @@ export default function SettingsModal({
                 }`}
               >
                 <div className="text-xs font-bold">Google Books</div>
-                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'googlebooks' ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'googlebooks' ? 'opacity-85' : 'text-[var(--text-secondary)]'}`}>
                   Rich descriptions (Key recommended)
                 </div>
               </button>
@@ -860,7 +885,7 @@ export default function SettingsModal({
                 }`}
               >
                 <div className="text-xs font-bold">Apple Books (eBooks)</div>
-                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'applebooks' ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'applebooks' ? 'opacity-85' : 'text-[var(--text-secondary)]'}`}>
                   Zero keys required (Digital eBooks only, no physical ISBNs)
                 </div>
               </button>
@@ -896,10 +921,12 @@ export default function SettingsModal({
             </div>
 
             {bookSettingNotice && (
-              <div className="p-2.5 rounded-lg text-xs flex items-center gap-2 bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
-                <CheckCircle className="w-4 h-4 text-emerald-400" />
-                <span>{bookSettingNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={bookSettingNotice.success ? 'success' : 'error'}
+                message={bookSettingNotice.message}
+                onDismiss={() => setBookSettingNotice(null)}
+                dismissLabel="Dismiss book provider notice"
+              />
             )}
           </div>
 
@@ -1156,12 +1183,12 @@ export default function SettingsModal({
             </div>
 
             {exportNotice && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                exportNotice.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-red-950/60 text-red-300 border border-red-800/60'
-              }`}>
-                {exportNotice.success ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-                <span>{exportNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={exportNotice.success ? 'success' : 'error'}
+                message={exportNotice.message}
+                onDismiss={() => setExportNotice(null)}
+                dismissLabel="Dismiss export notice"
+              />
             )}
 
             {/* Backups List */}
@@ -1270,12 +1297,12 @@ export default function SettingsModal({
             </form>
 
             {importNotice && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                importNotice.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-red-950/60 text-red-300 border border-red-800/60'
-              }`}>
-                {importNotice.success ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-                <span>{importNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={importNotice.success ? 'success' : 'error'}
+                message={importNotice.message}
+                onDismiss={() => setImportNotice(null)}
+                dismissLabel="Dismiss import notice"
+              />
             )}
           </div>
 

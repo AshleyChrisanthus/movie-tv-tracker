@@ -31,6 +31,7 @@ import { ResponsiveAmbientBanner } from './responsive-ui/ResponsiveAmbientBanner
 import { shouldShowItemForUpcomingFilter, isItemUpcoming } from './utils/upcoming';
 import { getEpisodeCountdown } from './utils/timezone';
 import { useLiveTicker } from './hooks/useLiveTicker';
+import { useLiveAnnouncer } from './hooks/useLiveAnnouncer';
 import { isAudiobookItem } from './utils/audioDuration';
 import { consumeShareTargetFromWindow } from './utils/shareTarget';
 import { Film, Plus, Search, Sparkles, X, Pin, ChevronUp, RefreshCw, QrCode, LayoutGrid, List, UploadCloud, DownloadCloud } from 'lucide-react';
@@ -39,7 +40,9 @@ import type { MediaItem, SyncState, SyncAlert, ThemeMode, MediaStatus, CustomLis
 export default function App(): React.JSX.Element {
   // Live ticker for episode countdowns & upcoming releases (Issue #55)
   const liveTick = useLiveTicker();
+  const { announce } = useLiveAnnouncer();
   const isRollingOverRef = useRef(false);
+  const prevFilteredCountRef = useRef<number | null>(null);
 
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [customLists, setCustomLists] = useState<CustomList[]>([]);
@@ -700,6 +703,20 @@ export default function App(): React.JSX.Element {
     return filteredItems.filter(item => !item.isPinned);
   }, [filteredItems, showPinnedView]);
 
+  // Announce filter transitions into an empty result set to screen readers
+  useEffect(() => {
+    if (mediaList.length === 0) {
+      prevFilteredCountRef.current = null;
+      return;
+    }
+    const currentCount = filteredItems.length;
+    const prevCount = prevFilteredCountRef.current;
+    if (prevCount !== null && prevCount > 0 && currentCount === 0) {
+      announce('No items in your library match the current filters or search query.');
+    }
+    prevFilteredCountRef.current = currentCount;
+  }, [filteredItems.length, mediaList.length, announce]);
+
   // Quick Action: +1 episode directly from media card (or +10 pages for books)
   const handleQuickIncrement = async (item: MediaItem): Promise<void> => {
     if (item.type === 'tv') {
@@ -1035,17 +1052,23 @@ export default function App(): React.JSX.Element {
 
       {/* Background Sync Toast Alerts */}
       {syncAlerts.length > 0 && (
-        <div className="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-full animate-fadeIn pointer-events-auto">
+        <div
+          role="region"
+          aria-label="Sync notifications"
+          className="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-full animate-fadeIn pointer-events-auto"
+        >
           {syncAlerts.map(alert => (
             <div
               key={alert.id}
+              role="status"
+              aria-live="polite"
               className="p-3.5 rounded-2xl bg-[var(--card-bg)]/95 border border-[var(--border-light)] shadow-2xl backdrop-blur-md flex items-start gap-3 text-xs"
             >
               <div className="p-1.5 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] shrink-0">
-                <Sparkles className="w-4 h-4" />
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="font-bold text-[var(--text-primary)] block mb-0.5">New Episodes Dropped!</span>
+                <span className="font-bold text-[var(--text-primary)] block mb-0.5">{alert.title || 'New Episodes Dropped!'}</span>
                 <p className="text-[var(--text-secondary)] leading-relaxed">{alert.message}</p>
               </div>
               <button

@@ -19,6 +19,7 @@ import MobileBottomNav from './components/mobile/MobileBottomNav';
 import MobileFilterSheet from './components/mobile/MobileFilterSheet';
 import MobileUpcomingView from './components/mobile/MobileUpcomingView';
 import { FranchiseCanvasView } from './components/canvas/FranchiseCanvasView';
+import { SkipLink } from './components/ui/SkipLink';
 import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStatus, backfillMissingMediaMetadata, backfillMediaCrossReferences, backfillCommunityRatings, clearAllPersonalRatings, getCustomLists, updateBookProgress, getSetting, setSetting, backfillMovieFranchiseCollections, toggleMediaPinned, unpinAllMedia, healCorruptedTmdbShows, db } from './db';
 import { syncMediaEpisodes, runSyncQueue, getShowsEligibleForSync, fetchTMDBCollection, runStreamingSyncQueue, getMediaEligibleForStreamingSync } from './services/api';
 import { syncManager, formatSyncRelativeTime } from './services/cloudSync';
@@ -1000,6 +1001,7 @@ export default function App(): React.JSX.Element {
     <ResponsiveUiProvider isActive={themeMode === 'responsive-ui'}>
       <ResponsiveAtmosphere />
       <div id="bingelog-app-shell" className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-[var(--accent-fg)] transition-colors duration-200`}>
+      <SkipLink targetId="main-content" />
       {/* Mobile Header Bar (Issue #50) */}
       <MobileHeader
         cloudSyncStatus={cloudSyncStatus}
@@ -1062,14 +1064,19 @@ export default function App(): React.JSX.Element {
 
       {/* Main Content Area or Franchise Canvas View */}
       {mainTab === 'canvas' ? (
-        <FranchiseCanvasView
-          libraryItems={mediaList}
-          onInspectMedia={(clicked) => setSelectedMedia(clicked)}
-          onRefreshLibrary={refreshLibrary}
-        />
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 flex flex-col">
+          <FranchiseCanvasView
+            libraryItems={mediaList}
+            onInspectMedia={(clicked) => setSelectedMedia(clicked)}
+            onRefreshLibrary={refreshLibrary}
+          />
+        </main>
       ) : (
         <>
-          <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-8 pb-28 md:pb-6 ${gridDensity === 'compact' ? 'py-3 sm:py-4' : 'py-4 sm:py-6'}`}>
+          <main id="main-content" tabIndex={-1} className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-8 pb-28 md:pb-6 ${gridDensity === 'compact' ? 'py-3 sm:py-4' : 'py-4 sm:py-6'}`}>
+            {!isMobileUpcomingView && (
+              <h1 className="sr-only">BingeLog Media Library</h1>
+            )}
             <ResponsiveAmbientBanner />
             
             {/* Desktop Offline IndexedDB & E2EE Cloud Sync Status Strip (Issue #49) */}
@@ -1356,30 +1363,34 @@ export default function App(): React.JSX.Element {
                   </div>
                 </div>
 
-                <div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
+                <div role="group" aria-label="View mode" className="flex items-center p-0.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] gap-0.5">
                   <button
                     type="button"
+                    aria-label="Grid View"
+                    aria-pressed={viewMode === 'grid'}
                     onClick={() => handleViewModeChange('grid')}
-                    className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    className={`min-w-8 min-h-8 flex items-center justify-center p-1.5 rounded-lg text-xs font-semibold transition-all ${
                       viewMode === 'grid'
                         ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     title="Grid View"
                   >
-                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
+                    aria-label="List View"
+                    aria-pressed={viewMode === 'list'}
                     onClick={() => handleViewModeChange('list')}
-                    className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    className={`min-w-8 min-h-8 flex items-center justify-center p-1.5 rounded-lg text-xs font-semibold transition-all ${
                       viewMode === 'list'
                         ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     title="List View"
                   >
-                    <List className="w-3.5 h-3.5" />
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>

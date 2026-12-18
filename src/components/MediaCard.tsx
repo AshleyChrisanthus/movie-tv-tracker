@@ -136,7 +136,7 @@ export default function MediaCard({
               title={item.title}
               headingClassName="min-w-0 flex-1"
               buttonClassName="block w-full"
-              textClassName={`block font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors line-clamp-1`}
+              textClassName={`block font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors break-words`}
             >
               {item.title}
             </MediaPrimaryTrigger>

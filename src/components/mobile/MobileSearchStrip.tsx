@@ -57,7 +57,7 @@ export default function MobileSearchStrip({
           <IconButton
             label="Clear search"
             onClick={() => onSearchChange('')}
-            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors mr-1 cursor-pointer"
+            className="min-w-8 min-h-8 flex items-center justify-center p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors mr-1 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </IconButton>
@@ -67,7 +67,7 @@ export default function MobileSearchStrip({
           <IconButton
             label="Filter and Sort options"
             onClick={onOpenFilterSheet}
-            className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors mr-1 cursor-pointer"
+            className="min-w-8 min-h-8 flex items-center justify-center p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors mr-1 cursor-pointer"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
           </IconButton>
@@ -118,40 +118,41 @@ export default function MobileSearchStrip({
                 type="button"
                 disabled={isSyncing || syncState === 'syncing'}
                 onClick={onTriggerSync}
-                className="flex items-center gap-0.5 font-bold text-[var(--accent-text)] hover:brightness-110 disabled:opacity-50 cursor-pointer text-[10px] tracking-wide px-1 py-0.5 rounded"
+                className="min-h-8 flex items-center gap-0.5 font-bold text-[var(--accent-text)] hover:brightness-110 disabled:opacity-50 cursor-pointer text-[10px] tracking-wide px-2 py-1 rounded"
                 title="Bi-directional Sync (Merge)"
               >
                 <RefreshCw
                   className={`w-2.5 h-2.5 ${isSyncing || syncState === 'syncing' ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
                 />
                 <span>{isSyncing || syncState === 'syncing' ? 'SYNCING...' : onPushToCloud ? 'SYNC' : 'SYNC NOW'}</span>
               </button>
               {onPushToCloud && (
                 <>
-                  <span className="text-[var(--border-light)] text-[10px]">|</span>
+                  <span className="text-[var(--border-light)] text-[10px]" aria-hidden="true">|</span>
                   <button
                     type="button"
                     disabled={isSyncing || syncState === 'syncing'}
                     onClick={onPushToCloud}
-                    className="flex items-center gap-0.5 font-bold text-sky-400 hover:text-sky-300 disabled:opacity-50 cursor-pointer text-[10px] tracking-wide px-1 py-0.5 rounded hover:bg-sky-500/10"
+                    className="min-h-8 flex items-center gap-0.5 font-bold text-sky-400 hover:text-sky-300 disabled:opacity-50 cursor-pointer text-[10px] tracking-wide px-2 py-1 rounded hover:bg-sky-500/10"
                     title="Push to Cloud (Overwrite Cloud Vault)"
                   >
-                    <UploadCloud className="w-2.5 h-2.5" />
+                    <UploadCloud className="w-2.5 h-2.5" aria-hidden="true" />
                     <span>PUSH</span>
                   </button>
                 </>
               )}
               {onPullFromCloud && (
                 <>
-                  <span className="text-[var(--border-light)] text-[10px]">|</span>
+                  <span className="text-[var(--border-light)] text-[10px]" aria-hidden="true">|</span>
                   <button
                     type="button"
                     disabled={isSyncing || syncState === 'syncing'}
                     onClick={onPullFromCloud}
-                    className="flex items-center gap-0.5 font-bold text-amber-400 hover:text-amber-300 disabled:opacity-50 cursor-pointer text-[10px] tracking-wide px-1 py-0.5 rounded hover:bg-amber-500/10"
+                    className="min-h-8 flex items-center gap-0.5 font-bold text-amber-400 hover:text-amber-300 disabled:opacity-50 cursor-pointer text-[10px] tracking-wide px-2 py-1 rounded hover:bg-amber-500/10"
                     title="Pull from Cloud (Overwrite Local Library)"
                   >
-                    <DownloadCloud className="w-2.5 h-2.5" />
+                    <DownloadCloud className="w-2.5 h-2.5" aria-hidden="true" />
                     <span>PULL</span>
                   </button>
                 </>
@@ -161,9 +162,9 @@ export default function MobileSearchStrip({
             <button
               type="button"
               onClick={onOpenCloudSync}
-              className="flex items-center gap-1 font-bold text-[var(--accent-text)] hover:brightness-110 cursor-pointer text-[10px] tracking-wide"
+              className="min-h-8 px-2 flex items-center gap-1 font-bold text-[var(--accent-text)] hover:brightness-110 cursor-pointer text-[10px] tracking-wide rounded"
             >
-              <QrCode className="w-3 h-3" />
+              <QrCode className="w-3 h-3" aria-hidden="true" />
               <span>PAIR DEVICE</span>
             </button>
           )}

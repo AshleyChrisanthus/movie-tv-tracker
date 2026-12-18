@@ -64,9 +64,14 @@ export default function MobileFilterChips({
   return (
     <div className="md:hidden flex flex-col gap-2 mb-3.5 select-none">
       {/* Track 1 — Media Type Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-0.5 -mx-1 px-1">
+      <div
+        role="group"
+        aria-label="Filter by media type"
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-0.5 -mx-1 px-1"
+      >
         <button
           type="button"
+          aria-pressed={isAllTypeActive}
           onClick={() => handleSelectType('all')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isAllTypeActive
@@ -88,6 +93,7 @@ export default function MobileFilterChips({
 
         <button
           type="button"
+          aria-pressed={isTvActive}
           onClick={() => handleSelectType('tv')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isTvActive
@@ -109,6 +115,7 @@ export default function MobileFilterChips({
 
         <button
           type="button"
+          aria-pressed={isMovieActive}
           onClick={() => handleSelectType('movie')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isMovieActive
@@ -130,6 +137,7 @@ export default function MobileFilterChips({
 
         <button
           type="button"
+          aria-pressed={isBookActive}
           onClick={() => handleSelectType('book')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isBookActive
@@ -151,6 +159,7 @@ export default function MobileFilterChips({
 
         <button
           type="button"
+          aria-pressed={isAudioActive}
           onClick={() => handleSelectType('audio')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isAudioActive
@@ -172,10 +181,15 @@ export default function MobileFilterChips({
       </div>
 
       {/* Track 2 — Watch Status Pills with Colored Semantic Dots */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-0.5 -mx-1 px-1">
+      <div
+        role="group"
+        aria-label="Filter by watch status"
+        className="flex items-center gap-1.5 overflow-x-auto no-scrollbar scrollbar-none pb-0.5 -mx-1 px-1"
+      >
         {/* All Statuses Pill */}
         <button
           type="button"
+          aria-pressed={statusFilter === 'all'}
           onClick={() => onStatusChange('all')}
           className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer border ${
             statusFilter === 'all'
@@ -197,6 +211,7 @@ export default function MobileFilterChips({
             <button
               key={st.key}
               type="button"
+              aria-pressed={isActive}
               onClick={() => onStatusChange(isActive ? 'all' : st.key)}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer border ${
                 isActive

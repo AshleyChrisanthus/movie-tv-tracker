@@ -978,10 +978,11 @@ function MobileMediaDetailSheetContent({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
+                        aria-label={`Mark S${ep.seasonNumber} E${ep.episodeNumber} ${ep.title} unwatched`}
                         className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 cursor-pointer"
                         title="Mark unwatched"
                       >
-                        <Check className="w-4 h-4 stroke-[2.5]" />
+                        <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                       </button>
 
                       <div
@@ -999,7 +1000,7 @@ function MobileMediaDetailSheetContent({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
-                        className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 cursor-pointer"
+                        className="min-h-8 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 cursor-pointer flex items-center"
                       >
                         Watched
                       </button>
@@ -1017,10 +1018,11 @@ function MobileMediaDetailSheetContent({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
+                        aria-label={`Mark S${ep.seasonNumber} E${ep.episodeNumber} ${ep.title} watched`}
                         className="w-8 h-8 rounded-full bg-[#38bdf8] text-slate-950 flex items-center justify-center shrink-0 cursor-pointer"
                         title="Mark watched"
                       >
-                        <Play className="w-4 h-4 fill-slate-950 ml-0.5" />
+                        <Play className="w-4 h-4 fill-slate-950 ml-0.5" aria-hidden="true" />
                       </button>
 
                       <div
@@ -1038,7 +1040,7 @@ function MobileMediaDetailSheetContent({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
-                        className="px-3 py-1 rounded-full text-xs font-bold border border-[#38bdf8]/40 bg-[#38bdf8]/15 text-[#38bdf8] hover:bg-[#38bdf8] hover:text-slate-950 transition-all cursor-pointer shrink-0"
+                        className="min-h-8 px-3 py-1 rounded-full text-xs font-bold border border-[#38bdf8]/40 bg-[#38bdf8]/15 text-[#38bdf8] hover:bg-[#38bdf8] hover:text-slate-950 transition-all cursor-pointer shrink-0 flex items-center justify-center"
                       >
                         ✓ Log
                       </button>
@@ -1055,6 +1057,7 @@ function MobileMediaDetailSheetContent({
                     <button
                       type="button"
                       onClick={() => doToggleEpisode(ep)}
+                      aria-label={`Mark S${ep.seasonNumber} E${ep.episodeNumber} ${ep.title} watched`}
                       className="w-8 h-8 rounded-full border-2 border-white/20 text-white/40 flex items-center justify-center shrink-0 cursor-pointer"
                       title="Mark watched"
                     />
@@ -1076,7 +1079,7 @@ function MobileMediaDetailSheetContent({
                         type="button"
                         onClick={() => doMarkUpTo(ep)}
                         title={`Strike off up to E${ep.episodeNumber}`}
-                        className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 text-[10px] font-medium transition-colors"
+                        className="min-h-8 px-2 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 text-[10px] font-medium transition-colors flex items-center"
                       >
                         Mark up to here
                       </button>
@@ -1084,7 +1087,7 @@ function MobileMediaDetailSheetContent({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
-                        className="px-2.5 py-1 rounded-full text-xs font-medium border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition-all cursor-pointer"
+                        className="min-h-8 px-2.5 py-1 rounded-full text-xs font-medium border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition-all cursor-pointer flex items-center"
                       >
                         Unwatched
                       </button>

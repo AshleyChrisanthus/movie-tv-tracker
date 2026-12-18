@@ -100,7 +100,7 @@ export default function MobileBottomNav({
           }}
           className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all active:scale-95 cursor-pointer ${
             isLibraryActive
-              ? 'text-[var(--accent)] font-bold'
+              ? 'text-[var(--accent-text)] font-bold'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -114,7 +114,7 @@ export default function MobileBottomNav({
           onClick={() => onSelectTab('canvas')}
           className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all active:scale-95 cursor-pointer ${
             isCanvasActive
-              ? 'text-[var(--accent)] font-bold'
+              ? 'text-[var(--accent-text)] font-bold'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -127,7 +127,7 @@ export default function MobileBottomNav({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="w-[52px] h-[52px] rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/50 border-4 border-[var(--bg-primary)] active:scale-90 hover:brightness-110 transition-all cursor-pointer ring-2 ring-[var(--accent)]/20"
+            className="w-[52px] h-[52px] rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shadow-lg shadow-[var(--accent)]/50 border-4 border-[var(--bg-primary)] active:scale-90 hover:brightness-110 transition-all cursor-pointer ring-2 ring-[var(--accent)]/20"
             title="Search and Add Media"
             aria-label="Add Media"
           >
@@ -146,7 +146,7 @@ export default function MobileBottomNav({
           }}
           className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 relative transition-all active:scale-95 cursor-pointer ${
             isUpcomingTabActive
-              ? 'text-[var(--accent)] font-bold'
+              ? 'text-[var(--accent-text)] font-bold'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >

@@ -20,7 +20,11 @@ export interface ThemeTokens {
   '--border-light': string;
   '--accent': string;
   '--accent-hover': string;
+  '--accent-fg'?: string;
+  '--accent-text'?: string;
   '--accent-bg'?: string;
+  '--focus-ring'?: string;
+  '--focus-ring-offset'?: string;
   '--tag-bg': string;
   '--tag-text': string;
   '--danger'?: string;

@@ -73,7 +73,7 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-[var(--border-light)] mb-4">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
               <ArrowRight className="w-4 h-4" />
             </div>
             <div>
@@ -111,7 +111,7 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
                 >
                   <div className="flex items-center justify-between w-full mb-0.5">
                     <span className="text-xs font-bold text-[var(--text-primary)]">{rel.label}</span>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
                   </div>
                   <span className="text-[10px] text-[var(--text-secondary)] line-clamp-1">{rel.description}</span>
                 </button>
@@ -130,14 +130,14 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="e.g. Sequel, Watch after S2, Alternate Timeline"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] transition-all"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
           />
         </div>
 
         {/* Animated Flow Toggle */}
         <div className="mb-6 flex items-center justify-between p-3 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+            <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
             <div>
               <span className="text-xs font-bold text-[var(--text-primary)]">Animated Pulse</span>
               <p className="text-[10px] text-[var(--text-secondary)]">Shows animated flow along connection arrow</p>
@@ -176,7 +176,7 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/30 transition-all active:scale-95"
+              className="px-5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/30 transition-all active:scale-95"
             >
               Apply Changes
             </button>

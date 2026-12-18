@@ -432,7 +432,7 @@ export default function SettingsModal({
         {/* Header */}
         <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)]">
+            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
               <HardDrive className="w-5 h-5" />
             </div>
             <div>
@@ -458,7 +458,7 @@ export default function SettingsModal({
             <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Cloud className="w-4 h-4 text-[var(--accent)]" />
+                  <Cloud className="w-4 h-4 text-[var(--accent-text)]" />
                   <h3 className="text-sm font-bold text-[var(--text-primary)]">E2EE Cloud Sync & QR Device Pairing</h3>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold">
                     AES-GCM 256
@@ -474,7 +474,7 @@ export default function SettingsModal({
                   onClose();
                   onOpenCloudSync();
                 }}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95 shrink-0 cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95 shrink-0 cursor-pointer"
               >
                 <QrCode className="w-4 h-4" />
                 <span>Configure Cloud Sync</span>
@@ -486,14 +486,14 @@ export default function SettingsModal({
           <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Key className="w-4 h-4 text-[var(--accent)]" />
+                <Key className="w-4 h-4 text-[var(--accent-text)]" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">TMDB API Configuration</h3>
               </div>
               <a
                 href="https://www.themoviedb.org/settings/api"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[11px] text-[var(--accent)] hover:brightness-110 flex items-center gap-1 hover:underline font-semibold"
+                className="text-[11px] text-[var(--accent-text)] hover:brightness-110 flex items-center gap-1 hover:underline font-semibold"
               >
                 <span>Get a free key</span>
                 <ExternalLink className="w-3 h-3" />
@@ -511,7 +511,7 @@ export default function SettingsModal({
                 value={apiKey}
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder="Enter TMDB API Key (v3 auth)"
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)] font-mono"
+                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] font-mono"
               />
               <button
                 type="button"
@@ -524,7 +524,7 @@ export default function SettingsModal({
                 type="button"
                 onClick={handleTestApiKey}
                 disabled={isTestingKey}
-                className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
               >
                 {isTestingKey ? 'Testing...' : 'Test & Save'}
               </button>
@@ -569,7 +569,7 @@ export default function SettingsModal({
                   });
                   setTimeout(() => setTimezoneNotice(null), 3000);
                 }}
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)] font-medium cursor-pointer"
+                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] font-medium cursor-pointer"
               >
                 <option value={getSystemTimeZone()}>Auto-Detect (System: {getSystemTimeZone()})</option>
                 {COMMON_TIMEZONES.map(tz => (
@@ -631,7 +631,7 @@ export default function SettingsModal({
                   await setSetting('streaming_region', reg);
                   handleUpdateAllStreaming(reg);
                 }}
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)] font-medium cursor-pointer disabled:opacity-50"
+                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] font-medium cursor-pointer disabled:opacity-50"
               >
                 <option value="auto">Auto-Detect (Browser: {getBrowserRegion()})</option>
                 {STREAMING_REGIONS.map(reg => (
@@ -722,7 +722,7 @@ export default function SettingsModal({
                   onClick={() => handleRatingScaleChange(scale)}
                   className={`p-2.5 rounded-xl border text-left transition-all ${
                     ratingScale === scale
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
@@ -789,7 +789,7 @@ export default function SettingsModal({
                   onClick={() => handleRuntimeDisplayFormatChange(format)}
                   className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                     runtimeDisplayFormat === format
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
@@ -806,10 +806,10 @@ export default function SettingsModal({
           <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[var(--accent)]" />
+                <BookOpen className="w-4 h-4 text-[var(--accent-text)]" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">Book Search Provider</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/30 font-medium capitalize">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/10 text-[var(--accent-text)] border border-[var(--accent)]/30 font-medium capitalize">
                 {defaultBookProvider === 'googlebooks' ? 'Google Books' : defaultBookProvider === 'applebooks' ? 'Apple Books (eBooks)' : 'Open Library'}
               </span>
             </div>
@@ -824,7 +824,7 @@ export default function SettingsModal({
                 onClick={() => handleBookProviderChange('openlibrary')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   defaultBookProvider === 'openlibrary'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
@@ -839,7 +839,7 @@ export default function SettingsModal({
                 onClick={() => handleBookProviderChange('googlebooks')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   defaultBookProvider === 'googlebooks'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
@@ -854,7 +854,7 @@ export default function SettingsModal({
                 onClick={() => handleBookProviderChange('applebooks')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   defaultBookProvider === 'applebooks'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
@@ -877,12 +877,12 @@ export default function SettingsModal({
                   value={googleBooksApiKey}
                   onChange={(e) => setGoogleBooksApiKey(e.target.value)}
                   placeholder="Leave empty for public zero-key access"
-                  className="flex-1 bg-[var(--card-bg)] px-3 py-1.5 rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                  className="flex-1 bg-[var(--card-bg)] px-3 py-1.5 rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                 />
                 <button
                   type="button"
                   onClick={handleSaveGoogleBooksApiKey}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold hover:brightness-110 active:scale-95 transition-all shadow-xs cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold hover:brightness-110 active:scale-95 transition-all shadow-xs cursor-pointer"
                 >
                   Save Key
                 </button>
@@ -921,7 +921,7 @@ export default function SettingsModal({
                   onClick={() => handleUpcomingDaysChange(days)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                     upcomingDays === days
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
@@ -957,7 +957,7 @@ export default function SettingsModal({
                       handleUpcomingDaysChange(parsed);
                     }
                   }}
-                  className="w-12 bg-transparent text-xs text-[var(--text-primary)] font-bold focus:outline-none"
+                  className="w-12 bg-transparent text-xs text-[var(--text-primary)] font-bold"
                 />
                 <span className="text-[var(--text-secondary)]">days</span>
               </div>
@@ -971,7 +971,7 @@ export default function SettingsModal({
                 <Folder className="w-4 h-4 text-emerald-400" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">Direct Hard Drive Backup</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent)]/30 font-medium">
                 Serverless & Offline
               </span>
             </div>
@@ -1017,7 +1017,7 @@ export default function SettingsModal({
                       type="button"
                       onClick={handleLinkDirectory}
                       disabled={isLinking}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
                     >
                       <Link2 className="w-3.5 h-3.5" />
                       <span>{isLinking ? 'Selecting...' : 'Link exports/ Folder'}</span>
@@ -1073,7 +1073,7 @@ export default function SettingsModal({
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                       <span>Compact</span>
                     </span>
                     <span className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800/60">
@@ -1135,7 +1135,7 @@ export default function SettingsModal({
                 disabled={isDownloading}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs font-semibold transition-all border border-[var(--border-light)] active:scale-95 disabled:opacity-50"
               >
-                <Download className="w-4 h-4 text-[var(--accent)]" />
+                <Download className="w-4 h-4 text-[var(--accent-text)]" />
                 <span>{isDownloading ? 'Preparing...' : `Download ${backupMode === 'minimal' ? 'Ultra-Light' : backupMode === 'compact' ? 'Compact' : 'Full'} Backup`}</span>
               </button>
             </div>
@@ -1210,7 +1210,7 @@ export default function SettingsModal({
           {/* RESTORE & IMPORT SECTION */}
           <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
             <div className="flex items-center gap-2">
-              <Upload className="w-4 h-4 text-[var(--accent)]" />
+              <Upload className="w-4 h-4 text-[var(--accent-text)]" />
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Import Watch History Backup</h3>
             </div>
 
@@ -1231,7 +1231,7 @@ export default function SettingsModal({
                   type="checkbox"
                   checked={overwriteMode}
                   onChange={(e) => setOverwriteMode(e.target.checked)}
-                  className="rounded text-[var(--accent)] bg-[var(--input-bg)] border-[var(--input-border)] focus:ring-0 accent-[var(--accent)]"
+                  className="rounded text-[var(--accent-text)] bg-[var(--input-bg)] border-[var(--input-border)] accent-[var(--accent)]"
                 />
                 <span>Overwrite existing library (unchecked merges with current list)</span>
               </label>
@@ -1239,7 +1239,7 @@ export default function SettingsModal({
               <button
                 type="submit"
                 disabled={!importFile || isImporting}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{isImporting ? 'Importing...' : 'Restore Backup'}</span>

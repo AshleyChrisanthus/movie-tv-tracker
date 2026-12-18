@@ -967,7 +967,7 @@ export default function MediaDetailModal({
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="px-2 py-0.5 rounded-lg bg-[var(--accent)] text-white text-[11px] font-bold">
+                <span className="px-2 py-0.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-bold">
                   {isTv ? 'TV Series' : isBook ? 'Book' : 'Movie'}
                 </span>
                 {media.year && (
@@ -1154,7 +1154,7 @@ export default function MediaDetailModal({
                         type="button"
                         disabled={isAddingFranchisePartId === nextFranchiseMovie.part.id}
                         onClick={() => handleAddFranchisePart(nextFranchiseMovie.part, 'watching')}
-                        className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-md active:scale-95 cursor-pointer"
+                        className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 disabled:opacity-50 text-[var(--accent-fg)] font-bold text-xs transition-all shadow-md active:scale-95 cursor-pointer"
                         title="Add to Library & Start Watching"
                       >
                         <PlayCircle className="w-3.5 h-3.5" />
@@ -1303,7 +1303,7 @@ export default function MediaDetailModal({
                                   ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
                                   : partStatus === 'watching'
                                   ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-                                  : 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30'
+                                  : 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30'
                               }`}>
                                 {partStatus === 'completed' ? 'Watched' : partStatus === 'watching' ? 'Watching' : 'Plan to Watch'}
                               </span>
@@ -1324,7 +1324,7 @@ export default function MediaDetailModal({
                                   <Check className="w-2.5 h-2.5" />
                                 </button>
                               ) : (
-                                <Eye className="w-3 h-3 text-zinc-500 group-hover:text-white transition-colors shrink-0" />
+                                <Eye className="w-3 h-3 text-[var(--text-tertiary)] group-hover:text-white transition-colors shrink-0" />
                               )}
                             </div>
                           ) : (
@@ -1336,7 +1336,7 @@ export default function MediaDetailModal({
                                   e.stopPropagation();
                                   handleAddFranchisePart(part, 'plan_to_watch');
                                 }}
-                                className="flex items-center justify-center gap-1 flex-1 py-1 px-1 rounded-lg bg-[var(--accent)]/20 hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white border border-[var(--accent)]/30 text-[10px] font-bold transition-all shadow-xs cursor-pointer"
+                                className="flex items-center justify-center gap-1 flex-1 py-1 px-1 rounded-lg bg-[var(--accent)]/20 hover:bg-[var(--accent)] text-[var(--accent-text)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/30 text-[10px] font-bold transition-all shadow-xs cursor-pointer"
                                 title="Add to Watchlist"
                               >
                                 {isAddingFranchisePartId === part.id ? (
@@ -1377,7 +1377,7 @@ export default function MediaDetailModal({
               <select
                 value={status}
                 onChange={(e) => handleStatusChange(e.target.value as MediaStatus)}
-                className="px-3 py-1.5 bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-lg text-xs font-semibold text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)] cursor-pointer"
+                className="px-3 py-1.5 bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-lg text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] cursor-pointer"
               >
                 {isBook ? (
                   <>
@@ -1406,7 +1406,7 @@ export default function MediaDetailModal({
                 <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
                 <span>My Rating:</span>
               </span>
-              <div className="flex items-center bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-lg px-2 py-1 focus-within:border-[var(--accent)] transition-all">
+              <div className="flex items-center bg-[var(--bg-secondary)] border border-[var(--input-border)] rounded-lg px-2 py-1 focus-within:border-[var(--accent)] transition-all focus-ring-within">
                 <input
                   type="number"
                   min="0"
@@ -1421,12 +1421,12 @@ export default function MediaDetailModal({
                       (e.target as HTMLInputElement).blur();
                     }
                   }}
-                  className="w-16 bg-transparent text-xs font-semibold text-amber-300 placeholder-[var(--text-secondary)] focus:outline-none"
+                  className="w-16 bg-transparent text-xs font-semibold text-amber-300 placeholder-[var(--text-secondary)]"
                 />
                 <select
                   value={activeScale}
                   onChange={(e) => handleScaleChange(e.target.value as RatingScale)}
-                  className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer border-l border-[var(--border-light)] pl-1.5"
+                  className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer border-l border-[var(--border-light)] pl-1.5"
                   title="Switch rating scale"
                 >
                   <option value="10" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 10</option>
@@ -1445,7 +1445,7 @@ export default function MediaDetailModal({
                     onOpenInCanvas(media);
                     onClose();
                   }}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent-text)] border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs"
                   title="View in Franchise Canvas"
                 >
                   <Network className="w-3.5 h-3.5" />
@@ -1485,12 +1485,12 @@ export default function MediaDetailModal({
                 onClick={handleTogglePin}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   isPinned
-                    ? 'bg-[var(--accent)] text-white shadow-xs hover:brightness-110'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs hover:brightness-110'
                     : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
                 }`}
                 title={isPinned ? 'Unpin from top of library' : 'Pin to top of library'}
               >
-                <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current text-white' : 'text-[var(--accent)]'}`} />
+                <Pin className={`w-3.5 h-3.5 ${isPinned ? 'fill-current text-white' : 'text-[var(--accent-text)]'}`} />
                 <span>{isPinned ? 'Unpin' : 'Pin to Top'}</span>
               </button>
 
@@ -1501,7 +1501,7 @@ export default function MediaDetailModal({
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-medium transition-all"
                   title="Edit metadata or custom episodes"
                 >
-                  <Edit3 className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <Edit3 className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span>Edit</span>
                 </button>
               )}
@@ -1520,7 +1520,7 @@ export default function MediaDetailModal({
           <div className="p-3.5 bg-zinc-950/60 rounded-xl border border-zinc-800/80 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
-                <Folder className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <Folder className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Folders & Custom Lists:</span>
               </span>
               {isCreatingList ? (
@@ -1530,7 +1530,7 @@ export default function MediaDetailModal({
                     value={newListName}
                     onChange={(e) => setNewListName(e.target.value)}
                     placeholder="New list name..."
-                    className="px-2 py-0.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded text-xs text-[var(--text-primary)] focus:outline-none"
+                    className="px-2 py-0.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded text-xs text-[var(--text-primary)]"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleCreateAndAddList();
                     }}
@@ -1538,7 +1538,7 @@ export default function MediaDetailModal({
                   <button
                     type="button"
                     onClick={handleCreateAndAddList}
-                    className="px-2 py-0.5 rounded bg-[var(--accent)] text-white text-xs font-semibold"
+                    className="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold"
                   >
                     Add
                   </button>
@@ -1554,7 +1554,7 @@ export default function MediaDetailModal({
                 <button
                   type="button"
                   onClick={() => setIsCreatingList(true)}
-                  className="text-xs text-[var(--accent)] hover:underline flex items-center gap-1 font-semibold"
+                  className="text-xs text-[var(--accent-text)] hover:underline flex items-center gap-1 font-semibold"
                 >
                   <Plus className="w-3 h-3" />
                   <span>New Folder</span>
@@ -1564,7 +1564,7 @@ export default function MediaDetailModal({
 
             <div className="flex items-center gap-1.5 flex-wrap pt-1">
               {allLists.length === 0 && !isCreatingList && (
-                <span className="text-xs text-zinc-500 italic">
+                <span className="text-xs text-[var(--text-tertiary)] italic">
                   No folders created yet. Click "+ New Folder" to organize!
                 </span>
               )}
@@ -1577,7 +1577,7 @@ export default function MediaDetailModal({
                     onClick={() => handleToggleList(list.name)}
                     className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition-all ${
                       isMember
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                         : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
                     }`}
                   >
@@ -1609,7 +1609,7 @@ export default function MediaDetailModal({
                     type="button"
                     disabled={isEnrichingSynopsis}
                     onClick={handleEnrichSynopsis}
-                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--accent)] hover:brightness-110 border border-[var(--border-light)] text-[11px] font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--accent-text)] hover:brightness-110 border border-[var(--border-light)] text-[11px] font-semibold transition-all active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
                     title="Enrich plot synopsis and genres from Google Books or Open Library"
                   >
                     {isEnrichingSynopsis ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-amber-400" />}
@@ -1620,7 +1620,7 @@ export default function MediaDetailModal({
               {media.overview ? (
                 <p className="text-sm text-zinc-300 leading-relaxed whitespace-pre-line">{media.overview}</p>
               ) : (
-                <p className="text-xs italic text-zinc-500 py-1">
+                <p className="text-xs italic text-[var(--text-tertiary)] py-1">
                   No synopsis available yet. Click "Fetch Blurb & Genres" above to retrieve one.
                 </p>
               )}
@@ -1735,16 +1735,16 @@ export default function MediaDetailModal({
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     {bookProgressMode === 'time' ? (
-                      <Headphones className="w-4 h-4 text-[var(--accent)]" />
+                      <Headphones className="w-4 h-4 text-[var(--accent-text)]" />
                     ) : (
-                      <BookOpen className="w-4 h-4 text-[var(--accent)]" />
+                      <BookOpen className="w-4 h-4 text-[var(--accent-text)]" />
                     )}
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">
                       {bookProgressMode === 'time' ? 'Listening Progress' : 'Reading Progress'}
                     </h3>
                     {media.narrator && (
                       <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--bg-tertiary)] border border-[var(--border-light)] text-[var(--text-secondary)] font-medium flex items-center gap-1">
-                        <Volume2 className="w-3 h-3 text-[var(--accent)]" />
+                        <Volume2 className="w-3 h-3 text-[var(--accent-text)]" />
                         {media.narrator}
                       </span>
                     )}
@@ -1760,7 +1760,7 @@ export default function MediaDetailModal({
                       }}
                       className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
                         bookProgressMode === 'pages'
-                          ? 'bg-[var(--accent)] text-white shadow-sm'
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -1774,7 +1774,7 @@ export default function MediaDetailModal({
                       }}
                       className={`px-2.5 py-1 rounded-md font-semibold transition-all ${
                         bookProgressMode === 'chapters'
-                          ? 'bg-[var(--accent)] text-white shadow-sm'
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -1788,7 +1788,7 @@ export default function MediaDetailModal({
                       }}
                       className={`px-2.5 py-1 rounded-md font-semibold transition-all flex items-center gap-1 ${
                         bookProgressMode === 'time'
-                          ? 'bg-[var(--accent)] text-white shadow-sm'
+                          ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -1858,7 +1858,7 @@ export default function MediaDetailModal({
                                 });
                               }
                             }}
-                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                             placeholder="0"
                           />
                           <span className="text-xs text-[var(--text-secondary)] font-medium">h</span>
@@ -1879,7 +1879,7 @@ export default function MediaDetailModal({
                                 });
                               }
                             }}
-                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                             placeholder="0"
                           />
                           <span className="text-xs text-[var(--text-secondary)] font-medium">m</span>
@@ -1902,7 +1902,7 @@ export default function MediaDetailModal({
                                 });
                               }
                             }}
-                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                             placeholder="Total"
                             title="Total Hours"
                           />
@@ -1924,7 +1924,7 @@ export default function MediaDetailModal({
                                 });
                               }
                             }}
-                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                            className="w-12 bg-[var(--card-bg)] px-1.5 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                             placeholder="Total"
                             title="Total Minutes"
                           />
@@ -1943,7 +1943,7 @@ export default function MediaDetailModal({
                             progressMode: 'time'
                           });
                         }}
-                        className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
+                        className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
                       >
                         Set Time
                       </button>
@@ -1989,7 +1989,7 @@ export default function MediaDetailModal({
                     {/* Companion Print Pages Notice if duration is unset */}
                     {Number(media.totalPages) > 0 && !(Number(media.totalDurationSeconds) > 0) && (
                       <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)] bg-[var(--bg-primary)] px-3 py-2 rounded-lg border border-[var(--border-light)] mt-1">
-                        <BookOpen className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+                        <BookOpen className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                         <span>
                           Companion edition has <strong>{media.totalPages} pages</strong>. You can enter total listening hours &amp; minutes above if you know the audio length, or switch to <strong>Pages</strong> mode to track reading.
                         </span>
@@ -2036,7 +2036,7 @@ export default function MediaDetailModal({
                               });
                             }
                           }}
-                          className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                          className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                           placeholder="0"
                         />
                         <span className="text-xs text-[var(--text-secondary)] font-mono">/</span>
@@ -2056,7 +2056,7 @@ export default function MediaDetailModal({
                           }}
                           placeholder="Total"
                           title="Total Chapters (editable)"
-                          className="w-16 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                          className="w-16 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                         />
                       </div>
 
@@ -2067,7 +2067,7 @@ export default function MediaDetailModal({
                           totalChapters: parseInt(String(inputBookTotalChapters), 10) || undefined,
                           progressMode: 'chapters'
                         })}
-                        className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
+                        className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
                       >
                         Set Chapter
                       </button>
@@ -2150,7 +2150,7 @@ export default function MediaDetailModal({
                               });
                             }
                           }}
-                          className="w-16 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                          className="w-16 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                           placeholder="0"
                         />
                         <span className="text-xs text-[var(--text-secondary)] font-mono">/</span>
@@ -2170,7 +2170,7 @@ export default function MediaDetailModal({
                           }}
                           placeholder="Total"
                           title="Total Pages (editable - adjust for your book edition)"
-                          className="w-16 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                          className="w-16 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-semibold text-[var(--text-primary)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                         />
                       </div>
 
@@ -2181,7 +2181,7 @@ export default function MediaDetailModal({
                           totalPages: parseInt(String(inputBookTotalPages), 10) || undefined,
                           progressMode: 'pages'
                         })}
-                        className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
+                        className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
                       >
                         Set Page
                       </button>
@@ -2238,7 +2238,7 @@ export default function MediaDetailModal({
                 {/* Percentage Progress Stepper / Direct Input (Issue #26) */}
                 <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--border-light)]/40 mt-1">
                   <div className="flex items-center gap-1.5 bg-[var(--bg-primary)] px-3 py-1.5 rounded-lg border border-[var(--border-light)]">
-                    <Percent className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <Percent className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                     <span className="text-xs text-[var(--text-secondary)] font-medium">Percent:</span>
                     <input
                       type="number"
@@ -2253,7 +2253,7 @@ export default function MediaDetailModal({
                         }
                       }}
                       placeholder={bookCurrentTotal > 0 ? String(currentPercentage) : '0'}
-                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                     />
                     <span className="text-xs text-[var(--text-secondary)] font-mono">%</span>
                   </div>
@@ -2265,7 +2265,7 @@ export default function MediaDetailModal({
                       const val = parseFloat(inputPercentage !== '' ? inputPercentage : String(currentPercentage));
                       if (!isNaN(val)) handleApplyPercentage(val);
                     }}
-                    className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50 cursor-pointer"
+                    className="px-3 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50 cursor-pointer"
                     title={bookCurrentTotal <= 0 ? "Set total pages or chapters first" : "Set percentage progress"}
                   >
                     Set %
@@ -2284,7 +2284,7 @@ export default function MediaDetailModal({
                         }}
                         className={`px-2 py-1 rounded-md text-xs font-semibold border transition-all active:scale-95 disabled:opacity-50 cursor-pointer ${
                           currentPercentage === pct && bookCurrentTotal > 0
-                            ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                            ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                             : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                         }`}
                         title={`Jump to ${pct}%`}
@@ -2336,7 +2336,7 @@ export default function MediaDetailModal({
                     <button
                       type="button"
                       onClick={handleOpenEditionSelector}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white border border-[var(--accent)]/30 text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-xs"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent-text)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/30 text-xs font-semibold transition-all active:scale-95 cursor-pointer shadow-xs"
                       title="Browse alternative editions (paperback, hardcover, ebook) and adjust pages while keeping progress"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
@@ -2357,7 +2357,7 @@ export default function MediaDetailModal({
                   <div className="relative w-full max-w-lg bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl p-4 flex flex-col max-h-[80vh]">
                     <div className="flex items-center justify-between pb-3 border-b border-[var(--border-light)]">
                       <div className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-[var(--accent)]" />
+                        <BookOpen className="w-4 h-4 text-[var(--accent-text)]" />
                         <h4 className="font-bold text-sm text-[var(--text-primary)]">Select Book Edition</h4>
                       </div>
                       <button
@@ -2392,7 +2392,7 @@ export default function MediaDetailModal({
                               }
                             }}
                             placeholder="Filter editions or lookup ISBN (e.g. 9780441172719)..."
-                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-[var(--bg-primary)] border border-[var(--border-light)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--accent)]"
+                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-[var(--bg-primary)] border border-[var(--border-light)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
                           />
                           {editionSearchQuery && (
                             <button
@@ -2411,7 +2411,7 @@ export default function MediaDetailModal({
                           type="button"
                           onClick={handleIsbnLookup}
                           disabled={isLookingUpIsbn || !editionSearchQuery.trim()}
-                          className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-semibold shrink-0 disabled:opacity-40 transition-all flex items-center gap-1 cursor-pointer shadow-xs"
+                          className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-semibold shrink-0 disabled:opacity-40 transition-all flex items-center gap-1 cursor-pointer shadow-xs"
                           title="Directly fetch edition by ISBN (10 or 13 digits) or Open Library edition ID"
                         >
                           {isLookingUpIsbn ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
@@ -2432,7 +2432,7 @@ export default function MediaDetailModal({
                     <div className="flex-1 overflow-y-auto space-y-2 py-1 pr-1">
                       {isLoadingEditions && (
                         <div className="flex flex-col items-center justify-center py-10 gap-2 text-xs text-[var(--text-secondary)]">
-                          <RefreshCw className="w-5 h-5 animate-spin text-[var(--accent)]" />
+                          <RefreshCw className="w-5 h-5 animate-spin text-[var(--accent-text)]" />
                           <span>Loading available editions from Open Library...</span>
                         </div>
                       )}
@@ -2458,7 +2458,7 @@ export default function MediaDetailModal({
                               {ed.coverUrl ? (
                                 <img src={ed.coverUrl} alt={ed.title} className="w-full h-full object-cover" />
                               ) : (
-                                <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                <div className="w-full h-full flex items-center justify-center text-[var(--text-tertiary)]">
                                   {ed.physicalFormat === 'Audiobook' ? <Headphones className="w-4 h-4" /> : <BookOpen className="w-4 h-4" />}
                                 </div>
                               )}
@@ -2466,7 +2466,7 @@ export default function MediaDetailModal({
                             <div className="min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-bold text-xs text-[var(--text-primary)] truncate max-w-xs">{ed.title}</span>
-                                <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[var(--accent)]/15 text-[var(--accent)] capitalize flex items-center gap-1">
+                                <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[var(--accent)]/15 text-[var(--accent-text)] capitalize flex items-center gap-1">
                                   {ed.physicalFormat === 'Audiobook' && <Headphones className="w-3 h-3" />}
                                   {ed.physicalFormat || 'Edition'}
                                 </span>
@@ -2491,7 +2491,7 @@ export default function MediaDetailModal({
                             type="button"
                             disabled={isChangingEdition}
                             onClick={() => handleSelectEdition(ed)}
-                            className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-semibold shrink-0 transition-all active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
+                            className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-semibold shrink-0 transition-all active:scale-95 disabled:opacity-50 cursor-pointer shadow-xs"
                           >
                             {isChangingEdition ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : 'Switch'}
                           </button>
@@ -2512,7 +2512,7 @@ export default function MediaDetailModal({
               <div className="p-4 bg-[var(--accent-bg)] rounded-xl border border-[var(--accent)]/30 space-y-3">
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    <Eye className="w-4 h-4 text-[var(--accent)]" />
+                    <Eye className="w-4 h-4 text-[var(--accent-text)]" />
                     <h3 className="text-sm font-bold text-[var(--text-primary)]">Precise Progress Setter</h3>
                   </div>
                   <span className="text-xs text-[var(--text-secondary)] font-mono">
@@ -2533,7 +2533,7 @@ export default function MediaDetailModal({
                       max={seasonNumbers[seasonNumbers.length - 1] || 50}
                       value={inputSeason}
                       onChange={(e) => setInputSeason(e.target.value)}
-                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                     />
                   </div>
 
@@ -2545,14 +2545,14 @@ export default function MediaDetailModal({
                       max="200"
                       value={inputEpisode}
                       onChange={(e) => setInputEpisode(e.target.value)}
-                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
+                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
                     />
                   </div>
 
                   <button
                     type="button"
                     onClick={() => handleApplyExactProgress(true)}
-                    className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
+                    className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95"
                   >
                     Set & Mark Watched
                   </button>
@@ -2572,9 +2572,9 @@ export default function MediaDetailModal({
               {nextUpEpisode ? (
                 <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-[var(--accent-bg)] border border-[var(--accent)]/30 text-xs">
                   <div className="flex items-center gap-2.5">
-                    <PlayCircle className="w-5 h-5 text-[var(--accent)] shrink-0" />
+                    <PlayCircle className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
                     <div>
-                      <span className="font-semibold text-[var(--accent)]">Up Next: </span>
+                      <span className="font-semibold text-[var(--accent-text)]">Up Next: </span>
                       <span className="text-[var(--text-primary)] font-bold">
                         S{nextUpEpisode.seasonNumber}E{nextUpEpisode.episodeNumber}
                       </span>
@@ -2587,7 +2587,7 @@ export default function MediaDetailModal({
                   <button
                     type="button"
                     onClick={() => handleToggleEpisode(nextUpEpisode)}
-                    className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white font-bold text-xs shrink-0 transition-all shadow-sm"
+                    className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold text-xs shrink-0 transition-all shadow-sm"
                   >
                     Mark Watched
                   </button>
@@ -2647,7 +2647,7 @@ export default function MediaDetailModal({
                           onClick={() => setSelectedSeason(sNum)}
                           className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all border ${
                             isSelected
-                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                               : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                           }`}
                         >
@@ -2664,7 +2664,7 @@ export default function MediaDetailModal({
                     })}
                   </div>
                 ) : (
-                  <div className="text-xs text-zinc-500 py-3">
+                  <div className="text-xs text-[var(--text-tertiary)] py-3">
                     No episode breakdowns loaded yet. You can click "Edit" to generate seasons and episodes.
                   </div>
                 )}
@@ -2758,10 +2758,10 @@ export default function MediaDetailModal({
                             <button
                               type="button"
                               onClick={() => handleMarkUpTo(ep)}
-                              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-white border border-[var(--border-light)] hover:border-[var(--accent)] transition-all active:scale-95 group/btn"
+                              className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--accent-fg)] border border-[var(--border-light)] hover:border-[var(--accent)] transition-all active:scale-95 group/btn"
                               title={`Strike off / mark all episodes up to S${ep.seasonNumber}E${ep.episodeNumber} as watched`}
                             >
-                              <CheckCheck className="w-3.5 h-3.5 text-[var(--accent)] group-hover/btn:text-white transition-colors" />
+                              <CheckCheck className="w-3.5 h-3.5 text-[var(--accent-text)] group-hover/btn:text-white transition-colors" />
                               <span className="hidden sm:inline">Up to here</span>
                             </button>
 
@@ -2808,7 +2808,7 @@ export default function MediaDetailModal({
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Add your personal review, where you left off, favorite character, or comments..."
               rows={3}
-              className="w-full p-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)] leading-relaxed"
+              className="w-full p-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] leading-relaxed"
             />
             <div className="flex justify-end mt-2">
               <button

@@ -284,7 +284,7 @@ export const ResponsiveSettingsPanel: React.FC = () => {
                 value={cityQuery}
                 onChange={(e) => handleCityQueryChange(e.target.value)}
                 placeholder="Search any city (e.g. Tokyo, London, Sydney)..."
-                className="w-full pl-9 pr-3 py-2 rounded-xl border text-xs focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 rounded-xl border text-xs"
                 style={{
                   backgroundColor: 'var(--input-bg)',
                   borderColor: 'var(--input-border)',

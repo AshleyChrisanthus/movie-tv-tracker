@@ -999,7 +999,7 @@ export default function App(): React.JSX.Element {
   return (
     <ResponsiveUiProvider isActive={themeMode === 'responsive-ui'}>
       <ResponsiveAtmosphere />
-      <div className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-white transition-colors duration-200`}>
+      <div className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-[var(--accent-fg)] transition-colors duration-200`}>
       {/* Mobile Header Bar (Issue #50) */}
       <MobileHeader
         cloudSyncStatus={cloudSyncStatus}
@@ -1039,7 +1039,7 @@ export default function App(): React.JSX.Element {
               key={alert.id}
               className="p-3.5 rounded-2xl bg-[var(--card-bg)]/95 border border-[var(--border-light)] shadow-2xl backdrop-blur-md flex items-start gap-3 text-xs"
             >
-              <div className="p-1.5 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
+              <div className="p-1.5 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] shrink-0">
                 <Sparkles className="w-4 h-4" />
               </div>
               <div className="flex-1 min-w-0">
@@ -1106,7 +1106,7 @@ export default function App(): React.JSX.Element {
                       onClick={() => {
                         syncManager.syncNow().catch(err => console.warn('[CloudSync] Manual sync error:', err));
                       }}
-                      className="flex items-center gap-1 font-bold text-xs text-[var(--accent)] hover:brightness-110 disabled:opacity-50 cursor-pointer px-1.5 py-0.5 rounded-lg hover:bg-[var(--accent)]/10 transition-colors"
+                      className="flex items-center gap-1 font-bold text-xs text-[var(--accent-text)] hover:brightness-110 disabled:opacity-50 cursor-pointer px-1.5 py-0.5 rounded-lg hover:bg-[var(--accent)]/10 transition-colors"
                       title="Bi-directional Sync (Merge local and cloud)"
                     >
                       <RefreshCw className={`w-3 h-3 ${cloudSyncStatus.state === 'syncing' ? 'animate-spin' : ''}`} />
@@ -1139,7 +1139,7 @@ export default function App(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => setIsCloudSyncOpen(true)}
-                    className="flex items-center gap-1 font-bold text-[var(--accent)] hover:brightness-110 cursor-pointer"
+                    className="flex items-center gap-1 font-bold text-[var(--accent-text)] hover:brightness-110 cursor-pointer"
                   >
                     <QrCode className="w-3 h-3" />
                     <span>PAIR DEVICE</span>
@@ -1245,10 +1245,10 @@ export default function App(): React.JSX.Element {
                 <div className="flex items-center justify-between pb-2 mb-3.5 border-b border-[var(--border-light)]">
                   <div className="flex items-center gap-2">
                     <span className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--text-primary)]">
-                      <Pin className="w-3.5 h-3.5 text-[var(--accent)] fill-current" />
+                      <Pin className="w-3.5 h-3.5 text-[var(--accent-text)] fill-current" />
                       <span>Pinned</span>
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-[var(--accent)]/15 text-[var(--accent-text)] border border-[var(--accent)]/30">
                       {pinnedItems.length}
                     </span>
                   </div>
@@ -1341,7 +1341,7 @@ export default function App(): React.JSX.Element {
             {!isMobileUpcomingView && (
               <div className="md:hidden flex items-center justify-between pb-2 mb-3 border-b border-[var(--border-light)]">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
                     <Film className="w-4 h-4" />
                   </div>
                   <div>
@@ -1360,7 +1360,7 @@ export default function App(): React.JSX.Element {
                     onClick={() => handleViewModeChange('grid')}
                     className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
                       viewMode === 'grid'
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     title="Grid View"
@@ -1372,7 +1372,7 @@ export default function App(): React.JSX.Element {
                     onClick={() => handleViewModeChange('list')}
                     className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
                       viewMode === 'list'
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     title="List View"
@@ -1429,7 +1429,7 @@ export default function App(): React.JSX.Element {
               ) : pinnedItems.length === 0 ? (
                 /* Empty State */
                 <div className="flex flex-col items-center justify-center py-16 px-4 text-center border border-dashed border-[var(--border-light)] rounded-3xl bg-[var(--bg-secondary)]/40 my-8">
-                  <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] mb-4">
+                  <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent-text)] mb-4">
                     <Film className="w-7 h-7" />
                   </div>
 
@@ -1446,7 +1446,7 @@ export default function App(): React.JSX.Element {
                         <button
                           type="button"
                           onClick={() => setIsSearchOpen(true)}
-                          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs sm:text-sm font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+                          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs sm:text-sm font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
                         >
                           <Search className="w-4 h-4" />
                           <span>Search Series & Movies</span>

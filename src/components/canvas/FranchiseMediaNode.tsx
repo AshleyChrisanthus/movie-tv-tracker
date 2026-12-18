@@ -129,7 +129,7 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
             </div>
 
             <h4
-              className="text-xs font-bold text-[var(--text-primary)] leading-snug line-clamp-2 group-hover:text-[var(--accent)] transition-colors"
+              className="text-xs font-bold text-[var(--text-primary)] leading-snug line-clamp-2 group-hover:text-[var(--accent-text)] transition-colors"
               title={data.title}
             >
               {data.title}
@@ -173,7 +173,7 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
                   e.stopPropagation();
                   onInspect?.(data);
                 }}
-                className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-white text-[var(--text-secondary)] transition-colors"
+                className="p-1 rounded-md bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] hover:text-[var(--accent-fg)] text-[var(--text-secondary)] transition-colors"
                 title="Inspect / Edit in Library"
               >
                 <ExternalLink className="w-3.5 h-3.5" />

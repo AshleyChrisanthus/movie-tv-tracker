@@ -70,7 +70,7 @@ export default function MobileFilterChips({
           onClick={() => handleSelectType('all')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isAllTypeActive
-              ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
               : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
           }`}
         >
@@ -91,7 +91,7 @@ export default function MobileFilterChips({
           onClick={() => handleSelectType('tv')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isTvActive
-              ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
               : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
           }`}
         >
@@ -112,7 +112,7 @@ export default function MobileFilterChips({
           onClick={() => handleSelectType('movie')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isMovieActive
-              ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
               : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
           }`}
         >
@@ -133,7 +133,7 @@ export default function MobileFilterChips({
           onClick={() => handleSelectType('book')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isBookActive
-              ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
               : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
           }`}
         >
@@ -154,7 +154,7 @@ export default function MobileFilterChips({
           onClick={() => handleSelectType('audio')}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
             isAudioActive
-              ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
               : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
           }`}
         >
@@ -184,7 +184,7 @@ export default function MobileFilterChips({
           }`}
         >
           <span>All Statuses</span>
-          <span className="font-mono text-[10px] opacity-70">
+          <span className="font-mono text-[10px] text-[var(--text-secondary)]">
             {itemCounts.all ?? 0}
           </span>
         </button>
@@ -206,7 +206,7 @@ export default function MobileFilterChips({
             >
               <span className={`w-2 h-2 rounded-full shrink-0 ${st.dotColor}`} />
               <span>{st.label}</span>
-              <span className="font-mono text-[10px] opacity-75">
+              <span className={`font-mono text-[10px] ${isActive ? '' : 'text-[var(--text-secondary)]'}`}>
                 ({count})
               </span>
             </button>

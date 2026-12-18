@@ -16,7 +16,7 @@ const STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   watching: { label: 'Watching', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
   caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   completed: { label: 'Completed', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
+  plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
   on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
   dropped: { label: 'Dropped', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
 };
@@ -25,7 +25,7 @@ const BOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   watching: { label: 'Reading', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
   caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   completed: { label: 'Read', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
+  plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
   on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
   dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
 };
@@ -34,7 +34,7 @@ const AUDIOBOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   watching: { label: 'Listening', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
   caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   completed: { label: 'Finished', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
+  plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
   on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
   dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
 };
@@ -150,12 +150,12 @@ export default function MediaListView({
                   title={item.title}
                   headingClassName="min-w-0 max-w-full"
                   buttonClassName="block max-w-full"
-                  textClassName="block font-semibold text-sm text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors truncate"
+                  textClassName="block font-semibold text-sm text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate"
                 >
                   {item.title}
                 </MediaPrimaryTrigger>
                 <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-[var(--bg-tertiary)] text-[var(--text-secondary)] shrink-0 flex items-center gap-1">
-                  {isAudio ? <Headphones className="w-2.5 h-2.5 text-[var(--accent)]" /> : null}
+                  {isAudio ? <Headphones className="w-2.5 h-2.5 text-[var(--accent-text)]" /> : null}
                   <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
                 </span>
                 <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0">
@@ -188,7 +188,7 @@ export default function MediaListView({
                 )}
 
                 {item.lists && item.lists.length > 0 && (
-                  <span className="text-[10px] text-[var(--accent)] font-medium truncate hidden md:inline">
+                  <span className="text-[10px] text-[var(--accent-text)] font-medium truncate hidden md:inline">
                     📁 {item.lists[0]}{item.lists.length > 1 ? ` +${item.lists.length - 1}` : ''}
                   </span>
                 )}
@@ -284,7 +284,7 @@ export default function MediaListView({
                   aria-pressed={Boolean(item.isPinned)}
                   className={`flex items-center justify-center min-w-6 min-h-6 p-1.5 rounded-lg text-xs transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
                     item.isPinned
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                       : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
                   }`}
                   title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
@@ -298,7 +298,7 @@ export default function MediaListView({
                   type="button"
                   onClick={handleQuickAction}
                   aria-label={`+1 Ep for ${item.title}`}
-                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
+                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                   title="Quick mark +1 episode watched"
                 >
                   <Plus aria-hidden="true" className="w-3 h-3" />
@@ -317,7 +317,7 @@ export default function MediaListView({
                       ? `+1 Ch for ${item.title}`
                       : `+10 p for ${item.title}`
                   }
-                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
+                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                   title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
                 >
                   <Plus aria-hidden="true" className="w-3 h-3" />
@@ -334,7 +334,7 @@ export default function MediaListView({
                   className={`flex items-center justify-center gap-1 min-w-6 min-h-6 p-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
                     item.status === 'completed'
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                      : 'bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-white border border-[var(--border-light)]'
+                      : 'bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--accent-fg)] border border-[var(--border-light)]'
                   }`}
                   title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
                 >

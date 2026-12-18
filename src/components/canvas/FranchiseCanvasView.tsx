@@ -905,7 +905,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       <div className="franchise-canvas-topbar shrink-0 z-10 bg-[var(--bg-secondary)]/90 backdrop-blur-md border-b border-[var(--border-light)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         {/* Left: Universe / Board Selector */}
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center font-bold">
+          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center font-bold">
             <Network className="w-4 h-4" />
           </div>
 
@@ -917,13 +917,13 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                   value={editedTitle}
                   onChange={(e) => setEditedTitle(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveTitle()}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)] focus:outline-none"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)]"
                   autoFocus
                 />
                 <button
                   type="button"
                   onClick={handleSaveTitle}
-                  className="p-1 rounded bg-[var(--accent)] text-white hover:brightness-110"
+                  className="p-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
                 >
                   <Check className="w-3.5 h-3.5" />
                 </button>
@@ -937,7 +937,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                       const found = canvases.find((c) => c.id === e.target.value);
                       if (found) setActiveCanvas(found);
                     }}
-                    className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] cursor-pointer focus:outline-none transition-all"
+                    className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-all"
                   >
                     {canvases.map((c) => (
                       <option key={c.id} value={c.id}>
@@ -965,7 +965,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all shadow-xs"
               title="Create New Franchise Board"
             >
-              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden sm:inline">New Board</span>
             </button>
           </div>
@@ -980,7 +980,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               onClick={() => setViewMode('graph')}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                 viewMode === 'graph'
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
               title="Node-and-edge graph view"
@@ -993,7 +993,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               onClick={() => setViewMode('calendar')}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                 viewMode === 'calendar'
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
               title="Release-date calendar and timeline view"
@@ -1007,7 +1007,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           <button
             type="button"
             onClick={() => setIsQuickAddOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add / Import Series</span>
@@ -1022,7 +1022,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                 className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
                 title="Auto-arrange timeline left-to-right"
               >
-                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Timeline</span>
               </button>
               <button
@@ -1031,7 +1031,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                 className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
                 title="Auto-arrange tree top-to-bottom"
               >
-                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Tree</span>
               </button>
             </div>
@@ -1045,7 +1045,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
               title="Import Franchise Canvas JSON (New Board or Merge Crossover)"
             >
-              <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <Upload className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden md:inline">Import</span>
             </button>
             <button
@@ -1054,7 +1054,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
               title="Export current board as standalone JSON"
             >
-              <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <Download className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden md:inline">Export</span>
             </button>
           </div>
@@ -1155,7 +1155,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         {/* Empty Canvas Prompt (Graph mode) */}
         {viewMode === 'graph' && nodes.length === 0 && (
           <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6 text-center">
-            <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] mb-4">
+            <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent-text)] mb-4">
               <Sparkles className="w-8 h-8" />
             </div>
             <h3 className="text-lg font-bold text-[var(--text-primary)] mb-1">
@@ -1167,7 +1167,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             <button
               type="button"
               onClick={() => setIsQuickAddOpen(true)}
-              className="pointer-events-auto flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+              className="pointer-events-auto flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
             >
               <Plus className="w-4 h-4" />
               <span>Add Media or Import Series</span>

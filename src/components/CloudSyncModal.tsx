@@ -379,7 +379,7 @@ export default function CloudSyncModal({
         {/* Header */}
         <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)]">
+            <div className="p-2 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)]">
               <Cloud className="w-5 h-5" />
             </div>
             <div>
@@ -452,7 +452,7 @@ export default function CloudSyncModal({
                     {/* Create New Vault Card */}
                     <div className="p-4 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-light)] hover:border-[var(--accent)]/60 transition-all flex flex-col justify-between gap-4">
                       <div className="space-y-2">
-                        <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
                           <PlusCircle className="w-5 h-5" />
                         </div>
                         <h4 className="text-sm font-bold text-[var(--text-primary)]">
@@ -468,7 +468,7 @@ export default function CloudSyncModal({
                         type="button"
                         disabled={isWorking}
                         onClick={handleCreateVault}
-                        className="w-full py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                        className="w-full py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                       >
                         <QrCode className="w-4 h-4" />
                         <span>{isWorking ? 'Encrypting & Creating...' : 'Create New Vault'}</span>
@@ -513,7 +513,7 @@ export default function CloudSyncModal({
                       className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-2">
-                        <Server className="w-3.5 h-3.5 text-[var(--accent)]" />
+                        <Server className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                         <span>Cloud Locker Provider & Optional Passphrase</span>
                       </span>
                       {showAdvancedProvider ? (
@@ -537,7 +537,7 @@ export default function CloudSyncModal({
                               onClick={() => setProvider(opt.id)}
                               className={`py-2 px-2.5 rounded-lg border text-center font-semibold transition-all cursor-pointer ${
                                 provider === opt.id
-                                  ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                                   : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)]'
                               }`}
                             >
@@ -635,7 +635,7 @@ export default function CloudSyncModal({
                       value={pairingInput}
                       onChange={(e) => setPairingInput(e.target.value)}
                       placeholder="https://your-app-url.example.com/#sync=v1:..."
-                      className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent)]"
+                      className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono focus:border-[var(--accent)]"
                     />
                   </div>
 
@@ -659,7 +659,7 @@ export default function CloudSyncModal({
                       onClick={handleStartCamera}
                       className="flex-1 py-2.5 px-3 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
-                      <Camera className="w-4 h-4 text-[var(--accent)]" />
+                      <Camera className="w-4 h-4 text-[var(--accent-text)]" />
                       <span>{isScanning ? 'Stop Camera' : 'Scan QR Code'}</span>
                     </button>
 
@@ -667,7 +667,7 @@ export default function CloudSyncModal({
                       type="button"
                       disabled={isWorking}
                       onClick={() => handleJoinWithInput()}
-                      className="flex-[1.4] py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-[1.4] py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Link2 className="w-4 h-4" />
                       <span>{isWorking ? 'Pairing & Decrypting...' : 'Join & Sync Vault'}</span>
@@ -716,7 +716,7 @@ export default function CloudSyncModal({
                   type="button"
                   disabled={status.state === 'syncing' || isWorking}
                   onClick={handleSyncNow}
-                  className="px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -781,7 +781,7 @@ export default function CloudSyncModal({
                   className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-[var(--accent)]" />
+                    <QrCode className="w-4 h-4 text-[var(--accent-text)]" />
                     <span>Pair Mobile PWA or Another Device (1-Second QR Scan)</span>
                   </span>
                   {showQrPanel ? (

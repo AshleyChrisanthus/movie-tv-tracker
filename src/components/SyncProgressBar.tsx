@@ -44,7 +44,7 @@ export default function SyncProgressBar({
         <div className="flex items-center justify-between gap-3 mb-2.5">
           <div className="flex items-center gap-2.5 min-w-0">
             {isActive ? (
-              <RefreshCw className="w-4 h-4 text-[var(--accent)] animate-spin shrink-0" />
+              <RefreshCw className="w-4 h-4 text-[var(--accent-text)] animate-spin shrink-0" />
             ) : isComplete ? (
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             ) : (
@@ -56,7 +56,7 @@ export default function SyncProgressBar({
                 {isActive ? (
                   <>
                     {syncState.syncType === 'streaming' ? 'Updating streaming' : 'Syncing library'}{' '}
-                    <span className="text-[var(--accent)]">({completed}/{total})</span>: {currentTitle ? `"${currentTitle}"` : 'Checking...'}
+                    <span className="text-[var(--accent-text)]">({completed}/{total})</span>: {currentTitle ? `"${currentTitle}"` : 'Checking...'}
                   </>
                 ) : isCancelled ? (
                   'Sync cancelled by user'
@@ -134,8 +134,8 @@ export default function SyncProgressBar({
           </div>
 
           {updatedCount > 0 && (
-            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--accent-bg)] border border-[var(--accent)]/30 text-[var(--accent)] font-semibold shrink-0 ml-2">
-              <Sparkles className="w-3 h-3 text-[var(--accent)]" />
+            <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--accent-bg)] border border-[var(--accent)]/30 text-[var(--accent-text)] font-semibold shrink-0 ml-2">
+              <Sparkles className="w-3 h-3 text-[var(--accent-text)]" />
               <span>{updatedCount} updated</span>
             </div>
           )}

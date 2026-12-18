@@ -15,7 +15,7 @@ export function MediaItemSurface({
 }: MediaItemSurfaceProps): React.JSX.Element {
   return (
     <article
-      className={`relative focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:border-[var(--accent)] ${className}`.trim()}
+      className={`relative focus-within:ring-2 focus-within:ring-[var(--accent)] focus-within:border-[var(--accent)] has-[[data-primary-trigger]:focus-visible]:outline-2 has-[[data-primary-trigger]:focus-visible]:outline-[var(--focus-ring,var(--accent))] has-[[data-primary-trigger]:focus-visible]:outline-offset-2 ${className}`.trim()}
       {...rest}
     >
       {children}
@@ -53,9 +53,10 @@ export function MediaPrimaryTrigger({
     <h3 className={headingClassName}>
       <button
         type="button"
+        data-primary-trigger="true"
         onClick={onClick}
         title={title}
-        className={`text-left cursor-pointer focus-visible:outline-none after:content-[''] after:absolute after:inset-0 after:z-0 ${buttonClassName}`.trim()}
+        className={`text-left cursor-pointer focus-visible:outline-none focus-visible:shadow-none after:content-[''] after:absolute after:inset-0 after:z-0 ${buttonClassName}`.trim()}
       >
         <span className={textClassName}>{children}</span>
       </button>

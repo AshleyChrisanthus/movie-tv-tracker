@@ -85,7 +85,7 @@ export default function ListManagerModal({
         {/* Header */}
         <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)]">
+            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
               <Folder className="w-5 h-5" />
             </div>
             <div>
@@ -119,12 +119,12 @@ export default function ListManagerModal({
               value={newListName}
               onChange={(e) => setNewListName(e.target.value)}
               placeholder="e.g. Halloween Favorites, Anime, Must Watch..."
-              className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)]"
+              className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
             />
             <button
               type="submit"
               disabled={isSubmitting || !newListName.trim()}
-              className="px-3 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 shrink-0"
+              className="px-3 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-1.5 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add</span>

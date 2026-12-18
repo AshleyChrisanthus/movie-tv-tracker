@@ -139,11 +139,17 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#3a3a3c',
       '--text-primary': '#f5f5f7',
       '--text-secondary': '#a1a1a6',
+      '--text-tertiary': '#8e8e93',
       '--border-light': '#2c2c2e',
+      '--input-border': '#76767a',
       '--accent': '#0a84ff',
       '--accent-hover': '#409cff',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#409cff',
+      '--focus-ring': '#60a5fa',
+      '--focus-ring-offset': '#0d0d0f',
       '--tag-bg': 'rgba(10,132,255,0.15)',
-      '--tag-text': '#0a84ff'
+      '--tag-text': '#409cff'
     },
     light: {
       '--bg-primary': '#f5f5f7',
@@ -152,11 +158,17 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#e8e8ec',
       '--text-primary': '#1d1d1f',
       '--text-secondary': '#6e6e73',
+      '--text-tertiary': '#636366',
       '--border-light': '#e5e5ea',
+      '--input-border': '#76767a',
       '--accent': '#0071e3',
       '--accent-hover': '#0077ed',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#0066cc',
+      '--focus-ring': '#005fcc',
+      '--focus-ring-offset': '#f5f5f7',
       '--tag-bg': 'rgba(0,113,227,0.1)',
-      '--tag-text': '#0071e3'
+      '--tag-text': '#0066cc'
     },
     swatches: {
       dark: ['#0d0d0f', '#1c1c1e', '#0a84ff', '#f5f5f7'],
@@ -174,9 +186,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#1e2f75',
       '--text-primary': '#f0f9ff',
       '--text-secondary': '#94a3b8',
+      '--text-tertiary': '#94a3b8',
       '--border-light': '#1e293b',
+      '--input-border': '#7b8ca8',
       '--accent': '#38bdf8',
       '--accent-hover': '#7dd3fc',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#38bdf8',
+      '--focus-ring': '#7dd3fc',
+      '--focus-ring-offset': '#0b1329',
       '--tag-bg': 'rgba(56,189,248,0.15)',
       '--tag-text': '#38bdf8'
     },
@@ -187,15 +205,21 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#e0f0fe',
       '--text-primary': '#0c2744',
       '--text-secondary': '#486581',
+      '--text-tertiary': '#486581',
       '--border-light': '#d0e5f9',
-      '--accent': '#0284c7',
-      '--accent-hover': '#0369a1',
-      '--tag-bg': 'rgba(2,132,199,0.12)',
-      '--tag-text': '#0284c7'
+      '--input-border': '#5b7694',
+      '--accent': '#0369a1',
+      '--accent-hover': '#075985',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#0369a1',
+      '--focus-ring': '#0369a1',
+      '--focus-ring-offset': '#f0f7ff',
+      '--tag-bg': 'rgba(3,105,161,0.12)',
+      '--tag-text': '#0369a1'
     },
     swatches: {
       dark: ['#0b1329', '#152259', '#38bdf8', '#f0f9ff'],
-      light: ['#f0f7ff', '#ffffff', '#0284c7', '#0c2744']
+      light: ['#f0f7ff', '#ffffff', '#0369a1', '#0c2744']
     }
   },
   {
@@ -209,9 +233,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#27272a',
       '--text-primary': '#fafafa',
       '--text-secondary': '#a1a1aa',
+      '--text-tertiary': '#a1a1aa',
       '--border-light': '#27272a',
+      '--input-border': '#7c7c84',
       '--accent': '#ec4899',
       '--accent-hover': '#f472b6',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#f472b6',
+      '--focus-ring': '#f472b6',
+      '--focus-ring-offset': '#09090b',
       '--tag-bg': 'rgba(236,72,153,0.18)',
       '--tag-text': '#f472b6'
     },
@@ -222,11 +252,17 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#fce7f3',
       '--text-primary': '#3f0c2c',
       '--text-secondary': '#831843',
+      '--text-tertiary': '#831843',
       '--border-light': '#fbcfe8',
+      '--input-border': '#8b5e75',
       '--accent': '#db2777',
       '--accent-hover': '#be185d',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#be185d',
+      '--focus-ring': '#be185d',
+      '--focus-ring-offset': '#fdf4f8',
       '--tag-bg': 'rgba(219,39,119,0.12)',
-      '--tag-text': '#db2777'
+      '--tag-text': '#be185d'
     },
     swatches: {
       dark: ['#09090b', '#18181b', '#ec4899', '#fafafa'],
@@ -244,9 +280,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#124e3c',
       '--text-primary': '#ecfdf5',
       '--text-secondary': '#a7f3d0',
+      '--text-tertiary': '#86efac',
       '--border-light': '#064e3b',
+      '--input-border': '#689e89',
       '--accent': '#10b981',
       '--accent-hover': '#34d399',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#34d399',
+      '--focus-ring': '#34d399',
+      '--focus-ring-offset': '#041c14',
       '--tag-bg': 'rgba(16,185,129,0.18)',
       '--tag-text': '#34d399'
     },
@@ -257,15 +299,21 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#dcfce7',
       '--text-primary': '#064e3b',
       '--text-secondary': '#047857',
+      '--text-tertiary': '#047857',
       '--border-light': '#bbf7d0',
-      '--accent': '#059669',
-      '--accent-hover': '#047857',
-      '--tag-bg': 'rgba(5,150,105,0.12)',
-      '--tag-text': '#059669'
+      '--input-border': '#4d7c68',
+      '--accent': '#047857',
+      '--accent-hover': '#065f46',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#047857',
+      '--focus-ring': '#047857',
+      '--focus-ring-offset': '#f0fdf4',
+      '--tag-bg': 'rgba(4,120,87,0.12)',
+      '--tag-text': '#047857'
     },
     swatches: {
       dark: ['#041c14', '#0b3b2c', '#10b981', '#ecfdf5'],
-      light: ['#f0fdf4', '#ffffff', '#059669', '#064e3b']
+      light: ['#f0fdf4', '#ffffff', '#047857', '#064e3b']
     }
   },
   {
@@ -279,9 +327,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#44403c',
       '--text-primary': '#fafaf9',
       '--text-secondary': '#a8a29e',
+      '--text-tertiary': '#a8a29e',
       '--border-light': '#44403c',
+      '--input-border': '#8f8780',
       '--accent': '#f97316',
       '--accent-hover': '#fb923c',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#fb923c',
+      '--focus-ring': '#fb923c',
+      '--focus-ring-offset': '#1c1917',
       '--tag-bg': 'rgba(249,115,22,0.18)',
       '--tag-text': '#fb923c'
     },
@@ -292,15 +346,21 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#ffedd5',
       '--text-primary': '#431407',
       '--text-secondary': '#9a3412',
+      '--text-tertiary': '#9a3412',
       '--border-light': '#fed7aa',
-      '--accent': '#ea580c',
-      '--accent-hover': '#c2410c',
-      '--tag-bg': 'rgba(234,88,12,0.12)',
-      '--tag-text': '#ea580c'
+      '--input-border': '#8c6d56',
+      '--accent': '#c2410c',
+      '--accent-hover': '#9a3412',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#c2410c',
+      '--focus-ring': '#c2410c',
+      '--focus-ring-offset': '#fff7ed',
+      '--tag-bg': 'rgba(194,65,12,0.12)',
+      '--tag-text': '#c2410c'
     },
     swatches: {
       dark: ['#1c1917', '#292524', '#f97316', '#fafaf9'],
-      light: ['#fff7ed', '#ffffff', '#ea580c', '#431407']
+      light: ['#fff7ed', '#ffffff', '#c2410c', '#431407']
     }
   },
   {
@@ -314,9 +374,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#3d2348',
       '--text-primary': '#fff1f2',
       '--text-secondary': '#fda4af',
+      '--text-tertiary': '#fda4af',
       '--border-light': '#4c1d35',
+      '--input-border': '#9c7082',
       '--accent': '#f43f5e',
       '--accent-hover': '#fb7185',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#fb7185',
+      '--focus-ring': '#fb7185',
+      '--focus-ring-offset': '#1a101f',
       '--tag-bg': 'rgba(244,63,94,0.18)',
       '--tag-text': '#fb7185'
     },
@@ -327,11 +393,17 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#ffe4e6',
       '--text-primary': '#4c0519',
       '--text-secondary': '#9f1239',
+      '--text-tertiary': '#9f1239',
       '--border-light': '#fecdd3',
+      '--input-border': '#916270',
       '--accent': '#e11d48',
       '--accent-hover': '#be123c',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#be123c',
+      '--focus-ring': '#be123c',
+      '--focus-ring-offset': '#fff1f2',
       '--tag-bg': 'rgba(225,29,72,0.12)',
-      '--tag-text': '#e11d48'
+      '--tag-text': '#be123c'
     },
     swatches: {
       dark: ['#1a101f', '#291830', '#f43f5e', '#fff1f2'],
@@ -349,9 +421,15 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#3b4252',
       '--text-primary': '#eceff4',
       '--text-secondary': '#d8dee9',
+      '--text-tertiary': '#cbd5e1',
       '--border-light': '#3b4252',
+      '--input-border': '#8591a6',
       '--accent': '#88c0d0',
       '--accent-hover': '#81a1c1',
+      '--accent-fg': '#09090b',
+      '--accent-text': '#88c0d0',
+      '--focus-ring': '#88c0d0',
+      '--focus-ring-offset': '#242933',
       '--tag-bg': 'rgba(136,192,208,0.18)',
       '--tag-text': '#88c0d0'
     },
@@ -362,15 +440,21 @@ export const THEME_PRESETS: ThemePreset[] = [
       '--bg-hover': '#e5e9f0',
       '--text-primary': '#2e3440',
       '--text-secondary': '#4c566a',
+      '--text-tertiary': '#4c566a',
       '--border-light': '#d8dee9',
-      '--accent': '#5e81ac',
-      '--accent-hover': '#81a1c1',
-      '--tag-bg': 'rgba(94,129,172,0.12)',
-      '--tag-text': '#5e81ac'
+      '--input-border': '#64748b',
+      '--accent': '#43638a',
+      '--accent-hover': '#365173',
+      '--accent-fg': '#ffffff',
+      '--accent-text': '#43638a',
+      '--focus-ring': '#43638a',
+      '--focus-ring-offset': '#f4f6f9',
+      '--tag-bg': 'rgba(67,99,138,0.12)',
+      '--tag-text': '#43638a'
     },
     swatches: {
       dark: ['#242933', '#2e3440', '#88c0d0', '#eceff4'],
-      light: ['#f4f6f9', '#ffffff', '#5e81ac', '#2e3440']
+      light: ['#f4f6f9', '#ffffff', '#43638a', '#2e3440']
     }
   }
 ];
@@ -428,7 +512,9 @@ export function applyCustomThemeProperties(
     root.style.setProperty('--input-bg', colorsObj['--bg-primary']);
   }
   if (colorsObj['--border-light']) {
-    root.style.setProperty('--input-border', colorsObj['--border-light']);
+    if (!colorsObj['--input-border']) {
+      root.style.setProperty('--input-border', colorsObj['--border-light']);
+    }
     root.style.setProperty('--card-border', colorsObj['--border-light']);
   }
 }
@@ -448,9 +534,14 @@ export function clearCustomThemeProperties(): void {
     '--bg-hover',
     '--text-primary',
     '--text-secondary',
+    '--text-tertiary',
     '--border-light',
     '--accent',
     '--accent-hover',
+    '--accent-fg',
+    '--accent-text',
+    '--focus-ring',
+    '--focus-ring-offset',
     '--tag-bg',
     '--tag-text'
   ].forEach(prop => root.style.removeProperty(prop));

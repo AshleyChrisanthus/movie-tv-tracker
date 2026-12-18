@@ -53,7 +53,7 @@ export default function Navbar({
           className="flex items-center gap-3 cursor-pointer select-none group shrink-0"
         >
           <div className="w-10 h-10 rounded-xl bg-[var(--accent)] flex items-center justify-center shadow-lg shadow-[var(--accent)]/25 group-hover:scale-105 transition-all shrink-0">
-            <Film className="w-5 h-5 text-white" />
+            <Film className="w-5 h-5 text-[var(--accent-fg)]" />
           </div>
           <div className="flex items-center whitespace-nowrap">
             <span className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
@@ -73,7 +73,7 @@ export default function Navbar({
               onClick={() => onSelectTab('library')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 currentTab === 'library'
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -85,7 +85,7 @@ export default function Navbar({
               onClick={() => onSelectTab('canvas')}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                 currentTab === 'canvas'
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -103,7 +103,7 @@ export default function Navbar({
           className="flex-1 min-w-0 max-w-md hidden sm:flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[var(--input-bg)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] hover:border-[var(--input-focus)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs group shadow-inner"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <Search className="w-4 h-4 text-[var(--text-secondary)] group-hover:text-[var(--accent)] transition-colors shrink-0" />
+            <Search className="w-4 h-4 text-[var(--text-secondary)] group-hover:text-[var(--accent-text)] transition-colors shrink-0" />
             <span className="truncate">Search movies & TV shows to add...</span>
           </div>
           <kbd className="shrink-0 text-[11px] font-mono uppercase bg-[var(--bg-secondary)] text-[var(--text-secondary)] px-1.5 py-0.5 rounded border border-[var(--border-light)] shadow-xs">
@@ -130,7 +130,7 @@ export default function Navbar({
             className="flex items-center gap-1.5 px-2.5 py-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-semibold transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0"
             title="Add Custom Movie or TV Show"
           >
-            <Plus className="w-4 h-4 text-[var(--accent)] shrink-0" />
+            <Plus className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
             <span className="hidden sm:inline">Add Custom</span>
           </button>
 
@@ -141,12 +141,12 @@ export default function Navbar({
             disabled={isSyncing || isSyncingStreaming}
             className={`flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold transition-all shadow-sm active:scale-95 whitespace-nowrap shrink-0 ${
               isSyncing
-                ? 'bg-[var(--bg-hover)] text-[var(--accent)] border-[var(--accent)] cursor-wait'
+                ? 'bg-[var(--bg-hover)] text-[var(--accent-text)] border-[var(--accent)] cursor-wait'
                 : 'bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border-[var(--border-light)]'
             }`}
             title="Sync all movies and TV shows to update certifications, runtimes, and episodes"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[var(--accent)] shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-[var(--accent-text)] shrink-0 ${isSyncing ? 'animate-spin' : ''}`} />
             <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync All'}</span>
           </button>
 
@@ -208,7 +208,7 @@ export default function Navbar({
                 </>
               ) : (
                 <>
-                  <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <Cloud className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                   <span className="hidden md:inline">Cloud Sync</span>
                 </>
               )}
@@ -224,7 +224,7 @@ export default function Navbar({
             className="p-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-all shadow-sm active:scale-95"
             title="Customize Theme & Colors"
           >
-            <Palette className="w-4 h-4 text-[var(--accent)]" />
+            <Palette className="w-4 h-4 text-[var(--accent-text)]" />
           </button>
 
           {/* Theme Appearance Mode Cycle Button */}
@@ -241,11 +241,11 @@ export default function Navbar({
             }
           >
             {themeMode === 'dark' ? (
-              <Moon className="w-4 h-4 text-[var(--accent)]" />
+              <Moon className="w-4 h-4 text-[var(--accent-text)]" />
             ) : themeMode === 'light' ? (
               <Sun className="w-4 h-4 text-amber-400" />
             ) : (
-              <CloudSun className="w-4 h-4 text-[var(--accent)]" />
+              <CloudSun className="w-4 h-4 text-[var(--accent-text)]" />
             )}
           </button>
 

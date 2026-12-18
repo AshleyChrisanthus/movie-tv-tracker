@@ -184,7 +184,7 @@ export default function FilterBar({
                 gridDensity === 'compact' ? 'px-2.5 py-1 text-[11px]' : 'px-3.5 py-1.5 text-xs'
               } ${
                 isActive
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] border-[var(--border-light)]'
               }`}
             >
@@ -224,7 +224,7 @@ export default function FilterBar({
               onClick={() => onTypeChange('tv')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                 typeFilter === 'tv'
-                  ? 'bg-[var(--card-bg)] text-[var(--accent)] shadow-xs'
+                  ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -236,7 +236,7 @@ export default function FilterBar({
               onClick={() => onTypeChange('movie')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                 typeFilter === 'movie'
-                  ? 'bg-[var(--card-bg)] text-[var(--accent)] shadow-xs'
+                  ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -248,7 +248,7 @@ export default function FilterBar({
               onClick={() => onTypeChange('book')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
                 typeFilter === 'book'
-                  ? 'bg-[var(--card-bg)] text-[var(--accent)] shadow-xs'
+                  ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -265,14 +265,14 @@ export default function FilterBar({
                 onClick={() => onBookFormatChange('all')}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   bookFormatFilter === 'all'
-                    ? 'bg-[var(--card-bg)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <span>All Books</span>
                 {bookCounts?.all !== undefined && (
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    bookFormatFilter === 'all' ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
+                    bookFormatFilter === 'all' ? 'bg-[var(--accent)]/15 text-[var(--accent-text)]' : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
                   }`}>
                     {bookCounts.all}
                   </span>
@@ -283,7 +283,7 @@ export default function FilterBar({
                 onClick={() => onBookFormatChange('reading')}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   bookFormatFilter === 'reading'
-                    ? 'bg-[var(--card-bg)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -291,7 +291,7 @@ export default function FilterBar({
                 <span>Reading</span>
                 {bookCounts?.reading !== undefined && (
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    bookFormatFilter === 'reading' ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
+                    bookFormatFilter === 'reading' ? 'bg-[var(--accent)]/15 text-[var(--accent-text)]' : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
                   }`}>
                     {bookCounts.reading}
                   </span>
@@ -302,7 +302,7 @@ export default function FilterBar({
                 onClick={() => onBookFormatChange('audiobook')}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   bookFormatFilter === 'audiobook'
-                    ? 'bg-[var(--card-bg)] text-[var(--accent)] shadow-xs'
+                    ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -310,7 +310,7 @@ export default function FilterBar({
                 <span>Audiobooks</span>
                 {bookCounts?.audiobook !== undefined && (
                   <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                    bookFormatFilter === 'audiobook' ? 'bg-[var(--accent)]/15 text-[var(--accent)]' : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
+                    bookFormatFilter === 'audiobook' ? 'bg-[var(--accent)]/15 text-[var(--accent-text)]' : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
                   }`}>
                     {bookCounts.audiobook}
                   </span>
@@ -321,8 +321,8 @@ export default function FilterBar({
 
           {/* Folder / Custom List Filter */}
           {onListChange && (
-            <div className="flex items-center gap-1.5 bg-[var(--bg-tertiary)] border border-[var(--border-light)] rounded-xl px-2.5 py-1 text-xs">
-              <Folder className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />
+            <div className="flex items-center gap-1.5 bg-[var(--bg-tertiary)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs focus-ring-within">
+              <Folder className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
               <select
                 value={listFilter}
                 onChange={(e) => {
@@ -332,7 +332,7 @@ export default function FilterBar({
                     onListChange(e.target.value);
                   }
                 }}
-                className="bg-transparent text-[var(--text-primary)] text-xs focus:outline-none cursor-pointer"
+                className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
               >
                 <option value="all" className="bg-[var(--card-bg)]">All Folders</option>
                 {customLists.map(l => (
@@ -340,7 +340,7 @@ export default function FilterBar({
                     📁 {l.name}
                   </option>
                 ))}
-                <option value="__manage__" className="bg-[var(--card-bg)] text-[var(--accent)] font-semibold">
+                <option value="__manage__" className="bg-[var(--card-bg)] text-[var(--accent-text)] font-semibold">
                   ⚙️ Manage Folders...
                 </option>
               </select>
@@ -355,16 +355,16 @@ export default function FilterBar({
               title="Show / hide pinned items at top of library"
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 showPinnedView
-                  ? 'bg-[var(--accent-bg)] border-[var(--accent)]/50 text-[var(--accent)] shadow-xs'
+                  ? 'bg-[var(--accent-bg)] border-[var(--accent)]/50 text-[var(--accent-text)] shadow-xs'
                   : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border-[var(--border-light)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Pin className={`w-3.5 h-3.5 ${showPinnedView ? 'fill-current text-[var(--accent)]' : ''}`} />
+              <Pin className={`w-3.5 h-3.5 ${showPinnedView ? 'fill-current text-[var(--accent-text)]' : ''}`} />
               <span>Pinned</span>
               {pinnedCount !== undefined && (
                 <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
                   showPinnedView
-                    ? 'bg-[var(--accent)] text-white'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)]'
                     : 'bg-[var(--bg-primary)] text-[var(--text-tertiary)]'
                 }`}>
                   {pinnedCount}
@@ -383,7 +383,7 @@ export default function FilterBar({
               value={librarySearch}
               onChange={(e) => onLibrarySearchChange(e.target.value)}
               placeholder="Filter library..."
-              className="w-full pl-8 pr-7 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)] transition-all"
+              className="w-full pl-8 pr-7 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] transition-all"
             />
             {librarySearch && (
               <button
@@ -397,12 +397,12 @@ export default function FilterBar({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--border-light)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)]">
+          <div className="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within">
             <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
             <select
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value)}
-              className="bg-transparent text-[var(--text-primary)] text-xs focus:outline-none cursor-pointer"
+              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
             >
               <option value="updated" className="bg-[var(--card-bg)]">Recently Updated</option>
               <option value="release_desc" className="bg-[var(--card-bg)]">Premiere Date (Newest)</option>
@@ -429,7 +429,7 @@ export default function FilterBar({
                 onClick={() => onUpcomingFilterChange('show_all')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   upcomingFilter === 'show_all'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Show all library items including future releases"
@@ -441,7 +441,7 @@ export default function FilterBar({
                 onClick={() => onUpcomingFilterChange('next_n_days')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   upcomingFilter === 'next_n_days'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title={`Show upcoming items releasing in next ${upcomingDays} days`}
@@ -453,7 +453,7 @@ export default function FilterBar({
                 onClick={() => onUpcomingFilterChange('hide_all')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   upcomingFilter === 'hide_all'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Hide all unreleased and upcoming titles"
@@ -474,7 +474,7 @@ export default function FilterBar({
                 onClick={() => onGridDensityChange('comfortable')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   gridDensity === 'comfortable'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Comfortable spacious view"
@@ -486,7 +486,7 @@ export default function FilterBar({
                 onClick={() => onGridDensityChange('compact')}
                 className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                   gridDensity === 'compact'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Compact dense view (fits 12+ cards)"
@@ -507,7 +507,7 @@ export default function FilterBar({
                   onClick={() => onGridColumnsChange(col)}
                   className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition-all ${
                     gridColumns === col
-                      ? 'bg-[var(--accent)] text-white shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title={col === 'auto' ? 'Automatic responsive columns' : `${col} cards per row`}
@@ -526,7 +526,7 @@ export default function FilterBar({
                 onClick={() => onViewModeChange('grid')}
                 className={`p-1.5 rounded-lg transition-all ${
                   viewMode === 'grid'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Grid View"
@@ -538,7 +538,7 @@ export default function FilterBar({
                 onClick={() => onViewModeChange('list')}
                 className={`p-1.5 rounded-lg transition-all ${
                   viewMode === 'list'
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
                 title="Compact List View"

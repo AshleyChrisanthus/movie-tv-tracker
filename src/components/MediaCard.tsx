@@ -17,7 +17,7 @@ const STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   watching: { label: 'Watching', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
   caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   completed: { label: 'Completed', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
+  plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
   on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
   dropped: { label: 'Dropped', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
 };
@@ -26,7 +26,7 @@ const BOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   watching: { label: 'Reading', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
   caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   completed: { label: 'Read', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
+  plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
   on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
   dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
 };
@@ -35,7 +35,7 @@ const AUDIOBOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   watching: { label: 'Listening', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
   caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
   completed: { label: 'Finished', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
+  plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
   on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
   dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
 };
@@ -136,7 +136,7 @@ export default function MediaCard({
               title={item.title}
               headingClassName="min-w-0 flex-1"
               buttonClassName="block w-full"
-              textClassName={`block font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-1`}
+              textClassName={`block font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors line-clamp-1`}
             >
               {item.title}
             </MediaPrimaryTrigger>
@@ -197,7 +197,7 @@ export default function MediaCard({
               {item.lists.slice(0, 2).map(listName => (
                 <span
                   key={listName}
-                  className={`rounded font-medium bg-[var(--bg-tertiary)] text-[var(--accent)] border border-[var(--border-light)] truncate max-w-[100px] ${
+                  className={`rounded font-medium bg-[var(--bg-tertiary)] text-[var(--accent-text)] border border-[var(--border-light)] truncate max-w-[100px] ${
                     density === 'compact' ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'
                   }`}
                 >
@@ -407,7 +407,7 @@ export default function MediaCard({
                 <span>{item.status === 'completed' ? 'Watched' : 'In Watchlist'}</span>
                 {item.collectionName && (
                   <span
-                    className="truncate text-[var(--accent)] font-medium text-[9px] sm:text-[10px] max-w-[130px]"
+                    className="truncate text-[var(--accent-text)] font-medium text-[9px] sm:text-[10px] max-w-[130px]"
                     title={`Part of ${item.collectionName}`}
                   >
                     {item.nextFranchiseMovieTitle ? `Next: ${item.nextFranchiseMovieTitle}` : item.collectionName}
@@ -443,13 +443,13 @@ export default function MediaCard({
             density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
           }`}>
             {isAudio ? (
-              <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+              <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
             ) : isTv ? (
-              <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+              <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
             ) : isBook ? (
-              <BookOpen className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+              <BookOpen className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
             ) : (
-              <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+              <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
             )}
             <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
           </span>
@@ -471,7 +471,7 @@ export default function MediaCard({
                   density === 'compact' ? 'w-6 h-6 p-1' : 'min-w-6 min-h-6 p-1.5'
                 } ${
                   item.isPinned
-                    ? 'opacity-100 bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+                    ? 'opacity-100 bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
                     : 'opacity-100 bg-black/50 hover:bg-black/80 text-white/70 hover:text-white border border-white/15 hover:border-white/30 hover:scale-105'
                 }`}
                 title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
@@ -501,7 +501,7 @@ export default function MediaCard({
                   type="button"
                   onClick={handleQuickAction}
                   aria-label={`+1 Ep for ${item.title}`}
-                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
                     density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
                   }`}
                   title="Quick mark +1 episode watched"
@@ -522,7 +522,7 @@ export default function MediaCard({
                       ? `+1 Ch for ${item.title}`
                       : `+10 p for ${item.title}`
                   }
-                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
                     density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
                   }`}
                   title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
@@ -543,7 +543,7 @@ export default function MediaCard({
                   } ${
                     item.status === 'completed'
                       ? 'bg-[#10b981] hover:bg-emerald-500 text-white shadow-emerald-500/30'
-                      : 'bg-black/60 hover:bg-[var(--accent)] text-white/90 hover:text-white border border-white/20'
+                      : 'bg-black/60 hover:bg-[var(--accent)] text-[var(--accent-fg)]/90 hover:text-[var(--accent-fg)] border border-white/20'
                   }`}
                   title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
                 >

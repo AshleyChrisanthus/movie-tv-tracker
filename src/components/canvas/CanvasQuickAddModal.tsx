@@ -166,7 +166,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
             onClick={() => setActiveTab('collection')}
             className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition-all ${
               activeTab === 'collection'
-                ? 'border-[var(--accent)] text-[var(--accent)]'
+                ? 'border-[var(--accent)] text-[var(--accent-text)]'
                 : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -178,7 +178,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
             onClick={() => setActiveTab('library')}
             className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition-all ${
               activeTab === 'library'
-                ? 'border-[var(--accent)] text-[var(--accent)]'
+                ? 'border-[var(--accent)] text-[var(--accent-text)]'
                 : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -190,7 +190,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
             onClick={() => setActiveTab('search')}
             className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition-all ${
               activeTab === 'search'
-                ? 'border-[var(--accent)] text-[var(--accent)]'
+                ? 'border-[var(--accent)] text-[var(--accent-text)]'
                 : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -202,7 +202,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
             onClick={() => setActiveTab('group')}
             className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-bold border-b-2 transition-all ${
               activeTab === 'group'
-                ? 'border-[var(--accent)] text-[var(--accent)]'
+                ? 'border-[var(--accent)] text-[var(--accent-text)]'
                 : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
@@ -230,7 +230,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedCollection(null)}
-                      className="text-xs text-[var(--accent)] hover:underline"
+                      className="text-xs text-[var(--accent-text)] hover:underline"
                     >
                       ← Back to search
                     </button>
@@ -248,7 +248,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                         key={part.id}
                         className="flex items-center gap-3 p-2.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] text-xs"
                       >
-                        <span className="w-5 h-5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center font-bold text-[10px] shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center font-bold text-[10px] shrink-0">
                           {idx + 1}
                         </span>
                         <div className="w-10 h-14 rounded bg-[var(--bg-primary)] overflow-hidden shrink-0">
@@ -279,7 +279,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                     <button
                       type="button"
                       onClick={handleConfirmImportCollection}
-                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+                      className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
                     >
                       <Sparkles className="w-4 h-4" />
                       <span>Import {selectedCollection.parts.length} Movies & Connect Timeline</span>
@@ -295,10 +295,10 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                       value={collectionQuery}
                       onChange={(e) => setCollectionQuery(e.target.value)}
                       placeholder="Search movie series (e.g. Star Wars, Harry Potter, Avengers, Batman)..."
-                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] transition-all"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
                     />
                     {isSearchingCollections && (
-                      <Loader2 className="w-4 h-4 absolute right-3.5 top-3 text-[var(--accent)] animate-spin" />
+                      <Loader2 className="w-4 h-4 absolute right-3.5 top-3 text-[var(--accent-text)] animate-spin" />
                     )}
                   </div>
 
@@ -320,7 +320,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                             )}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <h4 className="text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors truncate">
+                            <h4 className="text-xs font-bold text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
                               {col.name}
                             </h4>
                             <p className="text-[10px] text-[var(--text-secondary)] line-clamp-2 mt-1">
@@ -336,7 +336,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                     </div>
                   ) : (
                     <div className="py-10 text-center">
-                      <Sparkles className="w-8 h-8 text-[var(--accent)] mx-auto mb-2 opacity-50" />
+                      <Sparkles className="w-8 h-8 text-[var(--accent-text)] mx-auto mb-2 opacity-50" />
                       <p className="text-xs text-[var(--text-secondary)] max-w-sm mx-auto">
                         Search TMDB official collections to instantly generate an interconnected sequence of movies on your canvas.
                       </p>
@@ -357,7 +357,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                   value={libraryFilter}
                   onChange={(e) => setLibraryFilter(e.target.value)}
                   placeholder="Filter your watch library..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] transition-all"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
                 />
               </div>
 
@@ -390,7 +390,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                           onAddMediaNode(item);
                           onClose();
                         }}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white font-semibold text-[11px] shrink-0 transition-all active:scale-95 shadow-xs"
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] shrink-0 transition-all active:scale-95 shadow-xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add</span>
@@ -416,10 +416,10 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search TMDB, TVMaze or Open Library..."
-                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] transition-all"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
                 />
                 {isSearching && (
-                  <Loader2 className="w-4 h-4 absolute right-3.5 top-3 text-[var(--accent)] animate-spin" />
+                  <Loader2 className="w-4 h-4 absolute right-3.5 top-3 text-[var(--accent-text)] animate-spin" />
                 )}
               </div>
 
@@ -466,7 +466,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                           );
                           onClose();
                         }}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white font-semibold text-[11px] shrink-0 transition-all active:scale-95 shadow-xs"
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] shrink-0 transition-all active:scale-95 shadow-xs"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Add</span>
@@ -498,7 +498,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                   value={groupLabel}
                   onChange={(e) => setGroupLabel(e.target.value)}
                   placeholder="e.g. Phase 1: Avengers Assembled, Original Trilogy, Pre-War Era"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
                 />
               </div>
 
@@ -511,7 +511,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                   value={groupDesc}
                   onChange={(e) => setGroupDesc(e.target.value)}
                   placeholder="e.g. Release years 2008-2012, The Sacred Timeline"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] transition-all"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
                 />
               </div>
 
@@ -542,7 +542,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                     onAddGroupNode(groupLabel.trim(), groupDesc.trim(), groupColor);
                     onClose();
                   }}
-                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-50 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-50 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create Phase Box</span>

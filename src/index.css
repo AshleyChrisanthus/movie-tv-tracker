@@ -22,11 +22,13 @@
   --bg-hover: #3a3a3c;
   --text-primary: #f5f5f7;
   --text-secondary: #a1a1a6;
-  --text-tertiary: #636366;
+  --text-tertiary: #8e8e93;
   --border: #38383a;
   --border-light: #2c2c2e;
   --accent: #0a84ff;
   --accent-hover: #409cff;
+  --accent-fg: #09090b;
+  --accent-text: #409cff;
   --accent-bg: rgba(10, 132, 255, 0.12);
   --danger: #ff453a;
   --danger-hover: #ff6961;
@@ -39,11 +41,13 @@
   --toast-bg: #f5f5f7;
   --toast-text: #1d1d1f;
   --input-bg: #0d0d0f;
-  --input-border: #2c2c2e;
+  --input-border: #76767a;
   --input-focus: #0a84ff;
+  --focus-ring: #60a5fa;
+  --focus-ring-offset: #0d0d0f;
   --scrollbar-thumb: #48484a;
   --tag-bg: rgba(10, 132, 255, 0.12);
-  --tag-text: #0a84ff;
+  --tag-text: #409cff;
   --favorite-color: #ffd60a;
 }
 
@@ -54,11 +58,13 @@
   --bg-hover: #e8e8ec;
   --text-primary: #1d1d1f;
   --text-secondary: #6e6e73;
-  --text-tertiary: #aeaeb2;
+  --text-tertiary: #636366;
   --border: #d2d2d7;
   --border-light: #e5e5ea;
   --accent: #0071e3;
   --accent-hover: #0077ed;
+  --accent-fg: #ffffff;
+  --accent-text: #0066cc;
   --accent-bg: rgba(0, 113, 227, 0.08);
   --danger: #ff3b30;
   --danger-hover: #ff453a;
@@ -71,11 +77,13 @@
   --toast-bg: #1d1d1f;
   --toast-text: #ffffff;
   --input-bg: #f5f5f7;
-  --input-border: #e5e5ea;
+  --input-border: #76767a;
   --input-focus: #0071e3;
+  --focus-ring: #005fcc;
+  --focus-ring-offset: #f5f5f7;
   --scrollbar-thumb: #c7c7cc;
   --tag-bg: rgba(0, 113, 227, 0.1);
-  --tag-text: #0071e3;
+  --tag-text: #0066cc;
   --favorite-color: #ff9f0a;
 }
 
@@ -86,11 +94,13 @@
   --bg-hover: #3a3a3c;
   --text-primary: #f5f5f7;
   --text-secondary: #a1a1a6;
-  --text-tertiary: #636366;
+  --text-tertiary: #8e8e93;
   --border: #38383a;
   --border-light: #2c2c2e;
   --accent: #0a84ff;
   --accent-hover: #409cff;
+  --accent-fg: #09090b;
+  --accent-text: #409cff;
   --accent-bg: rgba(10, 132, 255, 0.12);
   --danger: #ff453a;
   --danger-hover: #ff6961;
@@ -103,11 +113,13 @@
   --toast-bg: #f5f5f7;
   --toast-text: #1d1d1f;
   --input-bg: #0d0d0f;
-  --input-border: #2c2c2e;
+  --input-border: #76767a;
   --input-focus: #0a84ff;
+  --focus-ring: #60a5fa;
+  --focus-ring-offset: #0d0d0f;
   --scrollbar-thumb: #48484a;
   --tag-bg: rgba(10, 132, 255, 0.12);
-  --tag-text: #0a84ff;
+  --tag-text: #409cff;
   --favorite-color: #ffd60a;
 }
 
@@ -122,7 +134,56 @@ body {
 
 ::selection {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg);
+}
+
+/* Global Keyboard Focus-Visible Ring System (WCAG 2.2 SC 2.4.7 / 1.4.11) */
+@layer base {
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:not([tabindex="-1"]):focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible,
+  [role="menuitem"]:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--accent));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus-ring, var(--accent)) 25%, transparent);
+  }
+
+  .focus-ring-within:has(:focus-visible) {
+    outline: 2px solid var(--focus-ring, var(--accent));
+    outline-offset: 2px;
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus-ring, var(--accent)) 25%, transparent);
+  }
+
+  .focus-ring-within input:focus-visible,
+  .focus-ring-within select:focus-visible,
+  .focus-ring-within textarea:focus-visible {
+    outline: none;
+    box-shadow: none;
+  }
+
+  @media (forced-colors: active) {
+    a:focus-visible,
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    summary:focus-visible,
+    [tabindex]:not([tabindex="-1"]):focus-visible,
+    [role="button"]:focus-visible,
+    [role="tab"]:focus-visible,
+    [role="menuitem"]:focus-visible,
+    .focus-ring-within:has(:focus-visible) {
+      outline: 2px solid CanvasText;
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+  }
 }
 
 /* App Directory Sleek Scrollbars */
@@ -169,7 +230,7 @@ body {
 
 .apple-btn-primary {
   background-color: var(--accent);
-  color: #ffffff;
+  color: var(--accent-fg);
 }
 
 .apple-btn-primary:hover {
@@ -287,4 +348,16 @@ body {
   transform: translateY(120%) !important;
   opacity: 0 !important;
   pointer-events: none !important;
+}
+
+.nav-hidden:focus-within {
+  transform: translateY(0) !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+@media (max-width: 1279px), (max-height: 520px) {
+  .bingelog-desktop-navbar {
+    position: static;
+  }
 }

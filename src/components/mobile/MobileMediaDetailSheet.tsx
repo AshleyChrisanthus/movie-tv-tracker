@@ -496,7 +496,7 @@ export default function MobileMediaDetailSheet({
             title={currentPinned ? 'Unpin' : 'Pin'}
             className="p-2 rounded-full text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <Pin className={`w-4 h-4 ${currentPinned ? 'fill-[var(--accent)] text-[var(--accent)]' : ''}`} />
+            <Pin className={`w-4 h-4 ${currentPinned ? 'fill-[var(--accent)] text-[var(--accent-text)]' : ''}`} />
           </button>
 
           <button
@@ -505,7 +505,7 @@ export default function MobileMediaDetailSheet({
             aria-label="Theme"
             className="p-2 rounded-full text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <Palette className="w-4 h-4 text-[var(--accent)]" />
+            <Palette className="w-4 h-4 text-[var(--accent-text)]" />
           </button>
         </div>
       </div>
@@ -598,7 +598,7 @@ export default function MobileMediaDetailSheet({
               <p className={`text-xs text-[var(--text-secondary)] leading-relaxed transition-all ${isSynopsisExpanded ? 'line-clamp-none' : 'line-clamp-3'}`}>
                 {(media as unknown as { synopsis?: string }).synopsis || media.overview || 'No synopsis available for this media item.'}
               </p>
-              <span className="text-[10px] text-[var(--accent)] font-semibold mt-0.5 inline-block group-hover:underline">
+              <span className="text-[10px] text-[var(--accent-text)] font-semibold mt-0.5 inline-block group-hover:underline">
                 {isSynopsisExpanded ? 'Show less' : 'Read more'}
               </span>
             </div>
@@ -609,7 +609,7 @@ export default function MobileMediaDetailSheet({
         {showRatingSheet && (
           <div className="mx-4 mb-3 p-3 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--accent)]/40 flex items-center justify-between gap-3 text-xs animate-fadeIn">
             <div className="flex items-center gap-2">
-              <Star className="w-4 h-4 text-[var(--accent)] shrink-0" />
+              <Star className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
               <span className="text-white font-medium">Your Rating (/{ratingScale}):</span>
               <input
                 type="number"
@@ -626,7 +626,7 @@ export default function MobileMediaDetailSheet({
               <button
                 type="button"
                 onClick={doRatingCommit}
-                className="px-3 py-1 rounded-lg bg-[var(--accent)] text-white font-bold text-xs cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-bold text-xs cursor-pointer"
               >
                 Save
               </button>
@@ -657,7 +657,7 @@ export default function MobileMediaDetailSheet({
                     isWatchingActive
                       ? 'border border-amber-500/60 bg-amber-500/15 text-amber-300 font-bold shadow-sm shadow-amber-500/10'
                       : isActive
-                      ? 'border border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)] font-bold shadow-sm'
+                      ? 'border border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent-text)] font-bold shadow-sm'
                       : 'bg-[var(--bg-secondary)] border border-[var(--border-light)] text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
@@ -677,7 +677,7 @@ export default function MobileMediaDetailSheet({
           {/* Header Row */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <PlayCircle className="w-4 h-4 text-[var(--accent)]" />
+              <PlayCircle className="w-4 h-4 text-[var(--accent-text)]" />
               <span className="text-sm font-bold text-white">Current Pace</span>
             </div>
 
@@ -833,7 +833,7 @@ export default function MobileMediaDetailSheet({
                     <button
                       type="button"
                       onClick={() => doApplyExactProgress(customSeasonInput, customEpisodeInput)}
-                      className="px-3 py-1 rounded bg-[var(--accent)] text-white font-bold ml-auto"
+                      className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-bold ml-auto"
                     >
                       Apply
                     </button>
@@ -860,7 +860,7 @@ export default function MobileMediaDetailSheet({
                       }
                       setShowBatchActions(false);
                     }}
-                    className="px-3 py-1 rounded bg-[var(--accent)] text-white font-bold ml-auto"
+                    className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-bold ml-auto"
                   >
                     Save
                   </button>
@@ -1086,7 +1086,7 @@ export default function MobileMediaDetailSheet({
             <button
               type="button"
               onClick={doSync}
-              className="text-xs text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-xs text-[var(--accent-text)] hover:underline flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -1128,7 +1128,7 @@ export default function MobileMediaDetailSheet({
             <button
               type="button"
               onClick={() => onOpenInCanvas && onOpenInCanvas(media)}
-              className="flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline truncate max-w-[180px] cursor-pointer"
+              className="flex items-center gap-1 font-semibold text-[var(--accent-text)] hover:underline truncate max-w-[180px] cursor-pointer"
             >
               <Network className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{media.collectionName}</span>

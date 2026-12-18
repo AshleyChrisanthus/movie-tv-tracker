@@ -28,13 +28,13 @@ export default function MobileHeader({
           className="flex items-center gap-2 cursor-pointer select-none active:scale-95 transition-transform"
         >
           <div className="w-9 h-9 rounded-xl bg-[var(--accent)] flex items-center justify-center shadow-md shadow-[var(--accent)]/30 shrink-0">
-            <Film className="w-4 h-4 text-white" />
+            <Film className="w-4 h-4 text-[var(--accent-fg)]" />
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-lg font-extrabold tracking-tight text-[var(--text-primary)]">
               BingeLog
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30 leading-none">
+            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[var(--accent)]/15 text-[var(--accent-text)] border border-[var(--accent)]/30 leading-none">
               MOBILE
             </span>
           </div>
@@ -103,7 +103,7 @@ export default function MobileHeader({
           <button
             type="button"
             onClick={onOpenTheme}
-            className="w-9 h-9 rounded-full bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)] border border-[var(--accent)]/30 flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-sm"
+            className="w-9 h-9 rounded-full bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent-text)] border border-[var(--accent)]/30 flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-sm"
             title="Customize Theme & Colors"
           >
             <Palette className="w-4 h-4" />

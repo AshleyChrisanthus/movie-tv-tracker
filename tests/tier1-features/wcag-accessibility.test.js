@@ -280,6 +280,8 @@ describe('Tier 1: WCAG 2.2 Accessibility Upgrades (Issue #69 / PR #68)', () => {
       const cardCode = readSrc('components', 'MediaCard.tsx');
       assert.equal(cardCode.includes('hover:bg-[var(--bg-hover)]'), false, 'MediaCard must not wash out cards with --bg-hover');
       assert.equal(cardCode.includes('<Plus'), false, 'MediaCard must not duplicate + icon before +1 Ep');
+      assert.equal(cardCode.includes('bg-black/60 hover:bg-[var(--accent)] text-[var(--accent-fg)]/90'), false, 'MediaCard unwatched movie CTA must not render dark --accent-fg on dark backdrop');
+      assert.ok(cardCode.includes('!isTv && !isBook && !isCompleted'), 'MediaCard must hide poster CTA once a movie is watched');
       assert.ok(cardCode.includes('var(--badge-sky-text)'), 'MediaCard must use theme-aware sky badge text');
       assert.ok(cardCode.includes('var(--badge-emerald-text)'), 'MediaCard must use theme-aware emerald badge text');
     });

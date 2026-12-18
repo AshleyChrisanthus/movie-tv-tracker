@@ -325,20 +325,16 @@ export default function MediaListView({
                 </button>
               )}
 
-              {!isTv && !isBook && (
+              {!isTv && !isBook && !isCompleted && (
                 <button
                   type="button"
                   onClick={handleQuickAction}
-                  aria-label={item.status === 'completed' ? `Mark ${item.title} as unwatched` : `Mark ${item.title} as watched`}
-                  aria-pressed={item.status === 'completed'}
-                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 p-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
-                    item.status === 'completed'
-                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                      : 'bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-[var(--accent-fg)] border border-[var(--border-light)]'
-                  }`}
-                  title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
+                  aria-label={`Mark ${item.title} as watched`}
+                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
+                  title="Mark as Watched"
                 >
                   <Check aria-hidden="true" className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Watched</span>
                 </button>
               )}
             </MediaActionSlot>

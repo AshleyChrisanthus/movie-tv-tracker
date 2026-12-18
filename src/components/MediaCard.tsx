@@ -530,22 +530,18 @@ export default function MediaCard({
                 </button>
               )}
 
-              {!isTv && !isBook && (
+              {!isTv && !isBook && !isCompleted && (
                 <button
                   type="button"
                   onClick={handleQuickAction}
-                  aria-label={item.status === 'completed' ? `Mark ${item.title} as unwatched` : `Mark ${item.title} as watched`}
-                  aria-pressed={item.status === 'completed'}
-                  className={`flex items-center justify-center rounded-full font-bold shadow-lg backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
-                    density === 'compact' ? 'w-6 h-6 text-[11px]' : 'w-7 h-7 text-xs'
-                  } ${
-                    item.status === 'completed'
-                      ? 'bg-[#10b981] hover:bg-emerald-500 text-white shadow-emerald-500/30'
-                      : 'bg-black/60 hover:bg-[var(--accent)] text-[var(--accent-fg)]/90 hover:text-[var(--accent-fg)] border border-white/20'
+                  aria-label={`Mark ${item.title} as watched`}
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
                   }`}
-                  title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
+                  title="Mark as Watched"
                 >
                   <Check aria-hidden="true" className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <span>Watched</span>
                 </button>
               )}
             </MediaActionSlot>

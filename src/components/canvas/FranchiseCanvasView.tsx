@@ -44,6 +44,8 @@ import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
+import { IconButton } from '../ui/IconButton';
+import { SelectField } from '../ui/SelectField';
 import { db, getCanvases, saveCanvas, deleteCanvas } from '../../db';
 import { seedBundledCanvases } from '../../utils/canvasSeed';
 import {
@@ -914,48 +916,49 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
+                  aria-label="Board title"
                   value={editedTitle}
                   onChange={(e) => setEditedTitle(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveTitle()}
                   className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)]"
                   autoFocus
                 />
-                <button
-                  type="button"
+                <IconButton
+                  label="Save board title"
                   onClick={handleSaveTitle}
                   className="p-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
                 >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ) : (
               <div className="flex items-center gap-1.5 group">
-                <div className="relative">
-                  <select
-                    value={activeCanvas?.id || ''}
-                    onChange={(e) => {
-                      const found = canvases.find((c) => c.id === e.target.value);
-                      if (found) setActiveCanvas(found);
-                    }}
-                    className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-all"
-                  >
-                    {canvases.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.nodes?.length || 0} items)
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-[var(--text-secondary)]" />
-                </div>
+                <SelectField
+                  label="Select franchise board"
+                  srOnlyLabel
+                  wrapperClassName="relative"
+                  value={activeCanvas?.id || ''}
+                  onChange={(e) => {
+                    const found = canvases.find((c) => c.id === e.target.value);
+                    if (found) setActiveCanvas(found);
+                  }}
+                  className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-all"
+                  trailingIcon={<ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-[var(--text-secondary)]" aria-hidden="true" />}
+                >
+                  {canvases.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.nodes?.length || 0} items)
+                    </option>
+                  ))}
+                </SelectField>
 
-                <button
-                  type="button"
+                <IconButton
+                  label="Rename Board"
                   onClick={() => setIsEditingTitle(true)}
                   className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors opacity-70 group-hover:opacity-100"
-                  title="Rename Board"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
+                  <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             )}
 
@@ -1061,25 +1064,23 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
 
           {/* Fit View (Graph mode only) */}
           {viewMode === 'graph' && (
-            <button
-              type="button"
+            <IconButton
+              label="Fit View"
               onClick={() => reactFlowInstance?.fitView({ padding: 0.2 })}
               className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-colors"
-              title="Fit View"
             >
-              <Maximize2 className="w-4 h-4" />
-            </button>
+              <Maximize2 className="w-4 h-4" aria-hidden="true" />
+            </IconButton>
           )}
 
           {/* Clear Board */}
-          <button
-            type="button"
+          <IconButton
+            label="Clear All Nodes"
             onClick={handleClearCanvas}
             className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] border border-[var(--border-light)] transition-colors"
-            title="Clear All Nodes"
           >
-            <Trash2 className="w-4 h-4" />
-          </button>
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
 
           {/* Delete Board */}
           {canvases.length > 1 && (

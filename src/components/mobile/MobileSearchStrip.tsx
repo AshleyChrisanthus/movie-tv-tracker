@@ -1,6 +1,7 @@
 import React from 'react';
 import { Search, Plus, RefreshCw, QrCode, X, UploadCloud, DownloadCloud, SlidersHorizontal } from 'lucide-react';
 import type { SyncStatus } from '../../types';
+import { IconButton } from '../ui/IconButton';
 
 export interface MobileSearchStripProps {
   searchQuery: string;
@@ -45,6 +46,7 @@ export default function MobileSearchStrip({
 
         <input
           type="text"
+          aria-label="Search library items"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={`Search ${totalItemsCount} items or add...`}
@@ -52,25 +54,23 @@ export default function MobileSearchStrip({
         />
 
         {searchQuery && (
-          <button
-            type="button"
+          <IconButton
+            label="Clear search"
             onClick={() => onSearchChange('')}
             className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors mr-1 cursor-pointer"
-            title="Clear search"
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </IconButton>
         )}
 
         {onOpenFilterSheet && (
-          <button
-            type="button"
+          <IconButton
+            label="Filter and Sort options"
             onClick={onOpenFilterSheet}
             className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] rounded-lg transition-colors mr-1 cursor-pointer"
-            title="Filter and Sort options"
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-          </button>
+            <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+          </IconButton>
         )}
 
         <button

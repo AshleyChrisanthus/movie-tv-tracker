@@ -999,7 +999,7 @@ export default function App(): React.JSX.Element {
   return (
     <ResponsiveUiProvider isActive={themeMode === 'responsive-ui'}>
       <ResponsiveAtmosphere />
-      <div className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-[var(--accent-fg)] transition-colors duration-200`}>
+      <div id="bingelog-app-shell" className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-[var(--accent-fg)] transition-colors duration-200`}>
       {/* Mobile Header Bar (Issue #50) */}
       <MobileHeader
         cloudSyncStatus={cloudSyncStatus}
@@ -1049,9 +1049,11 @@ export default function App(): React.JSX.Element {
               <button
                 type="button"
                 onClick={() => setSyncAlerts(prev => prev.filter(a => a.id !== alert.id))}
+                aria-label="Dismiss notification"
+                title="Dismiss notification"
                 className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] p-1 rounded-lg hover:bg-[var(--bg-hover)] transition-colors"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           ))}

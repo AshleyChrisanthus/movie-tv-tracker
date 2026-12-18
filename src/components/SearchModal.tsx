@@ -6,6 +6,8 @@ import { isEpisodeAired } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { formatAudioDuration, isAudiobookItem } from '../utils/audioDuration';
 import type { MediaItem, MediaSearchResult, MediaStatus, WatchedStatus, BookSearchProvider, AudiobookSearchProvider, BookEdition, FallbackNotice } from '../types';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
 
 export interface SearchModalProps {
   isOpen: boolean;
@@ -71,19 +73,6 @@ export default function SearchModal({
       setPinOnAdd(false);
     }
   }, [isOpen, initialQuery, initialTypeTab]);
-
-  // Handle Escape key to exit search mode
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   // Debounced search with asynchronous streaming
   useEffect(() => {
@@ -337,51 +326,51 @@ export default function SearchModal({
   if (!isOpen) return null;
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-20 px-3 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Search movies, TV shows, and books"
+      initialFocusRef={inputRef}
+      backdropClassName="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-20 px-3 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
     >
-      <div className="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-        
-        {/* Search Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center gap-3 focus-ring-within">
-          <Search className="w-5 h-5 text-[var(--accent-text)] shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type a movie or TV show name (e.g. Breaking Bad, Dune)..."
-            className="flex-1 bg-transparent text-sm sm:text-base text-[var(--text-primary)] placeholder-[var(--text-secondary)]"
-          />
-          {query && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                // Prevent button click from stealing focus away from input
-                e.preventDefault();
-              }}
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
-              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Clear search"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center justify-center px-2 py-1 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs font-mono border border-[var(--border-light)] cursor-pointer select-none"
-            title="Press ESC to exit"
+      {/* Search Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center gap-3 focus-ring-within">
+        <Search className="w-5 h-5 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="text"
+          aria-label="Search movies, TV shows, or books"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Type a movie or TV show name (e.g. Breaking Bad, Dune)..."
+          className="flex-1 bg-transparent text-sm sm:text-base text-[var(--text-primary)] placeholder-[var(--text-secondary)]"
+        />
+        {query && (
+          <IconButton
+            label="Clear search query"
+            onMouseDown={(e) => {
+              // Prevent button click from stealing focus away from input
+              e.preventDefault();
+            }}
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
+            className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <kbd className="text-[10px] font-semibold tracking-wider uppercase">ESC</kbd>
-          </button>
-        </div>
+            <X className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
+        )}
+        <IconButton
+          label="Close search modal"
+          title="Press ESC to exit"
+          onClick={onClose}
+          className="flex items-center justify-center px-2 py-1 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs font-mono border border-[var(--border-light)] cursor-pointer select-none"
+        >
+          <kbd className="text-[10px] font-semibold tracking-wider uppercase">ESC</kbd>
+        </IconButton>
+      </div>
 
         {/* Provider Indicator Banner */}
         <div className="px-4 py-2 bg-[var(--bg-secondary)] border-b border-[var(--border-light)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
@@ -864,6 +853,7 @@ export default function SearchModal({
                               <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                               <input
                                 type="text"
+                                aria-label={`Filter editions or lookup ISBN for ${item.title}`}
                                 value={editionFilters[workId] || ''}
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -877,11 +867,11 @@ export default function SearchModal({
                                   }
                                 }}
                                 placeholder="Filter editions or lookup ISBN (e.g. 9780441172719)..."
-                                className="w-full pl-7 pr-6 py-1 text-xs bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
+                                className="w-full pl-7 pr-6 py-1 text-xs bg-[var(--bg-secondary)] border border-[var(--input-border)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
                               />
                               {editionFilters[workId] && (
-                                <button
-                                  type="button"
+                                <IconButton
+                                  label="Clear edition filter"
                                   onClick={() => {
                                     setEditionFilters(prev => ({ ...prev, [workId]: '' }));
                                     setIsbnLookupNoticeWorkId(prev => ({ ...prev, [workId]: null }));
@@ -889,7 +879,7 @@ export default function SearchModal({
                                   className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer"
                                 >
                                   ✕
-                                </button>
+                                </IconButton>
                               )}
                             </div>
                             <button
@@ -996,10 +986,11 @@ export default function SearchModal({
                                     type="button"
                                     disabled={addingId === (ed.id || ed.key)}
                                     onClick={() => handleAddEdition(item, ed, 'completed')}
+                                    aria-label={`Add ${ed.title} edition as Read`}
                                     className="p-1 rounded bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 text-[10px] font-bold transition-all disabled:opacity-50 cursor-pointer"
                                     title="Add this edition as Read"
                                   >
-                                    <Check className="w-3 h-3" />
+                                    <Check className="w-3 h-3" aria-hidden="true" />
                                   </button>
                                 </div>
                               </div>
@@ -1014,8 +1005,6 @@ export default function SearchModal({
             );
           })}
         </div>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

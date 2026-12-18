@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import {
   ChevronLeft, ChevronDown, Pin, Palette, Network, Share2, Play, PlayCircle,
   Clock, Bell, Check, CheckCircle2, CheckCheck, Globe, ThumbsUp, RefreshCw,
   Film, Tv, BookOpen, Headphones, Star, X
 } from 'lucide-react';
+import { ModalDialog } from '../ModalDialog';
+import { IconButton } from '../ui/IconButton';
 import type { MediaItem, EpisodeItem, MediaStatus, RatingScale, WatchProvider, BookEdition, TMDBCollectionPart, RuntimeDisplayFormat } from '../../types';
 import {
   getEpisodesForMedia, toggleEpisodeWatched, setExactProgress,
@@ -50,7 +52,15 @@ export interface MobileMediaDetailSheetProps {
   onRatingCommit?: (valStr: string) => Promise<void> | void;
 }
 
-export default function MobileMediaDetailSheet({
+export default function MobileMediaDetailSheet(
+  props: MobileMediaDetailSheetProps
+): React.JSX.Element | null {
+  const { isOpen = true, media } = props;
+  if (!isOpen || !media) return null;
+  return <MobileMediaDetailSheetContent {...props} isOpen={isOpen} media={media} />;
+}
+
+function MobileMediaDetailSheetContent({
   media,
   isOpen = true,
   onClose,
@@ -79,9 +89,8 @@ export default function MobileMediaDetailSheet({
   onApplyBookProgress: propsOnApplyBookProgress,
   onQuickAudioIncrement: propsOnQuickAudioIncrement,
   onRatingCommit: propsOnRatingCommit
-}: MobileMediaDetailSheetProps): React.JSX.Element | null {
-  if (!isOpen || !media) return null;
-
+}: MobileMediaDetailSheetProps): React.JSX.Element {
+  const titleId = useId();
   // Live episode countdown ticker & tab wake listener (Issue #55)
   useLiveTicker();
 
@@ -468,7 +477,13 @@ export default function MobileMediaDetailSheet({
   const watchProviders: WatchProvider[] = (media.streamingProviders || (media as unknown as { watchProviders?: WatchProvider[] }).watchProviders || []);
 
   return (
-    <div className="fixed inset-0 z-50 md:hidden flex flex-col justify-end bg-black/75 backdrop-blur-sm animate-fadeIn">
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 md:hidden flex flex-col justify-end bg-black/75 backdrop-blur-sm animate-fadeIn"
+      panelClassName="flex flex-col w-full h-full overflow-hidden"
+    >
       {/* 1. Mobile Top Navigation Bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[var(--card-bg)]/95 backdrop-blur-md border-b border-[var(--border-light)] shrink-0">
         <div className="flex items-center gap-2">
@@ -478,14 +493,14 @@ export default function MobileMediaDetailSheet({
             aria-label="Back"
             className="p-1.5 -ml-1.5 rounded-full text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-600 to-blue-500 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 shrink-0">
-            <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
+            <Play className="w-3.5 h-3.5 fill-white ml-0.5" aria-hidden="true" />
           </div>
-          <h1 className="text-sm font-bold text-white tracking-tight">
+          <h2 id={titleId} className="text-sm font-bold text-white tracking-tight">
             Media Details
-          </h1>
+          </h2>
         </div>
 
         <div className="flex items-center gap-1">
@@ -610,8 +625,9 @@ export default function MobileMediaDetailSheet({
           <div className="mx-4 mb-3 p-3 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--accent)]/40 flex items-center justify-between gap-3 text-xs animate-fadeIn">
             <div className="flex items-center gap-2">
               <Star className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-              <span className="text-white font-medium">Your Rating (/{ratingScale}):</span>
+              <label htmlFor="mobile-rating-input" className="text-white font-medium">Your Rating (/{ratingScale}):</label>
               <input
+                id="mobile-rating-input"
                 type="number"
                 step="any"
                 min="0"
@@ -630,13 +646,13 @@ export default function MobileMediaDetailSheet({
               >
                 Save
               </button>
-              <button
-                type="button"
+              <IconButton
+                label="Close rating input"
                 onClick={() => setShowRatingSheet(false)}
                 className="p-1 rounded-full text-zinc-400 hover:text-white"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
             </div>
           </div>
         )}
@@ -816,6 +832,7 @@ export default function MobileMediaDetailSheet({
                     <span className="text-zinc-400">Set exact:</span>
                     <input
                       type="number"
+                      aria-label="Season number"
                       min="1"
                       value={customSeasonInput}
                       onChange={(e) => setCustomSeasonInput(parseInt(e.target.value, 10) || 1)}
@@ -824,6 +841,7 @@ export default function MobileMediaDetailSheet({
                     />
                     <input
                       type="number"
+                      aria-label="Episode number"
                       min="0"
                       value={customEpisodeInput}
                       onChange={(e) => setCustomEpisodeInput(parseInt(e.target.value, 10) || 0)}
@@ -841,8 +859,9 @@ export default function MobileMediaDetailSheet({
                 </>
               ) : isBook ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-zinc-400">Set page:</span>
+                  <label htmlFor="mobile-exact-page-input" className="text-zinc-400">Set page:</label>
                   <input
+                    id="mobile-exact-page-input"
                     type="number"
                     min="0"
                     max={totalPages || 9999}
@@ -1138,6 +1157,6 @@ export default function MobileMediaDetailSheet({
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

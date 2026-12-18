@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { 
   X, Key, Download, Upload, Folder, FolderCheck, CheckCircle, 
   AlertCircle, ExternalLink, HardDrive, RefreshCw, FileText, Link2, Unlink,
@@ -18,6 +18,10 @@ import {
 } from '../utils/timezone';
 import { STREAMING_REGIONS, getBrowserRegion } from '../utils/region';
 import type { BackupMode, ExportFileInfo, RatingScale, BookSearchProvider, RuntimeDisplayFormat } from '../types';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
+import { SelectField } from './ui/SelectField';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -51,6 +55,7 @@ export default function SettingsModal({
   runtimeDisplayFormat: propRuntimeDisplayFormat,
   onRuntimeDisplayFormatChange
 }: SettingsModalProps): React.JSX.Element | null {
+  const titleId = useId();
   const [apiKey, setApiKey] = useState<string>('');
   const [isTestingKey, setIsTestingKey] = useState<boolean>(false);
   const [keyStatus, setKeyStatus] = useState<NoticeStatus | null>(null);
@@ -143,18 +148,6 @@ export default function SettingsModal({
       setBookSettingNotice(null);
     }
   }, [isOpen, propRatingScale, propUpcomingDays]);
-
-  // Handle Escape key to exit settings modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   const handleRatingScaleChange = async (scale: RatingScale) => {
     setRatingScale(scale);
@@ -421,34 +414,33 @@ export default function SettingsModal({
   };
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]"
     >
-      <div className="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
-        
-        {/* Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
-              <HardDrive className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">Settings & Data Management</h2>
-              <p className="text-xs text-[var(--text-secondary)]">API configuration, IndexedDB storage, and folder backups</p>
-            </div>
+      {/* Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
+            <HardDrive className="w-5 h-5" aria-hidden="true" />
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">Settings & Data Management</h2>
+            <p className="text-xs text-[var(--text-secondary)]">API configuration, IndexedDB storage, and folder backups</p>
+          </div>
         </div>
+
+        <IconButton
+          label="Close settings modal"
+          onClick={onClose}
+          className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
@@ -506,13 +498,18 @@ export default function SettingsModal({
             </p>
 
             <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="Enter TMDB API Key (v3 auth)"
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] font-mono"
-              />
+              <FormField label="TMDB API Key" srOnlyLabel>
+                {(id) => (
+                  <input
+                    id={id}
+                    type="text"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="Enter TMDB API Key (v3 auth)"
+                    className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] font-mono"
+                  />
+                )}
+              </FormField>
               <button
                 type="button"
                 onClick={handleSaveApiKey}
@@ -557,7 +554,9 @@ export default function SettingsModal({
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <select
+              <SelectField
+                label="Timezone"
+                srOnlyLabel
                 value={userTimezone}
                 onChange={async (e) => {
                   const tz = e.target.value;
@@ -577,7 +576,7 @@ export default function SettingsModal({
                     {tz.label}
                   </option>
                 ))}
-              </select>
+              </SelectField>
 
               <button
                 type="button"
@@ -622,7 +621,9 @@ export default function SettingsModal({
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <select
+              <SelectField
+                label="Streaming Region"
+                srOnlyLabel
                 value={streamingRegion}
                 disabled={isUpdatingStreaming}
                 onChange={async (e) => {
@@ -639,7 +640,7 @@ export default function SettingsModal({
                     {reg.flag} {reg.name} ({reg.code})
                   </option>
                 ))}
-              </select>
+              </SelectField>
 
               <button
                 type="button"
@@ -872,13 +873,18 @@ export default function SettingsModal({
                 <span className="text-[10px] text-[var(--text-secondary)]">Useful if hitting quota limits</span>
               </div>
               <div className="flex items-center gap-2">
-                <input
-                  type="password"
-                  value={googleBooksApiKey}
-                  onChange={(e) => setGoogleBooksApiKey(e.target.value)}
-                  placeholder="Leave empty for public zero-key access"
-                  className="flex-1 bg-[var(--card-bg)] px-3 py-1.5 rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] border border-[var(--border-light)] focus:border-[var(--accent)]"
-                />
+                <FormField label="Google Books API Key (Optional)" srOnlyLabel>
+                  {(id) => (
+                    <input
+                      id={id}
+                      type="password"
+                      value={googleBooksApiKey}
+                      onChange={(e) => setGoogleBooksApiKey(e.target.value)}
+                      placeholder="Leave empty for public zero-key access"
+                      className="flex-1 bg-[var(--card-bg)] px-3 py-1.5 rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] border border-[var(--input-border)] focus:border-[var(--accent)]"
+                    />
+                  )}
+                </FormField>
                 <button
                   type="button"
                   onClick={handleSaveGoogleBooksApiKey}
@@ -928,39 +934,48 @@ export default function SettingsModal({
                   {days} Days
                 </button>
               ))}
-              <div className="flex items-center gap-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs">
-                <span className="text-[var(--text-secondary)]">Custom:</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="365"
-                  value={customDaysInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setCustomDaysInput(raw);
-                    if (raw.trim() !== '') {
-                      const parsed = parseInt(raw, 10);
-                      if (!isNaN(parsed) && parsed >= 1) {
-                        const clamped = Math.min(365, parsed);
-                        setUpcomingDays(clamped);
-                        setSetting('upcoming_window_days', clamped);
-                        localStorage.setItem('bingelog_upcoming_days', String(clamped));
-                        if (onUpcomingDaysChange) onUpcomingDaysChange(clamped);
-                      }
-                    }
-                  }}
-                  onBlur={() => {
-                    if (customDaysInput.trim() === '' || parseInt(customDaysInput, 10) < 1) {
-                      handleUpcomingDaysChange(7);
-                    } else {
-                      const parsed = parseInt(customDaysInput, 10);
-                      handleUpcomingDaysChange(parsed);
-                    }
-                  }}
-                  className="w-12 bg-transparent text-xs text-[var(--text-primary)] font-bold"
-                />
-                <span className="text-[var(--text-secondary)]">days</span>
-              </div>
+              <FormField
+                label="Custom upcoming releases window in days"
+                srOnlyLabel
+                wrapperClassName="flex items-center gap-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs focus-ring-within"
+              >
+                {(id) => (
+                  <>
+                    <span className="text-[var(--text-secondary)]">Custom:</span>
+                    <input
+                      id={id}
+                      type="number"
+                      min="1"
+                      max="365"
+                      value={customDaysInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setCustomDaysInput(raw);
+                        if (raw.trim() !== '') {
+                          const parsed = parseInt(raw, 10);
+                          if (!isNaN(parsed) && parsed >= 1) {
+                            const clamped = Math.min(365, parsed);
+                            setUpcomingDays(clamped);
+                            setSetting('upcoming_window_days', clamped);
+                            localStorage.setItem('bingelog_upcoming_days', String(clamped));
+                            if (onUpcomingDaysChange) onUpcomingDaysChange(clamped);
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        if (customDaysInput.trim() === '' || parseInt(customDaysInput, 10) < 1) {
+                          handleUpcomingDaysChange(7);
+                        } else {
+                          const parsed = parseInt(customDaysInput, 10);
+                          handleUpcomingDaysChange(parsed);
+                        }
+                      }}
+                      className="w-12 bg-transparent text-xs text-[var(--text-primary)] font-bold"
+                    />
+                    <span className="text-[var(--text-secondary)]">days</span>
+                  </>
+                )}
+              </FormField>
             </div>
           </div>
 
@@ -1219,12 +1234,20 @@ export default function SettingsModal({
             </p>
 
             <form onSubmit={handleImport} className="space-y-3">
-              <input
-                type="file"
-                accept=".json"
-                onChange={(e) => setImportFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-[var(--text-secondary)] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--bg-tertiary)] file:text-[var(--text-primary)] hover:file:bg-[var(--bg-hover)] cursor-pointer"
-              />
+              <FormField
+                label="Choose JSON backup file"
+                labelClassName="block text-xs font-medium text-[var(--text-secondary)] mb-1"
+              >
+                {(id) => (
+                  <input
+                    id={id}
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+                    className="block w-full text-xs text-[var(--text-secondary)] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--bg-tertiary)] file:text-[var(--text-primary)] hover:file:bg-[var(--bg-hover)] cursor-pointer"
+                  />
+                )}
+              </FormField>
 
               <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--text-secondary)] select-none">
                 <input
@@ -1257,8 +1280,6 @@ export default function SettingsModal({
           </div>
 
         </div>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

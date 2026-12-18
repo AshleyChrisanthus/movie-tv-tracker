@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import {
   X,
   Search,
@@ -17,6 +17,9 @@ import type {
   CanvasNode,
   CanvasEdge
 } from '../../types';
+import { ModalDialog } from '../ModalDialog';
+import { IconButton } from '../ui/IconButton';
+import { FormField } from '../ui/FormField';
 
 export interface CanvasQuickAddModalProps {
   isOpen: boolean;
@@ -37,6 +40,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
   onImportCollection,
   onAddGroupNode
 }) => {
+  const titleId = useId();
   const [activeTab, setActiveTab] = useState<TabType>('collection');
 
   // Tab 1: Library Filter
@@ -99,18 +103,6 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
     return () => clearTimeout(timer);
   }, [isOpen, collectionQuery, activeTab]);
 
-  // Handle Escape key to close modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const handleSelectCollection = async (col: TMDBCollectionSearchResult) => {
@@ -137,27 +129,27 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
   );
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="w-full max-w-2xl bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
     >
-      <div className="w-full max-w-2xl bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[var(--border-light)]">
-          <div>
-            <h2 className="text-lg font-bold text-[var(--text-primary)]">Add to Franchise Canvas</h2>
-            <p className="text-xs text-[var(--text-secondary)]">Import collections, add media items, or define eras</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {/* Header */}
+      <div className="flex items-center justify-between p-5 border-b border-[var(--border-light)]">
+        <div>
+          <h2 id={titleId} className="text-lg font-bold text-[var(--text-primary)]">Add to Franchise Canvas</h2>
+          <p className="text-xs text-[var(--text-secondary)]">Import collections, add media items, or define eras</p>
         </div>
+        <IconButton
+          label="Close add to canvas modal"
+          onClick={onClose}
+          className="p-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Tab Navigation */}
         <div className="flex border-b border-[var(--border-light)] px-5 gap-2 bg-[var(--bg-primary)]/50 pt-2">
@@ -289,9 +281,10 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
               ) : (
                 <div>
                   <div className="relative mb-4">
-                    <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" />
+                    <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" aria-hidden="true" />
                     <input
                       type="text"
+                      aria-label="Search TMDB movie series or franchise collections"
                       value={collectionQuery}
                       onChange={(e) => setCollectionQuery(e.target.value)}
                       placeholder="Search movie series (e.g. Star Wars, Harry Potter, Avengers, Batman)..."
@@ -351,9 +344,10 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
           {activeTab === 'library' && (
             <div>
               <div className="relative mb-4">
-                <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" />
+                <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" aria-hidden="true" />
                 <input
                   type="text"
+                  aria-label="Filter your watch library"
                   value={libraryFilter}
                   onChange={(e) => setLibraryFilter(e.target.value)}
                   placeholder="Filter your watch library..."
@@ -410,9 +404,10 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
           {activeTab === 'search' && (
             <div>
               <div className="relative mb-4">
-                <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" />
+                <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" aria-hidden="true" />
                 <input
                   type="text"
+                  aria-label="Search TMDB, TVMaze, or Open Library"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search TMDB, TVMaze or Open Library..."
@@ -489,45 +484,64 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
           {/* TAB 4: Era / Phase Group */}
           {activeTab === 'group' && (
             <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
-                  Era / Phase Title
-                </label>
-                <input
-                  type="text"
-                  value={groupLabel}
-                  onChange={(e) => setGroupLabel(e.target.value)}
-                  placeholder="e.g. Phase 1: Avengers Assembled, Original Trilogy, Pre-War Era"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
-                />
-              </div>
+              <FormField
+                label="Era / Phase Title"
+                labelClassName="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5"
+                wrapperClassName=""
+              >
+                {(id) => (
+                  <input
+                    id={id}
+                    type="text"
+                    value={groupLabel}
+                    onChange={(e) => setGroupLabel(e.target.value)}
+                    placeholder="e.g. Phase 1: Avengers Assembled, Original Trilogy, Pre-War Era"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
+                  />
+                )}
+              </FormField>
+
+              <FormField
+                label="Description / Subtitle (Optional)"
+                labelClassName="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5"
+                wrapperClassName=""
+              >
+                {(id) => (
+                  <input
+                    id={id}
+                    type="text"
+                    value={groupDesc}
+                    onChange={(e) => setGroupDesc(e.target.value)}
+                    placeholder="e.g. Release years 2008-2012, The Sacred Timeline"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
+                  />
+                )}
+              </FormField>
 
               <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
-                  Description / Subtitle (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={groupDesc}
-                  onChange={(e) => setGroupDesc(e.target.value)}
-                  placeholder="e.g. Release years 2008-2012, The Sacred Timeline"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-2">
+                <span className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-2">
                   Accent Color
-                </label>
-                <div className="flex items-center gap-3">
-                  {['#6366f1', '#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444'].map((color) => (
+                </span>
+                <div role="group" aria-label="Era or phase accent color" className="flex items-center gap-3">
+                  {[
+                    { hex: '#6366f1', name: 'Indigo' },
+                    { hex: '#3b82f6', name: 'Blue' },
+                    { hex: '#10b981', name: 'Emerald' },
+                    { hex: '#f59e0b', name: 'Amber' },
+                    { hex: '#ec4899', name: 'Pink' },
+                    { hex: '#8b5cf6', name: 'Purple' },
+                    { hex: '#ef4444', name: 'Red' }
+                  ].map((color) => (
                     <button
-                      key={color}
+                      key={color.hex}
                       type="button"
-                      onClick={() => setGroupColor(color)}
-                      style={{ backgroundColor: color }}
+                      onClick={() => setGroupColor(color.hex)}
+                      aria-label={`Select ${color.name} phase color`}
+                      aria-pressed={groupColor === color.hex}
+                      title={color.name}
+                      style={{ backgroundColor: color.hex }}
                       className={`w-7 h-7 rounded-full transition-transform ${
-                        groupColor === color ? 'scale-125 ring-2 ring-white' : 'hover:scale-110'
+                        groupColor === color.hex ? 'scale-125 ring-2 ring-white' : 'hover:scale-110'
                       }`}
                     />
                   ))}
@@ -551,7 +565,6 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 };

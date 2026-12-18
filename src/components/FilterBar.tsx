@@ -22,6 +22,9 @@ import {
   type LucideIcon
 } from 'lucide-react';
 import type { CustomList, ViewMode, GridDensity, GridColumns, UpcomingFilter, BookFormatFilter } from '../types';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
+import { SelectField } from './ui/SelectField';
 
 interface StatusTab {
   key: string;
@@ -321,30 +324,31 @@ export default function FilterBar({
 
           {/* Folder / Custom List Filter */}
           {onListChange && (
-            <div className="flex items-center gap-1.5 bg-[var(--bg-tertiary)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs focus-ring-within">
-              <Folder className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
-              <select
-                value={listFilter}
-                onChange={(e) => {
-                  if (e.target.value === '__manage__') {
-                    if (onOpenListManager) onOpenListManager();
-                  } else {
-                    onListChange(e.target.value);
-                  }
-                }}
-                className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
-              >
-                <option value="all" className="bg-[var(--card-bg)]">All Folders</option>
-                {customLists.map(l => (
-                  <option key={l.id} value={l.name} className="bg-[var(--card-bg)]">
-                    📁 {l.name}
-                  </option>
-                ))}
-                <option value="__manage__" className="bg-[var(--card-bg)] text-[var(--accent-text)] font-semibold">
-                  ⚙️ Manage Folders...
+            <SelectField
+              label="Filter by folder"
+              srOnlyLabel
+              wrapperClassName="flex items-center gap-1.5 bg-[var(--bg-tertiary)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs focus-ring-within"
+              leadingIcon={<Folder className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" aria-hidden="true" />}
+              value={listFilter}
+              onChange={(e) => {
+                if (e.target.value === '__manage__') {
+                  if (onOpenListManager) onOpenListManager();
+                } else {
+                  onListChange(e.target.value);
+                }
+              }}
+              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
+            >
+              <option value="all" className="bg-[var(--card-bg)]">All Folders</option>
+              {customLists.map(l => (
+                <option key={l.id} value={l.name} className="bg-[var(--card-bg)]">
+                  📁 {l.name}
                 </option>
-              </select>
-            </div>
+              ))}
+              <option value="__manage__" className="bg-[var(--card-bg)] text-[var(--accent-text)] font-semibold">
+                ⚙️ Manage Folders...
+              </option>
+            </SelectField>
           )}
 
           {/* Pinned View Toggle Button (Issue #47) */}
@@ -376,44 +380,50 @@ export default function FilterBar({
 
         {/* Right: Search in library & Sort dropdown */}
         <div className="flex items-center gap-2">
-          <div className="relative flex-1 sm:w-56">
-            <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={librarySearch}
-              onChange={(e) => onLibrarySearchChange(e.target.value)}
-              placeholder="Filter library..."
-              className="w-full pl-8 pr-7 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] transition-all"
-            />
-            {librarySearch && (
-              <button
-                type="button"
-                onClick={() => onLibrarySearchChange('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs rounded-full"
-                title="Clear filter"
-              >
-                <X className="w-3 h-3" />
-              </button>
+          <FormField label="Filter library" srOnlyLabel wrapperClassName="relative flex-1 sm:w-56">
+            {(id) => (
+              <>
+                <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                <input
+                  id={id}
+                  type="text"
+                  value={librarySearch}
+                  onChange={(e) => onLibrarySearchChange(e.target.value)}
+                  placeholder="Filter library..."
+                  className="w-full pl-8 pr-7 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] transition-all"
+                />
+                {librarySearch && (
+                  <IconButton
+                    label="Clear library filter"
+                    title="Clear filter"
+                    onClick={() => onLibrarySearchChange('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] text-xs rounded-full"
+                  >
+                    <X className="w-3 h-3" aria-hidden="true" />
+                  </IconButton>
+                )}
+              </>
             )}
-          </div>
+          </FormField>
 
-          <div className="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
-            <select
-              value={sortBy}
-              onChange={(e) => onSortChange(e.target.value)}
-              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
-            >
-              <option value="updated" className="bg-[var(--card-bg)]">Recently Updated</option>
-              <option value="release_desc" className="bg-[var(--card-bg)]">Premiere Date (Newest)</option>
-              <option value="release_asc" className="bg-[var(--card-bg)]">Premiere Date (Oldest)</option>
-              <option value="last_aired_desc" className="bg-[var(--card-bg)]">Last Aired (Most Recent)</option>
-              <option value="last_aired_asc" className="bg-[var(--card-bg)]">Last Aired (Oldest)</option>
-              <option value="title" className="bg-[var(--card-bg)]">Title (A-Z)</option>
-              <option value="rating" className="bg-[var(--card-bg)]">Highest Rating</option>
-              <option value="progress" className="bg-[var(--card-bg)]">Watch Progress</option>
-            </select>
-          </div>
+          <SelectField
+            label="Sort library by"
+            srOnlyLabel
+            wrapperClassName="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within"
+            leadingIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-[var(--text-secondary)]" aria-hidden="true" />}
+            value={sortBy}
+            onChange={(e) => onSortChange(e.target.value)}
+            className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
+          >
+            <option value="updated" className="bg-[var(--card-bg)]">Recently Updated</option>
+            <option value="release_desc" className="bg-[var(--card-bg)]">Premiere Date (Newest)</option>
+            <option value="release_asc" className="bg-[var(--card-bg)]">Premiere Date (Oldest)</option>
+            <option value="last_aired_desc" className="bg-[var(--card-bg)]">Last Aired (Most Recent)</option>
+            <option value="last_aired_asc" className="bg-[var(--card-bg)]">Last Aired (Oldest)</option>
+            <option value="title" className="bg-[var(--card-bg)]">Title (A-Z)</option>
+            <option value="rating" className="bg-[var(--card-bg)]">Highest Rating</option>
+            <option value="progress" className="bg-[var(--card-bg)]">Watch Progress</option>
+          </SelectField>
         </div>
       </div>
 
@@ -521,30 +531,30 @@ export default function FilterBar({
           {/* View Mode Switcher (Grid vs List) */}
           {onViewModeChange && (
             <div className="flex items-center bg-[var(--card-bg)] border border-[var(--border-light)] rounded-xl p-0.5 text-xs">
-              <button
-                type="button"
+              <IconButton
+                label="Grid View"
                 onClick={() => onViewModeChange('grid')}
+                aria-pressed={viewMode === 'grid'}
                 className={`p-1.5 rounded-lg transition-all ${
                   viewMode === 'grid'
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-                title="Grid View"
               >
-                <LayoutGrid className="w-3.5 h-3.5" />
-              </button>
-              <button
-                type="button"
+                <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label="Compact List View"
                 onClick={() => onViewModeChange('list')}
+                aria-pressed={viewMode === 'list'}
                 className={`p-1.5 rounded-lg transition-all ${
                   viewMode === 'list'
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
-                title="Compact List View"
               >
-                <List className="w-3.5 h-3.5" />
-              </button>
+                <List className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
             </div>
           )}
         </div>

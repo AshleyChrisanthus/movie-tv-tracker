@@ -1,9 +1,12 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { 
   X, Star, Film, Tv, ChevronDown, ChevronUp, PlayCircle, Eye, RefreshCw,
   CheckCheck, CheckCircle2, Edit3, Trash2, Folder, Plus, Check, BookOpen, Globe,
   Network, Sparkles, Percent, Search, Headphones, Volume2, VolumeX, Play, Pause, Clock, Pin
 } from 'lucide-react';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import { 
   getEpisodesForMedia, toggleEpisodeWatched, setExactProgress, 
   setSeasonWatched, updateMediaStatus, updateMediaRatingAndNotes, 
@@ -59,6 +62,9 @@ export default function MediaDetailModal({
   onRatingScaleChange,
   runtimeDisplayFormat = 'hours_minutes'
 }: MediaDetailModalProps): React.JSX.Element | null {
+  const titleId = useId();
+  const editionTitleId = useId();
+  const isDesktop = useMediaQuery('(min-width: 768px)');
   // Live episode countdown ticker & tab wake listener (Issue #55)
   useLiveTicker();
 
@@ -884,53 +890,55 @@ export default function MediaDetailModal({
   return (
     <>
       {/* Mobile Bottom Sheet (< 768px) */}
-      <MobileMediaDetailSheet
-        media={media}
-        isOpen={isOpen}
-        onClose={onClose}
-        onUpdated={onUpdated}
-        onUpdate={onUpdate}
-        onDelete={onDelete}
-        onEditCustom={onEditCustom}
-        onOpenInCanvas={onOpenInCanvas}
-        ratingScale={activeScale}
-        onRatingScaleChange={handleScaleChange}
-        episodes={episodes}
-        selectedSeason={selectedSeason}
-        onSelectSeason={setSelectedSeason}
-        onToggleEpisode={handleToggleEpisode}
-        onMarkUpTo={handleMarkUpTo}
-        onToggleSeason={handleToggleSeason}
-        onApplyExactProgress={async (s, e) => {
-          setInputSeason(s);
-          setInputEpisode(e);
-          await setExactProgress(media.id, s, e, true);
-          await loadEpisodes(s);
-          if (onUpdated) onUpdated();
-          if (onUpdate) {
-            const updated = await getMediaById(media.id);
-            if (updated) onUpdate(updated);
-          }
-        }}
-        onStatusChange={handleStatusChange}
-        onTogglePin={handleTogglePin}
-        isPinned={isPinned}
-        onSync={isTv ? () => handleSync(false) : isMovie ? () => handleSyncMovie(false) : undefined}
-        isSyncing={isSyncing}
-        onApplyBookProgress={handleApplyBookProgress}
-        onQuickAudioIncrement={handleQuickAudioIncrement}
-        onRatingCommit={handleRatingCommit}
-        runtimeDisplayFormat={runtimeDisplayFormat}
-      />
+      {!isDesktop && (
+        <MobileMediaDetailSheet
+          media={media}
+          isOpen={isOpen}
+          onClose={onClose}
+          onUpdated={onUpdated}
+          onUpdate={onUpdate}
+          onDelete={onDelete}
+          onEditCustom={onEditCustom}
+          onOpenInCanvas={onOpenInCanvas}
+          ratingScale={activeScale}
+          onRatingScaleChange={handleScaleChange}
+          episodes={episodes}
+          selectedSeason={selectedSeason}
+          onSelectSeason={setSelectedSeason}
+          onToggleEpisode={handleToggleEpisode}
+          onMarkUpTo={handleMarkUpTo}
+          onToggleSeason={handleToggleSeason}
+          onApplyExactProgress={async (s, e) => {
+            setInputSeason(s);
+            setInputEpisode(e);
+            await setExactProgress(media.id, s, e, true);
+            await loadEpisodes(s);
+            if (onUpdated) onUpdated();
+            if (onUpdate) {
+              const updated = await getMediaById(media.id);
+              if (updated) onUpdate(updated);
+            }
+          }}
+          onStatusChange={handleStatusChange}
+          onTogglePin={handleTogglePin}
+          isPinned={isPinned}
+          onSync={isTv ? () => handleSync(false) : isMovie ? () => handleSyncMovie(false) : undefined}
+          isSyncing={isSyncing}
+          onApplyBookProgress={handleApplyBookProgress}
+          onQuickAudioIncrement={handleQuickAudioIncrement}
+          onRatingCommit={handleRatingCommit}
+          runtimeDisplayFormat={runtimeDisplayFormat}
+        />
+      )}
 
       {/* Desktop Modal (>= 768px) */}
-      <div 
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onClose();
-        }}
-        className="fixed inset-0 z-50 hidden md:flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto animate-fadeIn"
+      <ModalDialog
+        isOpen={isOpen && Boolean(media) && isDesktop}
+        onClose={onClose}
+        labelledBy={titleId}
+        backdropClassName="fixed inset-0 z-50 hidden md:flex items-center justify-center p-3 sm:p-6 bg-black/80 backdrop-blur-sm overflow-y-auto animate-fadeIn"
+        panelClassName="relative w-full max-w-4xl bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
       >
-      <div className="relative w-full max-w-4xl bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
         
         {/* Backdrop & Header Banner */}
         <div className="relative h-48 sm:h-64 w-full bg-zinc-950 shrink-0">
@@ -944,13 +952,13 @@ export default function MediaDetailModal({
           <div className="absolute inset-0 bg-gradient-to-t from-zinc-900 via-zinc-900/60 to-transparent" />
 
           {/* Close button */}
-          <button
-            type="button"
+          <IconButton
+            label="Close media details"
             onClick={onClose}
             className="absolute top-4 right-4 p-2 rounded-full bg-black/60 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-white/10 backdrop-blur-md transition-all z-10"
           >
-            <X className="w-5 h-5" />
-          </button>
+            <X className="w-5 h-5" aria-hidden="true" />
+          </IconButton>
 
           {/* Title & metadata on top of banner */}
           <div className="absolute bottom-4 left-4 right-4 flex items-end gap-4 sm:gap-6">
@@ -1045,9 +1053,9 @@ export default function MediaDetailModal({
                 )}
               </div>
 
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight truncate" title={media.title}>
+              <h2 id={titleId} className="text-xl sm:text-2xl lg:text-3xl font-bold text-white tracking-tight truncate" title={media.title}>
                 {media.title}
-              </h1>
+              </h2>
             </div>
           </div>
         </div>
@@ -1373,11 +1381,12 @@ export default function MediaDetailModal({
           <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
             {/* Status Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-[var(--text-secondary)] font-medium">Status:</span>
+              <label htmlFor="detail-status-select" className="text-xs text-[var(--text-secondary)] font-medium">Status:</label>
               <select
+                id="detail-status-select"
                 value={status}
                 onChange={(e) => handleStatusChange(e.target.value as MediaStatus)}
-                className="px-3 py-1.5 bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-lg text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] cursor-pointer"
+                className="px-3 py-1.5 bg-[var(--bg-secondary)] border border-[var(--input-border)] rounded-lg text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--accent)] cursor-pointer"
               >
                 {isBook ? (
                   <>
@@ -1402,12 +1411,13 @@ export default function MediaDetailModal({
 
             {/* Quick Rating with Direct Decimal Input & Scale Selector */}
             <div className="flex items-center gap-2">
-              <span className="text-xs text-[var(--text-secondary)] font-medium flex items-center gap-1">
-                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+              <label htmlFor="detail-rating-input" className="text-xs text-[var(--text-secondary)] font-medium flex items-center gap-1">
+                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" aria-hidden="true" />
                 <span>My Rating:</span>
-              </span>
+              </label>
               <div className="flex items-center bg-[var(--bg-secondary)] border border-[var(--input-border)] rounded-lg px-2 py-1 focus-within:border-[var(--accent)] transition-all focus-ring-within">
                 <input
+                  id="detail-rating-input"
                   type="number"
                   min="0"
                   max={RATING_SCALE_CONFIG[activeScale].max}
@@ -1424,6 +1434,7 @@ export default function MediaDetailModal({
                   className="w-16 bg-transparent text-xs font-semibold text-amber-300 placeholder-[var(--text-secondary)]"
                 />
                 <select
+                  aria-label="Rating scale"
                   value={activeScale}
                   onChange={(e) => handleScaleChange(e.target.value as RatingScale)}
                   className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer border-l border-[var(--border-light)] pl-1.5"
@@ -1527,6 +1538,7 @@ export default function MediaDetailModal({
                 <div className="flex items-center gap-1">
                   <input
                     type="text"
+                    aria-label="New folder or list name"
                     value={newListName}
                     onChange={(e) => setNewListName(e.target.value)}
                     placeholder="New list name..."
@@ -1542,13 +1554,13 @@ export default function MediaDetailModal({
                   >
                     Add
                   </button>
-                  <button
-                    type="button"
+                  <IconButton
+                    label="Cancel new folder"
                     onClick={() => setIsCreatingList(false)}
                     className="p-0.5 text-zinc-400 hover:text-white"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </IconButton>
                 </div>
               ) : (
                 <button
@@ -2347,26 +2359,25 @@ export default function MediaDetailModal({
               </div>
 
               {/* Edition Selector Modal with ISBN Search & Direct Lookup (Issue #25) */}
-              {showEditionSelector && (
-                <div 
-                  onClick={(e) => {
-                    if (e.target === e.currentTarget) setShowEditionSelector(false);
-                  }}
-                  className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fadeIn"
-                >
-                  <div className="relative w-full max-w-lg bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl p-4 flex flex-col max-h-[80vh]">
+              <ModalDialog
+                isOpen={showEditionSelector}
+                onClose={() => setShowEditionSelector(false)}
+                labelledBy={editionTitleId}
+                backdropClassName="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fadeIn"
+                panelClassName="relative w-full max-w-lg bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl p-4 flex flex-col max-h-[80vh]"
+              >
                     <div className="flex items-center justify-between pb-3 border-b border-[var(--border-light)]">
                       <div className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-[var(--accent-text)]" />
-                        <h4 className="font-bold text-sm text-[var(--text-primary)]">Select Book Edition</h4>
+                        <BookOpen className="w-4 h-4 text-[var(--accent-text)]" aria-hidden="true" />
+                        <h4 id={editionTitleId} className="font-bold text-sm text-[var(--text-primary)]">Select Book Edition</h4>
                       </div>
-                      <button
-                        type="button"
+                      <IconButton
+                        label="Close book edition selector"
                         onClick={() => setShowEditionSelector(false)}
                         className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] cursor-pointer"
                       >
-                        <X className="w-4 h-4" />
-                      </button>
+                        <X className="w-4 h-4" aria-hidden="true" />
+                      </IconButton>
                     </div>
 
                     <p className="text-xs text-[var(--text-secondary)] py-1.5">
@@ -2380,6 +2391,7 @@ export default function MediaDetailModal({
                           <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
                           <input
                             type="text"
+                            aria-label="Filter editions or lookup ISBN"
                             value={editionSearchQuery}
                             onChange={(e) => {
                               setEditionSearchQuery(e.target.value);
@@ -2392,11 +2404,11 @@ export default function MediaDetailModal({
                               }
                             }}
                             placeholder="Filter editions or lookup ISBN (e.g. 9780441172719)..."
-                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-[var(--bg-primary)] border border-[var(--border-light)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
+                            className="w-full pl-8 pr-7 py-1.5 text-xs bg-[var(--bg-primary)] border border-[var(--input-border)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
                           />
                           {editionSearchQuery && (
-                            <button
-                              type="button"
+                            <IconButton
+                              label="Clear edition search"
                               onClick={() => {
                                 setEditionSearchQuery('');
                                 setIsbnLookupMessage(null);
@@ -2404,7 +2416,7 @@ export default function MediaDetailModal({
                               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer"
                             >
                               ✕
-                            </button>
+                            </IconButton>
                           )}
                         </div>
                         <button
@@ -2498,9 +2510,7 @@ export default function MediaDetailModal({
                         </div>
                       ))}
                     </div>
-                  </div>
-                </div>
-              )}
+              </ModalDialog>
             </div>
           )}
 
@@ -2526,26 +2536,28 @@ export default function MediaDetailModal({
 
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2 bg-[var(--bg-primary)] px-3 py-1.5 rounded-lg border border-[var(--border-light)]">
-                    <span className="text-xs text-[var(--text-secondary)] font-medium">Season:</span>
+                    <label htmlFor="exact-season-input" className="text-xs text-[var(--text-secondary)] font-medium">Season:</label>
                     <input
+                      id="exact-season-input"
                       type="number"
                       min="1"
                       max={seasonNumbers[seasonNumbers.length - 1] || 50}
                       value={inputSeason}
                       onChange={(e) => setInputSeason(e.target.value)}
-                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
+                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--input-border)] focus:border-[var(--accent)]"
                     />
                   </div>
 
                   <div className="flex items-center gap-2 bg-[var(--bg-primary)] px-3 py-1.5 rounded-lg border border-[var(--border-light)]">
-                    <span className="text-xs text-[var(--text-secondary)] font-medium">Episode:</span>
+                    <label htmlFor="exact-episode-input" className="text-xs text-[var(--text-secondary)] font-medium">Episode:</label>
                     <input
+                      id="exact-episode-input"
                       type="number"
                       min="0"
                       max="200"
                       value={inputEpisode}
                       onChange={(e) => setInputEpisode(e.target.value)}
-                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--border-light)] focus:border-[var(--accent)]"
+                      className="w-14 bg-[var(--card-bg)] px-2 py-1 rounded text-xs text-center font-bold text-[var(--accent-text)] border border-[var(--input-border)] focus:border-[var(--accent)]"
                     />
                   </div>
 
@@ -2804,6 +2816,7 @@ export default function MediaDetailModal({
               )}
             </div>
             <textarea
+              aria-label="Personal notes and review"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Add your personal review, where you left off, favorite character, or comments..."
@@ -2823,9 +2836,7 @@ export default function MediaDetailModal({
           </div>
 
         </div>
-
-      </div>
-    </div>
+      </ModalDialog>
     </>
   );
 }

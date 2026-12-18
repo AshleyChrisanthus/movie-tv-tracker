@@ -1,6 +1,7 @@
 import React from 'react';
 import { Film, SlidersHorizontal, Palette, RefreshCw } from 'lucide-react';
 import type { SyncStatus } from '../../types';
+import { IconButton } from '../ui/IconButton';
 
 export interface MobileHeaderProps {
   cloudSyncStatus?: SyncStatus;
@@ -90,24 +91,22 @@ export default function MobileHeader({
           )}
 
           {/* Filter / Sliders Button (Circular Glass Icon Button) */}
-          <button
-            type="button"
+          <IconButton
+            label="Filter, Sort & View Options"
             onClick={onOpenFilterSheet}
             className="w-9 h-9 rounded-full bg-[var(--card-bg)]/80 hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-sm"
-            title="Filter, Sort & View Options"
           >
-            <SlidersHorizontal className="w-4 h-4" />
-          </button>
+            <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
 
           {/* Theme / Profile Button (Circular Accent-Tinted Icon Button) */}
-          <button
-            type="button"
+          <IconButton
+            label="Customize Theme & Colors"
             onClick={onOpenTheme}
             className="w-9 h-9 rounded-full bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent-text)] border border-[var(--accent)]/30 flex items-center justify-center transition-all active:scale-90 cursor-pointer shadow-sm"
-            title="Customize Theme & Colors"
           >
-            <Palette className="w-4 h-4" />
-          </button>
+            <Palette className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
         </div>
       </div>
     </header>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { RefreshCw, CheckCircle2, AlertCircle, X, Sparkles } from 'lucide-react';
 import type { SyncState } from '../types';
+import { IconButton } from './ui/IconButton';
 
 export interface SyncProgressBarProps {
   syncState: SyncState | null;
@@ -83,14 +84,14 @@ export default function SyncProgressBar({
                 Cancel
               </button>
             ) : (
-              <button
-                type="button"
+              <IconButton
+                label="Dismiss sync status"
+                title="Dismiss"
                 onClick={onDismiss}
                 className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-all"
-                title="Dismiss"
               >
-                <X className="w-4 h-4" />
-              </button>
+                <X className="w-4 h-4" aria-hidden="true" />
+              </IconButton>
             )}
           </div>
         </div>

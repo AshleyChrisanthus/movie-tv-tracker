@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { X, Film, Tv, Save, AlertCircle, Eye, BookOpen, Headphones, Pin } from 'lucide-react';
 import { saveMediaItem, getAllMedia, type EpisodeInput } from '../db';
 import type { MediaItem, MediaType, MediaStatus, RatingScale } from '../types';
 import { normalizeRating, denormalizeRating, RATING_SCALE_CONFIG } from '../utils/rating';
 import { secondsToHoursMinutes, hoursMinutesToSeconds, isAudiobookItem } from '../utils/audioDuration';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
+import { SelectField } from './ui/SelectField';
 
 export interface ManualMediaModalProps {
   isOpen: boolean;
@@ -24,6 +28,7 @@ export default function ManualMediaModal({
   initialData = null,
   ratingScale = '10'
 }: ManualMediaModalProps): React.JSX.Element | null {
+  const titleId = useId();
   const item = initialItem || initialData || null;
   const isEditing = !!item;
 
@@ -82,18 +87,6 @@ export default function ManualMediaModal({
       setIsPinned(Boolean(item?.isPinned));
     }
   }, [isOpen, item?.id, item?.isPinned]);
-
-  // Handle Escape key to close modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -193,38 +186,37 @@ export default function ManualMediaModal({
   };
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto"
     >
-      <div className="relative w-full max-w-xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto">
-        
-        {/* Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
-              {type === 'tv' ? <Tv className="w-5 h-5" /> : type === 'book' ? <BookOpen className="w-5 h-5" /> : <Film className="w-5 h-5" />}
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                {isEditing ? 'Edit Media Details' : 'Add Custom Entry'}
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Manually record books, web series, indie movies, or personal entries
-              </p>
-            </div>
+      {/* Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
+            {type === 'tv' ? <Tv className="w-5 h-5" aria-hidden="true" /> : type === 'book' ? <BookOpen className="w-5 h-5" aria-hidden="true" /> : <Film className="w-5 h-5" aria-hidden="true" />}
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">
+              {isEditing ? 'Edit Media Details' : 'Add Custom Entry'}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Manually record books, web series, indie movies, or personal entries
+            </p>
+          </div>
         </div>
+
+        <IconButton
+          label="Close custom entry modal"
+          onClick={onClose}
+          className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
@@ -271,28 +263,32 @@ export default function ManualMediaModal({
 
           {/* Title & Year */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Critical Role, Local Indie Film..."
-                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
-              />
-            </div>
+            <FormField label="Title *" wrapperClassName="sm:col-span-3">
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Critical Role, Local Indie Film..."
+                  className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+                />
+              )}
+            </FormField>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Year</label>
-              <input
-                type="text"
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                placeholder="2026"
-                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
-              />
-            </div>
+            <FormField label="Year" wrapperClassName="">
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  placeholder="2026"
+                  className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+                />
+              )}
+            </FormField>
           </div>
 
           {/* Duplicate Warning Banner */}
@@ -326,8 +322,8 @@ export default function ManualMediaModal({
           {/* Status & Rating */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Status</label>
-              <select
+              <SelectField
+                label="Status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as MediaStatus)}
                 className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] cursor-pointer"
@@ -349,42 +345,43 @@ export default function ManualMediaModal({
                     <option value="dropped" className="bg-[var(--card-bg)]">Dropped</option>
                   </>
                 )}
-              </select>
+              </SelectField>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Rating (/{activeScale})
-              </label>
-              <div className="flex items-center bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2 py-1.5 focus-within:border-[var(--input-focus)] transition-all focus-ring-within">
-                <input
-                  type="number"
-                  min="0"
-                  max={RATING_SCALE_CONFIG[activeScale].max}
-                  step={RATING_SCALE_CONFIG[activeScale].step}
-                  placeholder="Unrated"
-                  value={ratingInput}
-                  onChange={(e) => setRatingInput(e.target.value)}
-                  className="w-full bg-transparent text-xs text-amber-300 placeholder-[var(--text-secondary)]"
-                />
-                <select
-                  value={activeScale}
-                  onChange={(e) => {
-                    const newScale = e.target.value as RatingScale;
-                    const norm = normalizeRating(ratingInput, activeScale);
-                    setActiveScale(newScale);
-                    const denorm = denormalizeRating(norm, newScale);
-                    setRatingInput(denorm !== null ? String(denorm) : '');
-                  }}
-                  className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer border-l border-[var(--border-light)] pl-1.5"
-                  title="Switch rating scale"
-                >
-                  <option value="10" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 10</option>
-                  <option value="5" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 5</option>
-                  <option value="100" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 100</option>
-                </select>
-              </div>
-            </div>
+            <FormField label={`Rating (/${activeScale})`} wrapperClassName="">
+              {(id) => (
+                <div className="flex items-center bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2 py-1.5 focus-within:border-[var(--input-focus)] transition-all focus-ring-within">
+                  <input
+                    id={id}
+                    type="number"
+                    min="0"
+                    max={RATING_SCALE_CONFIG[activeScale].max}
+                    step={RATING_SCALE_CONFIG[activeScale].step}
+                    placeholder="Unrated"
+                    value={ratingInput}
+                    onChange={(e) => setRatingInput(e.target.value)}
+                    className="w-full bg-transparent text-xs text-amber-300 placeholder-[var(--text-secondary)]"
+                  />
+                  <select
+                    aria-label="Rating scale"
+                    value={activeScale}
+                    onChange={(e) => {
+                      const newScale = e.target.value as RatingScale;
+                      const norm = normalizeRating(ratingInput, activeScale);
+                      setActiveScale(newScale);
+                      const denorm = denormalizeRating(norm, newScale);
+                      setRatingInput(denorm !== null ? String(denorm) : '');
+                    }}
+                    className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer border-l border-[var(--border-light)] pl-1.5"
+                    title="Switch rating scale"
+                  >
+                    <option value="10" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 10</option>
+                    <option value="5" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 5</option>
+                    <option value="100" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 100</option>
+                  </select>
+                </div>
+              )}
+            </FormField>
           </div>
 
           {/* TV Shows: Seasons & Episodes generator */}
@@ -673,30 +670,32 @@ export default function ManualMediaModal({
           )}
 
           {/* Poster URL (Optional) */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Poster Image URL (Optional)
-            </label>
-            <input
-              type="url"
-              value={posterUrl}
-              onChange={(e) => setPosterUrl(e.target.value)}
-              placeholder="https://example.com/poster.jpg"
-              className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
-            />
-          </div>
+          <FormField label="Poster Image URL (Optional)" wrapperClassName="">
+            {(id) => (
+              <input
+                id={id}
+                type="url"
+                value={posterUrl}
+                onChange={(e) => setPosterUrl(e.target.value)}
+                placeholder="https://example.com/poster.jpg"
+                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+              />
+            )}
+          </FormField>
 
           {/* Overview */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Overview / Description</label>
-            <textarea
-              rows={3}
-              value={overview}
-              onChange={(e) => setOverview(e.target.value)}
-              placeholder="Synopsis, premise, or personal description..."
-              className="w-full p-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
-            />
-          </div>
+          <FormField label="Overview / Description" wrapperClassName="">
+            {(id) => (
+              <textarea
+                id={id}
+                rows={3}
+                value={overview}
+                onChange={(e) => setOverview(e.target.value)}
+                placeholder="Synopsis, premise, or personal description..."
+                className="w-full p-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+              />
+            )}
+          </FormField>
 
           {/* Footer Submit */}
           <div className="flex items-center justify-between flex-wrap gap-2 pt-3 border-t border-[var(--border-light)]">
@@ -735,8 +734,6 @@ export default function ManualMediaModal({
           </div>
 
         </form>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

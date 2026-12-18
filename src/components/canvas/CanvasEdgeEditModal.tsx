@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useId } from 'react';
 import { X, Trash2, ArrowRight, Sparkles, Check } from 'lucide-react';
 import type { CanvasEdge, CanvasEdgeType } from '../../types';
+import { ModalDialog } from '../ModalDialog';
+import { IconButton } from '../ui/IconButton';
+import { FormField } from '../ui/FormField';
 
 export interface CanvasEdgeEditModalProps {
   edge: CanvasEdge | null;
@@ -27,21 +30,10 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
   onSave,
   onDelete
 }) => {
+  const titleId = useId();
   const [relationType, setRelationType] = useState<CanvasEdgeType>(edge?.relationType || 'sequel');
   const [label, setLabel] = useState<string>(edge?.label || '');
   const [isAnimated, setIsAnimated] = useState<boolean>(edge?.animated ?? false);
-
-  // Handle Escape key to close modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen || !edge) return null;
 
@@ -63,32 +55,32 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
   };
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="w-full max-w-md bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-3xl shadow-2xl p-6 relative"
     >
-      <div className="w-full max-w-md bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-3xl shadow-2xl p-6 relative">
-        {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-[var(--border-light)] mb-4">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
-              <ArrowRight className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-[var(--text-primary)]">Edit Connection</h3>
-              <p className="text-xs text-[var(--text-secondary)]">Define relation between media nodes</p>
-            </div>
+      {/* Header */}
+      <div className="flex items-center justify-between pb-4 border-b border-[var(--border-light)] mb-4">
+        <div className="flex items-center gap-2">
+          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h3 id={titleId} className="text-base font-bold text-[var(--text-primary)]">Edit Connection</h3>
+            <p className="text-xs text-[var(--text-secondary)]">Define relation between media nodes</p>
+          </div>
         </div>
+        <IconButton
+          label="Close connection editor"
+          onClick={onClose}
+          className="p-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Relation Types */}
         <div className="mb-4">
@@ -122,22 +114,27 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
 
         {/* Custom Label */}
         <div className="mb-4">
-          <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5">
-            Display Label
-          </label>
-          <input
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder="e.g. Sequel, Watch after S2, Alternate Timeline"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
-          />
+          <FormField
+            label="Display Label"
+            labelClassName="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider mb-1.5"
+          >
+            {(id) => (
+              <input
+                id={id}
+                type="text"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="e.g. Sequel, Watch after S2, Alternate Timeline"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
+              />
+            )}
+          </FormField>
         </div>
 
         {/* Animated Flow Toggle */}
-        <div className="mb-6 flex items-center justify-between p-3 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
+        <label className="mb-6 flex items-center justify-between p-3 rounded-2xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] cursor-pointer">
           <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
+            <Sparkles className="w-4 h-4 text-[var(--accent-text)]" aria-hidden="true" />
             <div>
               <span className="text-xs font-bold text-[var(--text-primary)]">Animated Pulse</span>
               <p className="text-[10px] text-[var(--text-secondary)]">Shows animated flow along connection arrow</p>
@@ -149,7 +146,7 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
             onChange={(e) => setIsAnimated(e.target.checked)}
             className="w-4 h-4 accent-[var(--accent)] cursor-pointer"
           />
-        </div>
+        </label>
 
         {/* Action Buttons */}
         <div className="flex items-center justify-between gap-3 pt-2">
@@ -182,7 +179,6 @@ export const CanvasEdgeEditModal: React.FC<CanvasEdgeEditModalProps> = ({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 };

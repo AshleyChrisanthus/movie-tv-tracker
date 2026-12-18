@@ -1,6 +1,8 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useId } from 'react';
 import { X, SlidersHorizontal, ArrowDownAZ, LayoutGrid, List, Pin, Calendar, Folder, Plus, BookOpen, Headphones, Check } from 'lucide-react';
 import type { CustomList, ViewMode, GridDensity, UpcomingFilter, BookFormatFilter, MediaItem } from '../../types';
+import { ModalDialog } from '../ModalDialog';
+import { IconButton } from '../ui/IconButton';
 
 export interface MobileFilterSheetProps {
   isOpen: boolean;
@@ -55,7 +57,7 @@ export default function MobileFilterSheet({
   onBookFormatChange,
   items = []
 }: MobileFilterSheetProps): React.JSX.Element | null {
-  if (!isOpen) return null;
+  const titleId = useId();
 
   // Custom lists item count map
   const listCounts = useMemo(() => {
@@ -72,6 +74,8 @@ export default function MobileFilterSheet({
     }
     return counts;
   }, [items, customLists]);
+
+  if (!isOpen) return null;
 
   const totalLibraryCount = items.length;
 
@@ -109,34 +113,32 @@ export default function MobileFilterSheet({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 md:hidden flex flex-col justify-end">
-      {/* Backdrop */}
-      <div
-        onClick={onClose}
-        className="fixed inset-0 bg-black/65 backdrop-blur-sm transition-opacity animate-fadeIn"
-      />
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 md:hidden flex flex-col justify-end bg-black/65 backdrop-blur-sm transition-opacity animate-fadeIn"
+      panelClassName="relative z-10 w-full max-h-[85vh] overflow-y-auto bg-[var(--card-bg)] border-t border-[var(--border-light)] rounded-t-3xl shadow-2xl p-4 flex flex-col gap-4 animate-slideUp"
+    >
+      {/* Drag Handle Pill */}
+      <div className="w-10 h-1.5 rounded-full bg-white/20 mx-auto -mt-1 mb-1" />
 
-      {/* Sheet Surface */}
-      <div className="relative z-10 w-full max-h-[85vh] overflow-y-auto bg-[var(--card-bg)] border-t border-[var(--border-light)] rounded-t-3xl shadow-2xl p-4 flex flex-col gap-4 animate-slideUp">
-        {/* Drag Handle Pill */}
-        <div className="w-10 h-1.5 rounded-full bg-white/20 mx-auto -mt-1 mb-1" />
-
-        {/* Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-[var(--border-light)]">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[var(--accent-text)]" />
-            <span className="font-bold text-sm text-[var(--text-primary)]">
-              Filters, Lists & View Options
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      {/* Header */}
+      <div className="flex items-center justify-between pb-2 border-b border-[var(--border-light)]">
+        <div className="flex items-center gap-2">
+          <SlidersHorizontal className="w-4 h-4 text-[var(--accent-text)]" aria-hidden="true" />
+          <h2 id={titleId} className="font-bold text-sm text-[var(--text-primary)]">
+            Filters, Lists & View Options
+          </h2>
         </div>
+        <IconButton
+          label="Close filter options"
+          onClick={onClose}
+          className="p-1.5 rounded-full text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* 1. Custom Lists / Folders Section (Issue #52 & App-Directory #71) */}
         {onListChange && (
@@ -444,7 +446,6 @@ export default function MobileFilterSheet({
         >
           Done
         </button>
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

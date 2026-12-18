@@ -19,6 +19,7 @@ import MobileBottomNav from './components/mobile/MobileBottomNav';
 import MobileFilterSheet from './components/mobile/MobileFilterSheet';
 import MobileUpcomingView from './components/mobile/MobileUpcomingView';
 import { FranchiseCanvasView } from './components/canvas/FranchiseCanvasView';
+import { SkipLink } from './components/ui/SkipLink';
 import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStatus, backfillMissingMediaMetadata, backfillMediaCrossReferences, backfillCommunityRatings, clearAllPersonalRatings, getCustomLists, updateBookProgress, getSetting, setSetting, backfillMovieFranchiseCollections, toggleMediaPinned, unpinAllMedia, healCorruptedTmdbShows, db } from './db';
 import { syncMediaEpisodes, runSyncQueue, getShowsEligibleForSync, fetchTMDBCollection, runStreamingSyncQueue, getMediaEligibleForStreamingSync } from './services/api';
 import { syncManager, formatSyncRelativeTime } from './services/cloudSync';
@@ -30,6 +31,7 @@ import { ResponsiveAmbientBanner } from './responsive-ui/ResponsiveAmbientBanner
 import { shouldShowItemForUpcomingFilter, isItemUpcoming } from './utils/upcoming';
 import { getEpisodeCountdown } from './utils/timezone';
 import { useLiveTicker } from './hooks/useLiveTicker';
+import { useLiveAnnouncer } from './hooks/useLiveAnnouncer';
 import { isAudiobookItem } from './utils/audioDuration';
 import { consumeShareTargetFromWindow } from './utils/shareTarget';
 import { Film, Plus, Search, Sparkles, X, Pin, ChevronUp, RefreshCw, QrCode, LayoutGrid, List, UploadCloud, DownloadCloud } from 'lucide-react';
@@ -38,7 +40,9 @@ import type { MediaItem, SyncState, SyncAlert, ThemeMode, MediaStatus, CustomLis
 export default function App(): React.JSX.Element {
   // Live ticker for episode countdowns & upcoming releases (Issue #55)
   const liveTick = useLiveTicker();
+  const { announce } = useLiveAnnouncer();
   const isRollingOverRef = useRef(false);
+  const prevFilteredCountRef = useRef<number | null>(null);
 
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [customLists, setCustomLists] = useState<CustomList[]>([]);
@@ -699,6 +703,20 @@ export default function App(): React.JSX.Element {
     return filteredItems.filter(item => !item.isPinned);
   }, [filteredItems, showPinnedView]);
 
+  // Announce filter transitions into an empty result set to screen readers
+  useEffect(() => {
+    if (mediaList.length === 0) {
+      prevFilteredCountRef.current = null;
+      return;
+    }
+    const currentCount = filteredItems.length;
+    const prevCount = prevFilteredCountRef.current;
+    if (prevCount !== null && prevCount > 0 && currentCount === 0) {
+      announce('No items in your library match the current filters or search query.');
+    }
+    prevFilteredCountRef.current = currentCount;
+  }, [filteredItems.length, mediaList.length, announce]);
+
   // Quick Action: +1 episode directly from media card (or +10 pages for books)
   const handleQuickIncrement = async (item: MediaItem): Promise<void> => {
     if (item.type === 'tv') {
@@ -999,7 +1017,8 @@ export default function App(): React.JSX.Element {
   return (
     <ResponsiveUiProvider isActive={themeMode === 'responsive-ui'}>
       <ResponsiveAtmosphere />
-      <div className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-white transition-colors duration-200`}>
+      <div id="bingelog-app-shell" className={`rui-app-shell relative z-10 ${mainTab === 'canvas' ? 'h-dvh overflow-hidden' : 'min-h-screen'} bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col selection:bg-[var(--accent)] selection:text-[var(--accent-fg)] transition-colors duration-200`}>
+      <SkipLink targetId="main-content" />
       {/* Mobile Header Bar (Issue #50) */}
       <MobileHeader
         cloudSyncStatus={cloudSyncStatus}
@@ -1033,25 +1052,33 @@ export default function App(): React.JSX.Element {
 
       {/* Background Sync Toast Alerts */}
       {syncAlerts.length > 0 && (
-        <div className="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-full animate-fadeIn pointer-events-auto">
+        <div
+          role="region"
+          aria-label="Sync notifications"
+          className="fixed top-16 right-4 z-50 flex flex-col gap-2 max-w-sm w-full animate-fadeIn pointer-events-auto"
+        >
           {syncAlerts.map(alert => (
             <div
               key={alert.id}
+              role="status"
+              aria-live="polite"
               className="p-3.5 rounded-2xl bg-[var(--card-bg)]/95 border border-[var(--border-light)] shadow-2xl backdrop-blur-md flex items-start gap-3 text-xs"
             >
-              <div className="p-1.5 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
-                <Sparkles className="w-4 h-4" />
+              <div className="p-1.5 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] shrink-0">
+                <Sparkles className="w-4 h-4" aria-hidden="true" />
               </div>
               <div className="flex-1 min-w-0">
-                <span className="font-bold text-[var(--text-primary)] block mb-0.5">New Episodes Dropped!</span>
+                <span className="font-bold text-[var(--text-primary)] block mb-0.5">{alert.title || 'New Episodes Dropped!'}</span>
                 <p className="text-[var(--text-secondary)] leading-relaxed">{alert.message}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setSyncAlerts(prev => prev.filter(a => a.id !== alert.id))}
+                aria-label="Dismiss notification"
+                title="Dismiss notification"
                 className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)] p-1 rounded-lg hover:bg-[var(--bg-hover)] transition-colors"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -1060,14 +1087,19 @@ export default function App(): React.JSX.Element {
 
       {/* Main Content Area or Franchise Canvas View */}
       {mainTab === 'canvas' ? (
-        <FranchiseCanvasView
-          libraryItems={mediaList}
-          onInspectMedia={(clicked) => setSelectedMedia(clicked)}
-          onRefreshLibrary={refreshLibrary}
-        />
+        <main id="main-content" tabIndex={-1} className="flex-1 min-h-0 flex flex-col">
+          <FranchiseCanvasView
+            libraryItems={mediaList}
+            onInspectMedia={(clicked) => setSelectedMedia(clicked)}
+            onRefreshLibrary={refreshLibrary}
+          />
+        </main>
       ) : (
         <>
-          <main className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-8 pb-28 md:pb-6 ${gridDensity === 'compact' ? 'py-3 sm:py-4' : 'py-4 sm:py-6'}`}>
+          <main id="main-content" tabIndex={-1} className={`flex-1 max-w-7xl w-full mx-auto px-3 sm:px-4 lg:px-8 pb-28 md:pb-6 ${gridDensity === 'compact' ? 'py-3 sm:py-4' : 'py-4 sm:py-6'}`}>
+            {!isMobileUpcomingView && (
+              <h1 className="sr-only">BingeLog Media Library</h1>
+            )}
             <ResponsiveAmbientBanner />
             
             {/* Desktop Offline IndexedDB & E2EE Cloud Sync Status Strip (Issue #49) */}
@@ -1106,7 +1138,7 @@ export default function App(): React.JSX.Element {
                       onClick={() => {
                         syncManager.syncNow().catch(err => console.warn('[CloudSync] Manual sync error:', err));
                       }}
-                      className="flex items-center gap-1 font-bold text-xs text-[var(--accent)] hover:brightness-110 disabled:opacity-50 cursor-pointer px-1.5 py-0.5 rounded-lg hover:bg-[var(--accent)]/10 transition-colors"
+                      className="flex items-center gap-1 font-bold text-xs text-[var(--accent-text)] hover:brightness-110 disabled:opacity-50 cursor-pointer px-1.5 py-0.5 rounded-lg hover:bg-[var(--accent)]/10 transition-colors"
                       title="Bi-directional Sync (Merge local and cloud)"
                     >
                       <RefreshCw className={`w-3 h-3 ${cloudSyncStatus.state === 'syncing' ? 'animate-spin' : ''}`} />
@@ -1139,7 +1171,7 @@ export default function App(): React.JSX.Element {
                   <button
                     type="button"
                     onClick={() => setIsCloudSyncOpen(true)}
-                    className="flex items-center gap-1 font-bold text-[var(--accent)] hover:brightness-110 cursor-pointer"
+                    className="flex items-center gap-1 font-bold text-[var(--accent-text)] hover:brightness-110 cursor-pointer"
                   >
                     <QrCode className="w-3 h-3" />
                     <span>PAIR DEVICE</span>
@@ -1245,10 +1277,10 @@ export default function App(): React.JSX.Element {
                 <div className="flex items-center justify-between pb-2 mb-3.5 border-b border-[var(--border-light)]">
                   <div className="flex items-center gap-2">
                     <span className="flex items-center gap-1.5 text-xs sm:text-sm font-bold text-[var(--text-primary)]">
-                      <Pin className="w-3.5 h-3.5 text-[var(--accent)] fill-current" />
+                      <Pin className="w-3.5 h-3.5 text-[var(--accent-text)] fill-current" />
                       <span>Pinned</span>
                     </span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-[var(--accent)]/15 text-[var(--accent-text)] border border-[var(--accent)]/30">
                       {pinnedItems.length}
                     </span>
                   </div>
@@ -1341,7 +1373,7 @@ export default function App(): React.JSX.Element {
             {!isMobileUpcomingView && (
               <div className="md:hidden flex items-center justify-between pb-2 mb-3 border-b border-[var(--border-light)]">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-lg bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
                     <Film className="w-4 h-4" />
                   </div>
                   <div>
@@ -1354,30 +1386,34 @@ export default function App(): React.JSX.Element {
                   </div>
                 </div>
 
-                <div className="flex items-center p-0.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
+                <div role="group" aria-label="View mode" className="flex items-center p-0.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] gap-0.5">
                   <button
                     type="button"
+                    aria-label="Grid View"
+                    aria-pressed={viewMode === 'grid'}
                     onClick={() => handleViewModeChange('grid')}
-                    className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    className={`min-w-8 min-h-8 flex items-center justify-center p-1.5 rounded-lg text-xs font-semibold transition-all ${
                       viewMode === 'grid'
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     title="Grid View"
                   >
-                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
+                    aria-label="List View"
+                    aria-pressed={viewMode === 'list'}
                     onClick={() => handleViewModeChange('list')}
-                    className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
+                    className={`min-w-8 min-h-8 flex items-center justify-center p-1.5 rounded-lg text-xs font-semibold transition-all ${
                       viewMode === 'list'
-                        ? 'bg-[var(--accent)] text-white shadow-xs'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                     title="List View"
                   >
-                    <List className="w-3.5 h-3.5" />
+                    <List className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -1429,7 +1465,7 @@ export default function App(): React.JSX.Element {
               ) : pinnedItems.length === 0 ? (
                 /* Empty State */
                 <div className="flex flex-col items-center justify-center py-16 px-4 text-center border border-dashed border-[var(--border-light)] rounded-3xl bg-[var(--bg-secondary)]/40 my-8">
-                  <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] mb-4">
+                  <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent-text)] mb-4">
                     <Film className="w-7 h-7" />
                   </div>
 
@@ -1446,7 +1482,7 @@ export default function App(): React.JSX.Element {
                         <button
                           type="button"
                           onClick={() => setIsSearchOpen(true)}
-                          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs sm:text-sm font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+                          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs sm:text-sm font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
                         >
                           <Search className="w-4 h-4" />
                           <span>Search Series & Movies</span>

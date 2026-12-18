@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useId } from 'react';
 import {
   X,
   Upload,
@@ -19,6 +19,9 @@ import {
   type ParsedCanvasImport
 } from '../../utils/canvasTransfer';
 import type { CanvasEdge, CanvasNode, FranchiseCanvas } from '../../types';
+import { ModalDialog } from '../ModalDialog';
+import { IconButton } from '../ui/IconButton';
+import { FormField } from '../ui/FormField';
 
 export interface CanvasImportModalProps {
   isOpen: boolean;
@@ -45,6 +48,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
   onMergeIntoCurrentBoard,
   onMergeMultipleIntoCurrentBoard
 }) => {
+  const titleId = useId();
   const [mode, setMode] = useState<'json' | 'saved'>('json');
   const [rawJson, setRawJson] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -52,15 +56,6 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
   const [selectedBoardIds, setSelectedBoardIds] = useState<string[]>([]);
   const [autoLayoutOnMerge, setAutoLayoutOnMerge] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   const { parsed, error } = useMemo<{ parsed: ParsedCanvasImport | null; error: string | null }>(() => {
     if (!rawJson.trim()) return { parsed: null, error: null };
@@ -254,34 +249,34 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) resetAndClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={resetAndClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-xs animate-in fade-in duration-200"
+      panelClassName="w-full max-w-2xl bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden"
     >
-      <div className="w-full max-w-2xl bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[var(--border-light)]">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-2xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center">
-              <FileJson className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-[var(--text-primary)]">Import Franchise Canvas JSON</h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Load a standalone board or merge a universe with automatic crossover deduplication
-              </p>
-            </div>
+      {/* Header */}
+      <div className="flex items-center justify-between p-5 border-b border-[var(--border-light)]">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-2xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
+            <FileJson className="w-5 h-5" aria-hidden="true" />
           </div>
-          <button
-            type="button"
-            onClick={resetAndClose}
-            className="p-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h2 id={titleId} className="text-lg font-bold text-[var(--text-primary)]">Import Franchise Canvas JSON</h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Load a standalone board or merge a universe with automatic crossover deduplication
+            </p>
+          </div>
         </div>
+        <IconButton
+          label="Close canvas import modal"
+          onClick={resetAndClose}
+          className="p-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Mode Tabs (Import JSON vs Merge Saved Board) */}
         {otherBoards.length > 0 && (
@@ -320,7 +315,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
               {/* File Upload Row */}
               <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-[var(--bg-tertiary)]/70 border border-dashed border-[var(--border-light)]">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <Upload className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  <Upload className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <span className="text-xs font-medium text-[var(--text-primary)] truncate">
                     {fileName ? `Loaded: ${fileName}` : 'Upload a .json canvas file or paste JSON below'}
                   </span>
@@ -343,12 +338,13 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                     onClick={() => fileInputRef.current?.click()}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] transition-all"
                   >
-                    <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <Upload className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                     <span>Choose .json File</span>
                   </button>
                   <input
                     ref={fileInputRef}
                     type="file"
+                    aria-label="Choose .json canvas file"
                     accept=".json,application/json"
                     onChange={handleFileChange}
                     className="hidden"
@@ -357,21 +353,25 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
               </div>
 
               {/* Raw JSON Paste Input */}
-              <div>
-                <label className="block text-xs font-bold text-[var(--text-secondary)] mb-1.5">
-                  Canvas JSON Payload
-                </label>
-                <textarea
-                  value={rawJson}
-                  onChange={(e) => {
-                    setRawJson(e.target.value);
-                    if (!e.target.value) setFileName(null);
-                  }}
-                  placeholder='{"schemaVersion":1,"app":"BingeLog","canvas":{"name":"Marvel Cinematic Universe","nodes":[...],"edges":[...]}}'
-                  rows={7}
-                  className="w-full p-3 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs font-mono text-[var(--text-primary)] resize-y"
-                />
-              </div>
+              <FormField
+                label="Canvas JSON Payload"
+                labelClassName="block text-xs font-bold text-[var(--text-secondary)] mb-1.5"
+                wrapperClassName=""
+              >
+                {(id) => (
+                  <textarea
+                    id={id}
+                    value={rawJson}
+                    onChange={(e) => {
+                      setRawJson(e.target.value);
+                      if (!e.target.value) setFileName(null);
+                    }}
+                    placeholder='{"schemaVersion":1,"app":"BingeLog","canvas":{"name":"Marvel Cinematic Universe","nodes":[...],"edges":[...]}}'
+                    rows={7}
+                    className="w-full p-3 rounded-2xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs font-mono text-[var(--text-primary)] resize-y"
+                  />
+                )}
+              </FormField>
 
               {/* Error Banner */}
               {error && (
@@ -386,13 +386,14 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
               {/* Saved Board Filter & Quick Select Controls */}
               <div className="space-y-2">
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     type="text"
+                    aria-label="Filter saved boards by universe or bridge title"
                     value={savedSearch}
                     onChange={(e) => setSavedSearch(e.target.value)}
                     placeholder="Filter saved boards by universe or bridge title (e.g. Deadpool)..."
-                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)]"
+                    className="w-full pl-8 pr-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)]"
                   />
                 </div>
 
@@ -463,7 +464,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                           ) : (
                             <Square className="w-4 h-4 text-[var(--text-secondary)] shrink-0" />
                           )}
@@ -511,7 +512,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                     <p className="text-xs text-[var(--text-secondary)] mt-1">{previewCounts.description}</p>
                   )}
                 </div>
-                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] shrink-0">
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[var(--accent)]/15 text-[var(--accent-text)] shrink-0">
                   {previewCounts.totalNodes} nodes • {previewCounts.edges} links
                 </span>
               </div>
@@ -567,7 +568,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                     <span className="text-[var(--text-secondary)]">
                       If merged into <strong className="text-[var(--text-primary)]">{activeCanvasName}</strong>:
                     </span>
-                    <span className="font-bold text-[var(--accent)]">
+                    <span className="font-bold text-[var(--accent-text)]">
                       +{previewCounts.mergeStats.addedNodes} new • {previewCounts.mergeStats.mergedBridgeNodes} crossover bridge{previewCounts.mergeStats.mergedBridgeNodes === 1 ? '' : 's'}
                     </span>
                   </div>
@@ -584,7 +585,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                       type="checkbox"
                       checked={autoLayoutOnMerge}
                       onChange={(e) => setAutoLayoutOnMerge(e.target.checked)}
-                      className="rounded border-[var(--border-light)] accent-[var(--accent)]"
+                      className="rounded border-[var(--input-border)] accent-[var(--accent)]"
                     />
                     <span>Auto-arrange timeline layout after merging</span>
                   </label>
@@ -611,7 +612,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
               onClick={handleNewBoard}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:pointer-events-none border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] transition-all"
             >
-              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span>Import as New Board</span>
             </button>
           )}
@@ -620,7 +621,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
             type="button"
             disabled={!canMerge}
             onClick={handleMerge}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
           >
             <GitMerge className="w-3.5 h-3.5" />
             <span>
@@ -630,7 +631,6 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
             </span>
           </button>
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 };

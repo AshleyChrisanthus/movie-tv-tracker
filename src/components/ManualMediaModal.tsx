@@ -1,9 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import { X, Film, Tv, Save, AlertCircle, Eye, BookOpen, Headphones, Pin } from 'lucide-react';
 import { saveMediaItem, getAllMedia, type EpisodeInput } from '../db';
 import type { MediaItem, MediaType, MediaStatus, RatingScale } from '../types';
 import { normalizeRating, denormalizeRating, RATING_SCALE_CONFIG } from '../utils/rating';
 import { secondsToHoursMinutes, hoursMinutesToSeconds, isAudiobookItem } from '../utils/audioDuration';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
+import { SelectField } from './ui/SelectField';
 
 export interface ManualMediaModalProps {
   isOpen: boolean;
@@ -24,6 +28,7 @@ export default function ManualMediaModal({
   initialData = null,
   ratingScale = '10'
 }: ManualMediaModalProps): React.JSX.Element | null {
+  const titleId = useId();
   const item = initialItem || initialData || null;
   const isEditing = !!item;
 
@@ -82,18 +87,6 @@ export default function ManualMediaModal({
       setIsPinned(Boolean(item?.isPinned));
     }
   }, [isOpen, item?.id, item?.isPinned]);
-
-  // Handle Escape key to close modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -193,38 +186,37 @@ export default function ManualMediaModal({
   };
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto"
     >
-      <div className="relative w-full max-w-xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto">
-        
-        {/* Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)]">
-              {type === 'tv' ? <Tv className="w-5 h-5" /> : type === 'book' ? <BookOpen className="w-5 h-5" /> : <Film className="w-5 h-5" />}
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">
-                {isEditing ? 'Edit Media Details' : 'Add Custom Entry'}
-              </h2>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Manually record books, web series, indie movies, or personal entries
-              </p>
-            </div>
+      {/* Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
+            {type === 'tv' ? <Tv className="w-5 h-5" aria-hidden="true" /> : type === 'book' ? <BookOpen className="w-5 h-5" aria-hidden="true" /> : <Film className="w-5 h-5" aria-hidden="true" />}
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">
+              {isEditing ? 'Edit Media Details' : 'Add Custom Entry'}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Manually record books, web series, indie movies, or personal entries
+            </p>
+          </div>
         </div>
+
+        <IconButton
+          label="Close custom entry modal"
+          onClick={onClose}
+          className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
@@ -236,7 +228,7 @@ export default function ManualMediaModal({
               onClick={() => setType('tv')}
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
                 type === 'tv'
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -248,7 +240,7 @@ export default function ManualMediaModal({
               onClick={() => setType('movie')}
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
                 type === 'movie'
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -260,7 +252,7 @@ export default function ManualMediaModal({
               onClick={() => setType('book')}
               className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
                 type === 'book'
-                  ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -271,28 +263,32 @@ export default function ManualMediaModal({
 
           {/* Title & Year */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Title *</label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Critical Role, Local Indie Film..."
-                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)]"
-              />
-            </div>
+            <FormField label="Title *" wrapperClassName="sm:col-span-3">
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Critical Role, Local Indie Film..."
+                  className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+                />
+              )}
+            </FormField>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Year</label>
-              <input
-                type="text"
-                value={year}
-                onChange={(e) => setYear(e.target.value)}
-                placeholder="2026"
-                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)]"
-              />
-            </div>
+            <FormField label="Year" wrapperClassName="">
+              {(id) => (
+                <input
+                  id={id}
+                  type="text"
+                  value={year}
+                  onChange={(e) => setYear(e.target.value)}
+                  placeholder="2026"
+                  className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+                />
+              )}
+            </FormField>
           </div>
 
           {/* Duplicate Warning Banner */}
@@ -326,11 +322,11 @@ export default function ManualMediaModal({
           {/* Status & Rating */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Status</label>
-              <select
+              <SelectField
+                label="Status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as MediaStatus)}
-                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)] cursor-pointer"
+                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] cursor-pointer"
               >
                 {type === 'book' ? (
                   <>
@@ -349,48 +345,49 @@ export default function ManualMediaModal({
                     <option value="dropped" className="bg-[var(--card-bg)]">Dropped</option>
                   </>
                 )}
-              </select>
+              </SelectField>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Rating (/{activeScale})
-              </label>
-              <div className="flex items-center bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2 py-1.5 focus-within:border-[var(--input-focus)] transition-all">
-                <input
-                  type="number"
-                  min="0"
-                  max={RATING_SCALE_CONFIG[activeScale].max}
-                  step={RATING_SCALE_CONFIG[activeScale].step}
-                  placeholder="Unrated"
-                  value={ratingInput}
-                  onChange={(e) => setRatingInput(e.target.value)}
-                  className="w-full bg-transparent text-xs text-amber-300 placeholder-[var(--text-secondary)] focus:outline-none"
-                />
-                <select
-                  value={activeScale}
-                  onChange={(e) => {
-                    const newScale = e.target.value as RatingScale;
-                    const norm = normalizeRating(ratingInput, activeScale);
-                    setActiveScale(newScale);
-                    const denorm = denormalizeRating(norm, newScale);
-                    setRatingInput(denorm !== null ? String(denorm) : '');
-                  }}
-                  className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] focus:outline-none cursor-pointer border-l border-[var(--border-light)] pl-1.5"
-                  title="Switch rating scale"
-                >
-                  <option value="10" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 10</option>
-                  <option value="5" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 5</option>
-                  <option value="100" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 100</option>
-                </select>
-              </div>
-            </div>
+            <FormField label={`Rating (/${activeScale})`} wrapperClassName="">
+              {(id) => (
+                <div className="flex items-center bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2 py-1.5 focus-within:border-[var(--input-focus)] transition-all focus-ring-within">
+                  <input
+                    id={id}
+                    type="number"
+                    min="0"
+                    max={RATING_SCALE_CONFIG[activeScale].max}
+                    step={RATING_SCALE_CONFIG[activeScale].step}
+                    placeholder="Unrated"
+                    value={ratingInput}
+                    onChange={(e) => setRatingInput(e.target.value)}
+                    className="w-full bg-transparent text-xs text-amber-300 placeholder-[var(--text-secondary)]"
+                  />
+                  <select
+                    aria-label="Rating scale"
+                    value={activeScale}
+                    onChange={(e) => {
+                      const newScale = e.target.value as RatingScale;
+                      const norm = normalizeRating(ratingInput, activeScale);
+                      setActiveScale(newScale);
+                      const denorm = denormalizeRating(norm, newScale);
+                      setRatingInput(denorm !== null ? String(denorm) : '');
+                    }}
+                    className="bg-transparent text-[11px] font-bold text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer border-l border-[var(--border-light)] pl-1.5"
+                    title="Switch rating scale"
+                  >
+                    <option value="10" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 10</option>
+                    <option value="5" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 5</option>
+                    <option value="100" className="bg-[var(--card-bg)] text-[var(--text-primary)]">/ 100</option>
+                  </select>
+                </div>
+              )}
+            </FormField>
           </div>
 
           {/* TV Shows: Seasons & Episodes generator */}
           {type === 'tv' && (
             <div className="p-3.5 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
-              <span className="text-xs font-bold text-[var(--accent)] block">
+              <span className="text-xs font-bold text-[var(--accent-text)] block">
                 Seasons & Episode Structure
               </span>
               <div className="grid grid-cols-2 gap-3">
@@ -402,7 +399,7 @@ export default function ManualMediaModal({
                     max="50"
                     value={seasonCount}
                     onChange={(e) => setSeasonCount(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                   />
                 </div>
                 <div>
@@ -413,7 +410,7 @@ export default function ManualMediaModal({
                     max="100"
                     value={episodesPerSeason}
                     onChange={(e) => setEpisodesPerSeason(e.target.value)}
-                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                   />
                 </div>
               </div>
@@ -426,7 +423,7 @@ export default function ManualMediaModal({
           {/* Movie Runtime (Issue #60) */}
           {type === 'movie' && (
             <div className="p-3.5 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-2">
-              <span className="text-xs font-bold text-[var(--accent)] block">
+              <span className="text-xs font-bold text-[var(--accent-text)] block">
                 Movie Runtime (Optional)
               </span>
               <div className="grid grid-cols-2 gap-3">
@@ -440,7 +437,7 @@ export default function ManualMediaModal({
                       value={movieHours}
                       onChange={(e) => setMovieHours(e.target.value)}
                       placeholder="2"
-                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                     />
                     <span className="text-xs text-[var(--text-secondary)] font-medium">h</span>
                   </div>
@@ -455,7 +452,7 @@ export default function ManualMediaModal({
                       value={movieMinutes}
                       onChange={(e) => setMovieMinutes(e.target.value)}
                       placeholder="30"
-                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                     />
                     <span className="text-xs text-[var(--text-secondary)] font-medium">m</span>
                   </div>
@@ -467,7 +464,7 @@ export default function ManualMediaModal({
           {/* Book Structure & Progress Options */}
           {type === 'book' && (
             <div className="p-3.5 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
-              <span className="text-xs font-bold text-[var(--accent)] block">
+              <span className="text-xs font-bold text-[var(--accent-text)] block">
                 Book Information & Tracking Mode
               </span>
 
@@ -479,7 +476,7 @@ export default function ManualMediaModal({
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
                     placeholder="e.g. Brandon Sanderson"
-                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                   />
                 </div>
                 <div>
@@ -493,7 +490,7 @@ export default function ManualMediaModal({
                         setProgressMode('time');
                       }
                     }}
-                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                   >
                     <option value="Paperback">Paperback</option>
                     <option value="Hardcover">Hardcover</option>
@@ -511,7 +508,7 @@ export default function ManualMediaModal({
                     value={narrator}
                     onChange={(e) => setNarrator(e.target.value)}
                     placeholder="e.g. Michael Kramer, Kate Reading"
-                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                   />
                 </div>
                 <div>
@@ -521,7 +518,7 @@ export default function ManualMediaModal({
                     value={isbn}
                     onChange={(e) => setIsbn(e.target.value)}
                     placeholder="e.g. 9780765326355"
-                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)] font-mono"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] font-mono"
                   />
                 </div>
               </div>
@@ -534,7 +531,7 @@ export default function ManualMediaModal({
                     onClick={() => setProgressMode('pages')}
                     className={`py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                       progressMode === 'pages'
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                         : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)]'
                     }`}
                   >
@@ -545,7 +542,7 @@ export default function ManualMediaModal({
                     onClick={() => setProgressMode('chapters')}
                     className={`py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                       progressMode === 'chapters'
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                         : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)]'
                     }`}
                   >
@@ -556,7 +553,7 @@ export default function ManualMediaModal({
                     onClick={() => setProgressMode('time')}
                     className={`py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                       progressMode === 'time'
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                         : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)]'
                     }`}
                   >
@@ -574,7 +571,7 @@ export default function ManualMediaModal({
                       min="0"
                       value={currentPage}
                       onChange={(e) => setCurrentPage(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                     />
                   </div>
                   <div>
@@ -584,7 +581,7 @@ export default function ManualMediaModal({
                       min="0"
                       value={totalPages}
                       onChange={(e) => setTotalPages(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                     />
                   </div>
                 </div>
@@ -599,7 +596,7 @@ export default function ManualMediaModal({
                       min="0"
                       value={currentChapter}
                       onChange={(e) => setCurrentChapter(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                     />
                   </div>
                   <div>
@@ -609,7 +606,7 @@ export default function ManualMediaModal({
                       min="0"
                       value={totalChapters}
                       onChange={(e) => setTotalChapters(e.target.value)}
-                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                      className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                     />
                   </div>
                 </div>
@@ -627,7 +624,7 @@ export default function ManualMediaModal({
                           value={audioHours}
                           onChange={(e) => setAudioHours(e.target.value)}
                           placeholder="0"
-                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                         />
                         <span className="text-xs text-[var(--text-secondary)] font-medium">h</span>
                         <input
@@ -637,7 +634,7 @@ export default function ManualMediaModal({
                           value={audioMinutes}
                           onChange={(e) => setAudioMinutes(e.target.value)}
                           placeholder="0"
-                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                         />
                         <span className="text-xs text-[var(--text-secondary)] font-medium">m</span>
                       </div>
@@ -651,7 +648,7 @@ export default function ManualMediaModal({
                           value={audioTotalHours}
                           onChange={(e) => setAudioTotalHours(e.target.value)}
                           placeholder="0"
-                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                         />
                         <span className="text-xs text-[var(--text-secondary)] font-medium">h</span>
                         <input
@@ -661,7 +658,7 @@ export default function ManualMediaModal({
                           value={audioTotalMinutes}
                           onChange={(e) => setAudioTotalMinutes(e.target.value)}
                           placeholder="0"
-                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)]"
+                          className="w-full px-2 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-center text-[var(--text-primary)] focus:border-[var(--input-focus)]"
                         />
                         <span className="text-xs text-[var(--text-secondary)] font-medium">m</span>
                       </div>
@@ -673,30 +670,32 @@ export default function ManualMediaModal({
           )}
 
           {/* Poster URL (Optional) */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Poster Image URL (Optional)
-            </label>
-            <input
-              type="url"
-              value={posterUrl}
-              onChange={(e) => setPosterUrl(e.target.value)}
-              placeholder="https://example.com/poster.jpg"
-              className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)]"
-            />
-          </div>
+          <FormField label="Poster Image URL (Optional)" wrapperClassName="">
+            {(id) => (
+              <input
+                id={id}
+                type="url"
+                value={posterUrl}
+                onChange={(e) => setPosterUrl(e.target.value)}
+                placeholder="https://example.com/poster.jpg"
+                className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+              />
+            )}
+          </FormField>
 
           {/* Overview */}
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">Overview / Description</label>
-            <textarea
-              rows={3}
-              value={overview}
-              onChange={(e) => setOverview(e.target.value)}
-              placeholder="Synopsis, premise, or personal description..."
-              className="w-full p-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)]"
-            />
-          </div>
+          <FormField label="Overview / Description" wrapperClassName="">
+            {(id) => (
+              <textarea
+                id={id}
+                rows={3}
+                value={overview}
+                onChange={(e) => setOverview(e.target.value)}
+                placeholder="Synopsis, premise, or personal description..."
+                className="w-full p-3 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)]"
+              />
+            )}
+          </FormField>
 
           {/* Footer Submit */}
           <div className="flex items-center justify-between flex-wrap gap-2 pt-3 border-t border-[var(--border-light)]">
@@ -706,7 +705,7 @@ export default function ManualMediaModal({
               onClick={() => setIsPinned(prev => !prev)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer active:scale-95 ${
                 isPinned
-                  ? 'bg-[var(--accent)] text-white border border-[var(--accent)] shadow-sm shadow-[var(--accent)]/25'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border border-[var(--accent)] shadow-sm shadow-[var(--accent)]/25'
                   : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
               }`}
               title={isPinned ? 'Pinned to top of library' : 'Pin to top of library when saved'}
@@ -726,7 +725,7 @@ export default function ManualMediaModal({
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
               >
                 <Save className="w-4 h-4" />
                 <span>{isSubmitting ? 'Saving...' : isEditing ? 'Save Changes' : 'Add to Library'}</span>
@@ -735,8 +734,6 @@ export default function ManualMediaModal({
           </div>
 
         </form>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

@@ -206,7 +206,7 @@ export default function MobileUpcomingView({
       {/* Header View Banner */}
       <div className="flex items-center justify-between pt-1 pb-2 border-b border-[var(--border-light)]">
         <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent)]">
+          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 border border-[var(--accent)]/30 flex items-center justify-center text-[var(--accent-text)]">
             <Calendar className="w-4 h-4" />
           </div>
           <div>
@@ -223,7 +223,7 @@ export default function MobileUpcomingView({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Title</span>
@@ -250,7 +250,7 @@ export default function MobileUpcomingView({
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all active:scale-95 cursor-pointer ${
                 isActive
-                  ? 'bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30'
                   : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border border-[var(--border-light)] hover:text-[var(--text-primary)]'
               }`}
             >
@@ -263,7 +263,7 @@ export default function MobileUpcomingView({
       {/* Empty State */}
       {filteredList.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 px-4 text-center rounded-3xl bg-[var(--card-bg)] border border-[var(--border-light)] shadow-sm my-4">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 text-[var(--accent)] flex items-center justify-center mb-3">
+          <div className="w-14 h-14 rounded-2xl bg-[var(--accent)]/10 text-[var(--accent-text)] flex items-center justify-center mb-3">
             <Sparkles className="w-7 h-7" />
           </div>
           <h2 className="text-base font-bold text-[var(--text-primary)] mb-1">
@@ -280,7 +280,7 @@ export default function MobileUpcomingView({
               <button
                 type="button"
                 onClick={() => onUpcomingFilterChange('show_all')}
-                className="w-full py-2.5 rounded-xl bg-[var(--accent)] text-white text-xs font-bold shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer"
               >
                 View All Upcoming
               </button>
@@ -346,7 +346,7 @@ export default function MobileUpcomingView({
                       <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
                         <div>
                           <div className="flex items-start justify-between gap-1 mb-0.5">
-                            <h3 className="font-extrabold text-xs text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors">
+                            <h3 className="font-extrabold text-xs text-[var(--text-primary)] truncate group-hover:text-[var(--accent-text)] transition-colors">
                               {p.item.title}
                             </h3>
                             {rating && (
@@ -358,7 +358,7 @@ export default function MobileUpcomingView({
                           </div>
 
                           <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] mb-1.5">
-                            <span className="font-semibold text-[var(--accent)]">{p.subtitle}</span>
+                            <span className="font-semibold text-[var(--accent-text)]">{p.subtitle}</span>
                             <span>•</span>
                             <span>{p.formattedDate}</span>
                           </div>
@@ -425,7 +425,7 @@ export default function MobileUpcomingView({
                       {/* Middle: Details */}
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <h3 className="font-bold text-xs text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors">
+                          <h3 className="font-bold text-xs text-[var(--text-primary)] truncate group-hover:text-[var(--accent-text)] transition-colors">
                             {p.item.title}
                           </h3>
                           {rating && (
@@ -437,7 +437,7 @@ export default function MobileUpcomingView({
                         </div>
 
                         <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                          <span className="font-medium text-[var(--accent)]">{p.subtitle}</span>
+                          <span className="font-medium text-[var(--accent-text)]">{p.subtitle}</span>
                           {' • '}
                           <span>{p.formattedDate}</span>
                         </p>
@@ -461,11 +461,11 @@ export default function MobileUpcomingView({
           {laterItems.length > 0 && (
             <section className="flex flex-col gap-2.5">
               <div className="flex items-center gap-1.5 pb-1">
-                <Calendar className="w-4 h-4 text-[var(--accent)]" />
+                <Calendar className="w-4 h-4 text-[var(--accent-text)]" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                   Later & Coming Soon
                 </h2>
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-[var(--accent)]/15 text-[var(--accent)] border border-[var(--accent)]/30">
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full bg-[var(--accent)]/15 text-[var(--accent-text)] border border-[var(--accent)]/30">
                   {laterItems.length}
                 </span>
               </div>
@@ -499,7 +499,7 @@ export default function MobileUpcomingView({
 
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between gap-1 mb-0.5">
-                          <h3 className="font-bold text-xs text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors">
+                          <h3 className="font-bold text-xs text-[var(--text-primary)] truncate group-hover:text-[var(--accent-text)] transition-colors">
                             {p.item.title}
                           </h3>
                           {rating && (
@@ -511,7 +511,7 @@ export default function MobileUpcomingView({
                         </div>
 
                         <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                          <span className="font-medium text-[var(--accent)]">{p.subtitle}</span>
+                          <span className="font-medium text-[var(--accent-text)]">{p.subtitle}</span>
                           {' • '}
                           <span>{p.formattedDate}</span>
                         </p>

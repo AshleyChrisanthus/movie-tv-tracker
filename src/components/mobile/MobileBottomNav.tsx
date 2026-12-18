@@ -81,7 +81,9 @@ export default function MobileBottomNav({
   return (
     <nav
       className={`fixed bottom-0 inset-x-0 z-40 md:hidden bg-[#0d0d0f]/90 dark:bg-[#0d0d0f]/90 bg-opacity-90 backdrop-blur-2xl border-t border-[var(--border-light)] pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-1.5 select-none transition-all duration-[250ms] [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] ${
-        isHidden ? 'nav-hidden translate-y-[120%] opacity-0 pointer-events-none' : 'translate-y-0 opacity-100'
+        isHidden
+          ? 'nav-hidden translate-y-[120%] opacity-0 pointer-events-none focus-within:translate-y-0 focus-within:opacity-100 focus-within:pointer-events-auto'
+          : 'translate-y-0 opacity-100'
       }`}
       style={{
         transition: 'transform 250ms cubic-bezier(0.22, 1, 0.36, 1), opacity 250ms cubic-bezier(0.22, 1, 0.36, 1)'
@@ -92,6 +94,7 @@ export default function MobileBottomNav({
         {/* 1. Library Item */}
         <button
           type="button"
+          aria-current={isLibraryActive ? 'page' : undefined}
           onClick={() => {
             onSelectTab('library');
             if (isUpcomingActive && onToggleUpcoming) {
@@ -100,25 +103,26 @@ export default function MobileBottomNav({
           }}
           className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all active:scale-95 cursor-pointer ${
             isLibraryActive
-              ? 'text-[var(--accent)] font-bold'
+              ? 'text-[var(--accent-text)] font-bold'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Film className="w-5 h-5" />
+          <Film className="w-5 h-5" aria-hidden="true" />
           <span className="text-[10px] tracking-tight">Library</span>
         </button>
 
         {/* 2. Graph / Canvas Item */}
         <button
           type="button"
+          aria-current={isCanvasActive ? 'page' : undefined}
           onClick={() => onSelectTab('canvas')}
           className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 transition-all active:scale-95 cursor-pointer ${
             isCanvasActive
-              ? 'text-[var(--accent)] font-bold'
+              ? 'text-[var(--accent-text)] font-bold'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Network className="w-5 h-5" />
+          <Network className="w-5 h-5" aria-hidden="true" />
           <span className="text-[10px] tracking-tight">Graph</span>
         </button>
 
@@ -127,17 +131,18 @@ export default function MobileBottomNav({
           <button
             type="button"
             onClick={onOpenSearch}
-            className="w-[52px] h-[52px] rounded-full bg-[var(--accent)] text-white flex items-center justify-center shadow-lg shadow-[var(--accent)]/50 border-4 border-[var(--bg-primary)] active:scale-90 hover:brightness-110 transition-all cursor-pointer ring-2 ring-[var(--accent)]/20"
+            className="w-[52px] h-[52px] rounded-full bg-[var(--accent)] text-[var(--accent-fg)] flex items-center justify-center shadow-lg shadow-[var(--accent)]/50 border-4 border-[var(--bg-primary)] active:scale-90 hover:brightness-110 transition-all cursor-pointer ring-2 ring-[var(--accent)]/20"
             title="Search and Add Media"
             aria-label="Add Media"
           >
-            <Plus className="w-6 h-6 stroke-[2.5]" />
+            <Plus className="w-6 h-6 stroke-[2.5]" aria-hidden="true" />
           </button>
         </div>
 
         {/* 4. Upcoming Releases Item */}
         <button
           type="button"
+          aria-current={isUpcomingTabActive ? 'page' : undefined}
           onClick={() => {
             onSelectTab('upcoming');
             if (!isUpcomingActive && onToggleUpcoming) {
@@ -146,12 +151,12 @@ export default function MobileBottomNav({
           }}
           className={`flex-1 flex flex-col items-center justify-center gap-1 py-1 relative transition-all active:scale-95 cursor-pointer ${
             isUpcomingTabActive
-              ? 'text-[var(--accent)] font-bold'
+              ? 'text-[var(--accent-text)] font-bold'
               : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
           <div className="relative">
-            <Calendar className="w-5 h-5" />
+            <Calendar className="w-5 h-5" aria-hidden="true" />
             {upcomingCount > 0 && (
               <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-[var(--accent)] ring-2 ring-[#0d0d0f]" />
             )}

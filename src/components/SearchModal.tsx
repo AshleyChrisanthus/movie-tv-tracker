@@ -6,6 +6,8 @@ import { isEpisodeAired } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { formatAudioDuration, isAudiobookItem } from '../utils/audioDuration';
 import type { MediaItem, MediaSearchResult, MediaStatus, WatchedStatus, BookSearchProvider, AudiobookSearchProvider, BookEdition, FallbackNotice } from '../types';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
 
 export interface SearchModalProps {
   isOpen: boolean;
@@ -71,19 +73,6 @@ export default function SearchModal({
       setPinOnAdd(false);
     }
   }, [isOpen, initialQuery, initialTypeTab]);
-
-  // Handle Escape key to exit search mode
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   // Debounced search with asynchronous streaming
   useEffect(() => {
@@ -337,51 +326,51 @@ export default function SearchModal({
   if (!isOpen) return null;
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-20 px-3 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      ariaLabel="Search movies, TV shows, and books"
+      initialFocusRef={inputRef}
+      backdropClassName="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-20 px-3 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
     >
-      <div className="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
-        
-        {/* Search Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center gap-3">
-          <Search className="w-5 h-5 text-[var(--accent)] shrink-0" />
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Type a movie or TV show name (e.g. Breaking Bad, Dune)..."
-            className="flex-1 bg-transparent text-sm sm:text-base text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none"
-          />
-          {query && (
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                // Prevent button click from stealing focus away from input
-                e.preventDefault();
-              }}
-              onClick={() => {
-                setQuery('');
-                inputRef.current?.focus();
-              }}
-              className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
-              title="Clear search"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex items-center justify-center px-2 py-1 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs font-mono border border-[var(--border-light)] cursor-pointer select-none"
-            title="Press ESC to exit"
+      {/* Search Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center gap-3 focus-ring-within">
+        <Search className="w-5 h-5 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+        <input
+          ref={inputRef}
+          type="text"
+          aria-label="Search movies, TV shows, or books"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Type a movie or TV show name (e.g. Breaking Bad, Dune)..."
+          className="flex-1 bg-transparent text-sm sm:text-base text-[var(--text-primary)] placeholder-[var(--text-secondary)]"
+        />
+        {query && (
+          <IconButton
+            label="Clear search query"
+            onMouseDown={(e) => {
+              // Prevent button click from stealing focus away from input
+              e.preventDefault();
+            }}
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
+            className="p-1 rounded text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
           >
-            <kbd className="text-[10px] font-semibold tracking-wider uppercase">ESC</kbd>
-          </button>
-        </div>
+            <X className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
+        )}
+        <IconButton
+          label="Close search modal"
+          title="Press ESC to exit"
+          onClick={onClose}
+          className="flex items-center justify-center px-2 py-1 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all text-xs font-mono border border-[var(--border-light)] cursor-pointer select-none"
+        >
+          <kbd className="text-[10px] font-semibold tracking-wider uppercase">ESC</kbd>
+        </IconButton>
+      </div>
 
         {/* Provider Indicator Banner */}
         <div className="px-4 py-2 bg-[var(--bg-secondary)] border-b border-[var(--border-light)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
@@ -401,7 +390,7 @@ export default function SearchModal({
                 onClose();
                 if (onOpenSettings) onOpenSettings();
               }}
-              className="text-[var(--accent)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline"
+              className="text-[var(--accent-text)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline"
             >
               <Key className="w-3 h-3" />
               <span>Add TMDB Key</span>
@@ -425,7 +414,7 @@ export default function SearchModal({
                 onClick={() => setSearchTypeTab(tab.key as 'all' | 'tv' | 'movie' | 'book' | 'audiobook')}
                 className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   searchTypeTab === tab.key
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
                 }`}
               >
@@ -442,7 +431,7 @@ export default function SearchModal({
               onClick={() => setPinOnAdd(prev => !prev)}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer active:scale-95 ${
                 pinOnAdd
-                  ? 'bg-[var(--accent)] text-white border border-[var(--accent)] shadow-sm'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border border-[var(--accent)] shadow-sm'
                   : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
               }`}
               title={
@@ -463,7 +452,7 @@ export default function SearchModal({
                   onClick={() => setBookProvider('openlibrary')}
                   className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
                     bookProvider === 'openlibrary'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title="Open Library (Default - Structured Works & Editions)"
@@ -475,7 +464,7 @@ export default function SearchModal({
                   onClick={() => setBookProvider('googlebooks')}
                   className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
                     bookProvider === 'googlebooks'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title="Google Books (Alternative Book Search)"
@@ -487,7 +476,7 @@ export default function SearchModal({
                   onClick={() => setBookProvider('applebooks')}
                   className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
                     bookProvider === 'applebooks'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title="Apple Books (Digital eBooks - Zero Keys Required)"
@@ -505,7 +494,7 @@ export default function SearchModal({
                   onClick={() => setAudiobookProvider('itunes')}
                   className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
                     audiobookProvider === 'itunes'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title="Apple Books / iTunes (Default - Global Audiobooks Catalog)"
@@ -517,7 +506,7 @@ export default function SearchModal({
                   onClick={() => setAudiobookProvider('openlibrary')}
                   className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer flex items-center gap-1 ${
                     audiobookProvider === 'openlibrary'
-                      ? 'bg-[var(--accent)] text-white shadow-xs'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                   title="Open Library (Audio Editions & Records)"
@@ -528,7 +517,7 @@ export default function SearchModal({
             )}
 
             {isSearchingBooks && (
-              <div className="flex items-center gap-1.5 text-[11px] text-[var(--accent)] font-medium">
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--accent-text)] font-medium">
                 <Loader2 className="w-3 h-3 animate-spin" />
                 <span>{searchTypeTab === 'audiobook' ? 'Fetching audiobooks...' : 'Fetching books...'}</span>
               </div>
@@ -578,7 +567,7 @@ export default function SearchModal({
         <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
           {isSearching && results.length === 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-[var(--text-secondary)] gap-2">
-              <Loader2 className="w-6 h-6 animate-spin text-[var(--accent)]" />
+              <Loader2 className="w-6 h-6 animate-spin text-[var(--accent-text)]" />
               <span className="text-xs">Searching for titles...</span>
             </div>
           )}
@@ -592,7 +581,7 @@ export default function SearchModal({
                 <button
                   type="button"
                   onClick={() => setBookProvider('openlibrary')}
-                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
+                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent-text)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>Search Open Library instead?</span>
@@ -602,7 +591,7 @@ export default function SearchModal({
                 <button
                   type="button"
                   onClick={() => setBookProvider('applebooks')}
-                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
+                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent-text)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>Search Apple Books (eBooks) instead?</span>
@@ -612,7 +601,7 @@ export default function SearchModal({
                 <button
                   type="button"
                   onClick={() => setAudiobookProvider('openlibrary')}
-                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent)] hover:text-white border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
+                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[var(--accent)]/15 hover:bg-[var(--accent)] text-[var(--accent-text)] hover:text-[var(--accent-fg)] border border-[var(--accent)]/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
                 >
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>Search Open Library Audiobooks instead?</span>
@@ -692,7 +681,7 @@ export default function SearchModal({
                   {/* Info */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                      <span className="font-bold text-sm text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors truncate">
+                      <span className="font-bold text-sm text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors truncate">
                         {item.title}
                       </span>
                       <span className="text-xs text-[var(--text-secondary)] font-mono">
@@ -767,7 +756,7 @@ export default function SearchModal({
                           title={existingMatch.isPinned ? 'Pinned in library — click to unpin' : 'Pin to top of library'}
                           className={`p-1.5 rounded-lg border text-xs transition-all active:scale-95 disabled:opacity-50 cursor-pointer ${
                             existingMatch.isPinned
-                              ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                              ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                               : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                           }`}
                         >
@@ -801,7 +790,7 @@ export default function SearchModal({
                           type="button"
                           onClick={() => handleAddMedia(item, 'watching')}
                           disabled={isAdding}
-                          className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1 shadow-sm"
+                          className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1 shadow-sm"
                           title={isAudio ? "Add to Currently Listening" : isBook ? "Add as Currently Reading" : "Add directly to Watching"}
                         >
                           {isAdding ? (
@@ -844,7 +833,7 @@ export default function SearchModal({
                     <button
                       type="button"
                       onClick={() => handleToggleEditions(item)}
-                      className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                      className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
                     >
                       <BookOpen className="w-3 h-3" />
                       <span>
@@ -864,6 +853,7 @@ export default function SearchModal({
                               <Search className="w-3 h-3 absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
                               <input
                                 type="text"
+                                aria-label={`Filter editions or lookup ISBN for ${item.title}`}
                                 value={editionFilters[workId] || ''}
                                 onChange={(e) => {
                                   const val = e.target.value;
@@ -877,11 +867,11 @@ export default function SearchModal({
                                   }
                                 }}
                                 placeholder="Filter editions or lookup ISBN (e.g. 9780441172719)..."
-                                className="w-full pl-7 pr-6 py-1 text-xs bg-[var(--bg-secondary)] border border-[var(--border-light)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--accent)]"
+                                className="w-full pl-7 pr-6 py-1 text-xs bg-[var(--bg-secondary)] border border-[var(--input-border)] rounded-lg text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
                               />
                               {editionFilters[workId] && (
-                                <button
-                                  type="button"
+                                <IconButton
+                                  label="Clear edition filter"
                                   onClick={() => {
                                     setEditionFilters(prev => ({ ...prev, [workId]: '' }));
                                     setIsbnLookupNoticeWorkId(prev => ({ ...prev, [workId]: null }));
@@ -889,14 +879,14 @@ export default function SearchModal({
                                   className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200 text-xs cursor-pointer"
                                 >
                                   ✕
-                                </button>
+                                </IconButton>
                               )}
                             </div>
                             <button
                               type="button"
                               onClick={() => handleLookupIsbnForWork(item)}
                               disabled={isLookingUpIsbnWorkId === workId || !(editionFilters[workId] || '').trim()}
-                              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-[10px] font-semibold transition-all disabled:opacity-40 flex items-center gap-1 shrink-0 cursor-pointer shadow-xs"
+                              className="px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-[10px] font-semibold transition-all disabled:opacity-40 flex items-center gap-1 shrink-0 cursor-pointer shadow-xs"
                               title="Directly fetch edition by ISBN if not in initial list"
                             >
                               {isLookingUpIsbnWorkId === workId ? <Loader2 className="w-3 h-3 animate-spin" /> : <Search className="w-3 h-3" />}
@@ -916,7 +906,7 @@ export default function SearchModal({
 
                         {isLoadingEditions && (
                           <div className="flex items-center gap-2 py-3 text-xs text-[var(--text-secondary)]">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--accent-text)]" />
                             <span>Fetching editions from Open Library...</span>
                           </div>
                         )}
@@ -944,7 +934,7 @@ export default function SearchModal({
                                     {ed.coverUrl ? (
                                       <img src={ed.coverUrl} alt={ed.title} className="w-full h-full object-cover" />
                                     ) : (
-                                      <div className="w-full h-full flex items-center justify-center text-zinc-500">
+                                      <div className="w-full h-full flex items-center justify-center text-[var(--text-tertiary)]">
                                         {ed.physicalFormat === 'Audiobook' ? <Headphones className="w-3.5 h-3.5" /> : <BookOpen className="w-3.5 h-3.5" />}
                                       </div>
                                     )}
@@ -954,7 +944,7 @@ export default function SearchModal({
                                       <span className="font-semibold text-[var(--text-primary)] truncate max-w-[200px] sm:max-w-xs">
                                         {ed.title}
                                       </span>
-                                      <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[var(--accent)]/15 text-[var(--accent)] capitalize flex items-center gap-1">
+                                      <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[var(--accent)]/15 text-[var(--accent-text)] capitalize flex items-center gap-1">
                                         {ed.physicalFormat === 'Audiobook' && <Headphones className="w-2.5 h-2.5" />}
                                         {ed.physicalFormat || 'Edition'}
                                       </span>
@@ -974,7 +964,7 @@ export default function SearchModal({
                                     type="button"
                                     disabled={addingId === (ed.id || ed.key)}
                                     onClick={() => handleAddEdition(item, ed, 'watching')}
-                                    className="px-2 py-1 rounded bg-[var(--accent)] hover:brightness-110 text-white text-[10px] font-bold transition-all disabled:opacity-50 cursor-pointer"
+                                    className="px-2 py-1 rounded bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-[10px] font-bold transition-all disabled:opacity-50 cursor-pointer"
                                     title={ed.physicalFormat === 'Audiobook' ? "Add this edition to Currently Listening" : "Add this edition as Currently Reading"}
                                   >
                                     {addingId === (ed.id || ed.key) ? (
@@ -996,10 +986,11 @@ export default function SearchModal({
                                     type="button"
                                     disabled={addingId === (ed.id || ed.key)}
                                     onClick={() => handleAddEdition(item, ed, 'completed')}
+                                    aria-label={`Add ${ed.title} edition as Read`}
                                     className="p-1 rounded bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/30 text-[10px] font-bold transition-all disabled:opacity-50 cursor-pointer"
                                     title="Add this edition as Read"
                                   >
-                                    <Check className="w-3 h-3" />
+                                    <Check className="w-3 h-3" aria-hidden="true" />
                                   </button>
                                 </div>
                               </div>
@@ -1014,8 +1005,6 @@ export default function SearchModal({
             );
           })}
         </div>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

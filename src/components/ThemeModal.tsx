@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId } from 'react';
 import {
   Palette,
   X,
@@ -33,6 +33,9 @@ import {
 } from '../styles/theme';
 import type { MediaItem, ThemeMode, ThemePreset, GenreColors } from '../types';
 import { ResponsiveSettingsPanel } from '../responsive-ui/ResponsiveSettingsPanel';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
 
 export interface ThemeModalProps {
   isOpen: boolean;
@@ -58,6 +61,7 @@ export default function ThemeModal({
   onThemeChanged,
   onSelectThemeMode
 }: ThemeModalProps): React.JSX.Element | null {
+  const titleId = useId();
   const [activeTab, setActiveTab] = useState<ThemeTab>('palettes');
   const [activePresetId, setActivePresetId] = useState<string>('default');
   const [currentMode, setCurrentMode] = useState<ThemeMode>('dark');
@@ -321,40 +325,39 @@ export default function ThemeModal({
   };
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md animate-in fade-in duration-200"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-md animate-in fade-in duration-200"
+      panelClassName="relative w-full max-w-2xl rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
     >
-      <div className="relative w-full max-w-2xl rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        
-        {/* Toast alert banner inside modal */}
-        {toastMessage && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-[var(--accent)] text-white text-xs font-semibold shadow-lg animate-in slide-in-from-top-2">
-            {toastMessage}
-          </div>
-        )}
-
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-light)]">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)]">
-              <Palette className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">Customize Theme & Colors</h2>
-              <p className="text-xs text-[var(--text-secondary)]">Handcrafted presets, custom colors & genre tag styling</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-all"
-          >
-            <X className="w-5 h-5" />
-          </button>
+      {/* Toast alert banner inside modal */}
+      {toastMessage && (
+        <div role="status" aria-live="polite" className="absolute top-3 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 rounded-full bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold shadow-lg animate-in slide-in-from-top-2">
+          {toastMessage}
         </div>
+      )}
+
+      {/* Modal Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--border-light)]">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
+            <Palette className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">Customize Theme & Colors</h2>
+            <p className="text-xs text-[var(--text-secondary)]">Handcrafted presets, custom colors & genre tag styling</p>
+          </div>
+        </div>
+        <IconButton
+          label="Close theme customizer"
+          onClick={onClose}
+          className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-all"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* 3-Way Appearance Mode Selector */}
         <div className="px-6 py-3 border-b border-[var(--border-light)] bg-[var(--bg-secondary)]/60">
@@ -374,7 +377,7 @@ export default function ThemeModal({
                   onClick={() => handleSelectAppearanceMode(id)}
                   className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                     active
-                      ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-sm'
+                      ? 'bg-[var(--accent)] border-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                       : 'bg-[var(--bg-primary)]/70 border-[var(--border-light)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
@@ -393,7 +396,7 @@ export default function ThemeModal({
             onClick={() => setActiveTab('palettes')}
             className={`px-3 py-1.5 rounded-lg transition-all ${
               activeTab === 'palettes'
-                ? 'bg-[var(--accent)] text-white font-semibold shadow-sm'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
             }`}
           >
@@ -404,7 +407,7 @@ export default function ThemeModal({
             onClick={() => setActiveTab('granular')}
             className={`px-3 py-1.5 rounded-lg transition-all ${
               activeTab === 'granular'
-                ? 'bg-[var(--accent)] text-white font-semibold shadow-sm'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
             }`}
           >
@@ -415,7 +418,7 @@ export default function ThemeModal({
             onClick={() => setActiveTab('tagColors')}
             className={`px-3 py-1.5 rounded-lg transition-all ${
               activeTab === 'tagColors'
-                ? 'bg-[var(--accent)] text-white font-semibold shadow-sm'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
             }`}
           >
@@ -426,7 +429,7 @@ export default function ThemeModal({
             onClick={() => setActiveTab('export')}
             className={`px-3 py-1.5 rounded-lg transition-all ${
               activeTab === 'export'
-                ? 'bg-[var(--accent)] text-white font-semibold shadow-sm'
+                ? 'bg-[var(--accent)] text-[var(--accent-fg)] font-semibold shadow-sm'
                 : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)]'
             }`}
           >
@@ -477,7 +480,7 @@ export default function ThemeModal({
                           </div>
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold text-[var(--text-primary)]">{preset.name}</span>
-                            {isActive && <Check className="w-3.5 h-3.5 text-[var(--accent)]" />}
+                            {isActive && <Check className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
                           </div>
                           <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">{preset.desc}</p>
                         </div>
@@ -590,7 +593,7 @@ export default function ThemeModal({
                   <button
                     type="button"
                     onClick={handleAutoColorizeGenres}
-                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[var(--accent-bg)] text-[var(--accent)] hover:brightness-110 border border-[var(--accent)]/30 transition-all shadow-sm"
+                    className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-lg bg-[var(--accent-bg)] text-[var(--accent-text)] hover:brightness-110 border border-[var(--accent)]/30 transition-all shadow-sm"
                     title="Auto-distribute harmonious colors"
                   >
                     <Sparkles className="w-3.5 h-3.5" />
@@ -636,19 +639,19 @@ export default function ThemeModal({
                         <div className="flex items-center gap-2">
                           <input
                             type="color"
+                            aria-label={`${genre} tag color`}
                             value={currentColor.startsWith('#') ? currentColor : '#0a84ff'}
                             onChange={(e) => handleGenreChange(genre, e.target.value)}
-                            className="w-7 h-7 rounded-lg border border-[var(--border-light)] bg-transparent cursor-pointer"
+                            className="w-7 h-7 rounded-lg border border-[var(--input-border)] bg-transparent cursor-pointer"
                           />
                           {hasCustom && (
-                            <button
-                              type="button"
+                            <IconButton
+                              label={`Reset ${genre} tag color`}
                               onClick={() => handleGenreChange(genre, null)}
                               className="text-[var(--text-secondary)] hover:text-[var(--danger)] p-1 rounded-md"
-                              title="Reset this genre"
                             >
                               ✕
-                            </button>
+                            </IconButton>
                           )}
                         </div>
                       </div>
@@ -668,7 +671,7 @@ export default function ThemeModal({
                 <button
                   type="button"
                   onClick={handleExportTheme}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white font-semibold hover:brightness-110 shadow-sm"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-semibold hover:brightness-110 shadow-sm"
                 >
                   <Copy className="w-3.5 h-3.5" />
                   <span>Copy Theme JSON</span>
@@ -677,14 +680,21 @@ export default function ThemeModal({
 
               <div className="p-4 rounded-xl border border-[var(--border-light)] bg-[var(--card-bg)]">
                 <h4 className="font-bold text-[var(--text-primary)] mb-1">Import Custom Theme</h4>
-                <p className="text-[var(--text-secondary)] mb-2">Paste a theme JSON configuration below to apply it:</p>
-                <textarea
-                  rows={4}
-                  value={importJsonText}
-                  onChange={(e) => setImportJsonText(e.target.value)}
-                  placeholder='{"theme": "dark", "activePreset": "midnight-sapphire", ...}'
-                  className="w-full p-2.5 rounded-lg bg-[var(--bg-primary)] border border-[var(--border-light)] text-[var(--text-primary)] font-mono text-[11px] focus:outline-none focus:border-[var(--accent)] mb-3"
-                />
+                <FormField
+                  label="Paste a theme JSON configuration below to apply it:"
+                  labelClassName="block text-[var(--text-secondary)] mb-2"
+                >
+                  {(id) => (
+                    <textarea
+                      id={id}
+                      rows={4}
+                      value={importJsonText}
+                      onChange={(e) => setImportJsonText(e.target.value)}
+                      placeholder='{"theme": "dark", "activePreset": "midnight-sapphire", ...}'
+                      className="w-full p-2.5 rounded-lg bg-[var(--bg-primary)] border border-[var(--input-border)] text-[var(--text-primary)] font-mono text-[11px] focus:border-[var(--accent)] mb-3"
+                    />
+                  )}
+                </FormField>
                 <button
                   type="button"
                   onClick={handleImportTheme}
@@ -712,35 +722,36 @@ export default function ThemeModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-1.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/20 active:scale-95"
+            className="px-5 py-1.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/20 active:scale-95"
           >
             Done
           </button>
         </div>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }
 
 function ColorPickerItem({ label, property, value = '#0a84ff', onChange }: ColorPickerItemProps): React.JSX.Element {
+  const hexId = useId();
   const hexVal = value.startsWith('#') ? value : '#0a84ff';
 
   return (
     <div className="flex items-center justify-between p-2.5 rounded-xl border border-[var(--border-light)] bg-[var(--card-bg)] text-xs">
-      <span className="text-[var(--text-secondary)] font-medium">{label}</span>
+      <label htmlFor={hexId} className="text-[var(--text-secondary)] font-medium">{label}</label>
       <div className="flex items-center gap-2">
         <input
           type="color"
+          aria-label={`${label} color swatch`}
           value={hexVal}
           onChange={(e) => onChange(property, e.target.value)}
-          className="w-6 h-6 rounded-lg border border-[var(--border-light)] bg-transparent cursor-pointer"
+          className="w-6 h-6 rounded-lg border border-[var(--input-border)] bg-transparent cursor-pointer"
         />
         <input
+          id={hexId}
           type="text"
           value={value}
           onChange={(e) => onChange(property, e.target.value)}
-          className="w-20 px-2 py-0.5 rounded-md bg-[var(--bg-primary)] border border-[var(--border-light)] font-mono text-[11px] text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+          className="w-20 px-2 py-0.5 rounded-md bg-[var(--bg-primary)] border border-[var(--input-border)] font-mono text-[11px] text-[var(--text-primary)] focus:border-[var(--accent)]"
         />
       </div>
     </div>

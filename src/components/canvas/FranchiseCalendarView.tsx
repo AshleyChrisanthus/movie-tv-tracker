@@ -163,7 +163,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
   if (nodes.length === 0) {
     return (
       <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] mb-4">
+        <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent-text)] mb-4">
           <CalendarDays className="w-8 h-8" />
         </div>
         <h3 className="text-lg font-bold text-[var(--text-primary)] mb-1">
@@ -175,7 +175,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
         <button
           type="button"
           onClick={onOpenQuickAdd}
-          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+          className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>Add Media or Import Series</span>
@@ -197,7 +197,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                 onClick={() => setSubMode('month')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   subMode === 'month'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -209,7 +209,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                 onClick={() => setSubMode('timeline')}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   subMode === 'timeline'
-                    ? 'bg-[var(--accent)] text-white shadow-xs'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
@@ -241,7 +241,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                   onClick={() => setFilter(key)}
                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
                     filter === key
-                      ? 'bg-[var(--accent)]/15 text-[var(--accent)] border-[var(--accent)]/40'
+                      ? 'bg-[var(--accent)]/15 text-[var(--accent-text)] border-[var(--accent)]/40'
                       : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
@@ -257,7 +257,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Filter titles..."
-                className="pl-8 pr-3 py-1 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] focus:outline-none text-xs text-[var(--text-primary)] w-40 sm:w-48"
+                className="pl-8 pr-3 py-1 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] w-40 sm:w-48"
               />
             </div>
           </div>
@@ -289,7 +289,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                   value={focusedMonth}
                   onChange={(e) => setFocusedMonth(Number(e.target.value))}
                   aria-label="Select Month"
-                  className="px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] focus:outline-none cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] cursor-pointer"
                 >
                   {MONTH_NAMES.map((name, idx) => (
                     <option key={name} value={idx}>
@@ -310,7 +310,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                       }
                     }}
                     aria-label="Select Year"
-                    className="px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] focus:outline-none cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] cursor-pointer"
                   >
                     {!timeline.years.some((y) => y.year === focusedYear) && (
                       <option value={focusedYear}>{focusedYear}</option>
@@ -368,7 +368,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                     onClick={() => setFocusedMonth(m.month)}
                     className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
                       m.month === focusedMonth
-                        ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-xs'
+                        ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-xs'
                         : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                     }`}
                   >
@@ -408,13 +408,13 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                         <div className="flex items-center justify-between px-1">
                           <span
                             className={`text-[11px] font-bold ${
-                              cell.items.length > 0 ? 'text-[var(--accent)]' : 'text-[var(--text-tertiary)]'
+                              cell.items.length > 0 ? 'text-[var(--accent-text)]' : 'text-[var(--text-tertiary)]'
                             }`}
                           >
                             {cell.day}
                           </span>
                           {cell.items.length > 1 && (
-                            <span className="text-[10px] font-bold px-1.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
+                            <span className="text-[10px] font-bold px-1.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent-text)]">
                               {cell.items.length}
                             </span>
                           )}
@@ -494,7 +494,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                 onClick={() => setSelectedTimelineYear('all')}
                 className={`px-3 py-1.5 rounded-full text-xs font-bold border shrink-0 transition-all ${
                   selectedTimelineYear === 'all'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                     : 'bg-[var(--bg-secondary)]/85 text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
@@ -507,7 +507,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                   onClick={() => setSelectedTimelineYear(y.year)}
                   className={`px-3 py-1.5 rounded-full text-xs font-bold border shrink-0 transition-all ${
                     selectedTimelineYear === y.year
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                       : 'bg-[var(--bg-secondary)]/85 text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
@@ -525,7 +525,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                 <div className="flex items-center justify-between border-b border-[var(--border-light)] pb-2.5">
                   <div className="flex items-center gap-2.5">
                     <span className="text-lg font-extrabold text-[var(--text-primary)]">{yearBucket.year}</span>
-                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent)]">
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[var(--accent)]/15 text-[var(--accent-text)]">
                       {yearBucket.count} {yearBucket.count === 1 ? 'release' : 'releases'}
                     </span>
                   </div>
@@ -545,7 +545,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                             setFocusedMonth(monthBucket.month);
                             setSubMode('month');
                           }}
-                          className="text-xs font-bold uppercase tracking-wider text-[var(--accent)] hover:underline"
+                          className="text-xs font-bold uppercase tracking-wider text-[var(--accent-text)] hover:underline"
                           title="Open this month in calendar grid"
                         >
                           {monthBucket.monthName}
@@ -651,7 +651,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
               className="w-full flex items-center justify-between text-left"
             >
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-[var(--accent)]" />
+                <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-primary)]">
                   Undated / TBA ({timeline.undated.length})
                 </span>

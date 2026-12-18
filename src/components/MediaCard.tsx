@@ -1,11 +1,12 @@
 import React from 'react';
-import { Film, Tv, Star, Plus, Check, Clock, BookOpen, Globe, Headphones, Play, Pin } from 'lucide-react';
+import { Film, Tv, Star, Check, Clock, BookOpen, Globe, Headphones, Play, Pin } from 'lucide-react';
 import type { MediaItem, MediaStatus, RatingScale, GridDensity, RuntimeDisplayFormat } from '../types';
 import { getEpisodeCountdown } from '../utils/timezone';
 import { formatRating } from '../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../utils/audioDuration';
 import { getMovieStreamingStatus } from '../utils/region';
 import { formatRuntime, isSeasonActivelyAiring } from '../utils/duration';
+import { MediaItemSurface, MediaPrimaryTrigger, MediaActionSlot } from './MediaItemSurface';
 
 interface StatusStyle {
   label: string;
@@ -13,30 +14,30 @@ interface StatusStyle {
 }
 
 const STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
-  watching: { label: 'Watching', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
-  completed: { label: 'Completed', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
-  on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
-  dropped: { label: 'Dropped', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  watching: { label: 'Watching', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Completed', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
+  plan_to_watch: { label: 'Plan to Watch', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Dropped', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
 const BOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
-  watching: { label: 'Reading', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
-  completed: { label: 'Read', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
-  on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
-  dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  watching: { label: 'Reading', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Read', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
+  plan_to_watch: { label: 'Plan to Read', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Did Not Finish', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
 const AUDIOBOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
-  watching: { label: 'Listening', bg: 'bg-amber-500/15 text-amber-400 border-amber-500/30' },
-  caught_up: { label: 'Caught Up', bg: 'bg-sky-500/15 text-sky-400 border-sky-500/30' },
-  completed: { label: 'Finished', bg: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' },
-  plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent)] border-[var(--accent)]/30' },
-  on_hold: { label: 'On Hold', bg: 'bg-orange-500/15 text-orange-400 border-orange-500/30' },
-  dropped: { label: 'Did Not Finish', bg: 'bg-red-500/15 text-red-400 border-red-500/30' },
+  watching: { label: 'Listening', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Finished', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
+  plan_to_watch: { label: 'Plan to Listen', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Did Not Finish', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
 export interface MediaCardProps {
@@ -120,150 +121,25 @@ export default function MediaCard({
   };
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onClick(item)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick(item);
-        }
-      }}
-      className={`group relative flex flex-col bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] hover:border-[var(--accent)] ${
+    <MediaItemSurface
+      className={`group flex flex-col bg-[var(--card-bg)] border border-[var(--border-light)] hover:border-[var(--accent)] ${
         density === 'compact' ? 'rounded-xl' : 'rounded-2xl'
       } overflow-hidden cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1`}
     >
-      {/* Poster Container */}
-      <div className={`relative w-full overflow-hidden bg-[var(--bg-primary)] ${
-        isAudio ? 'aspect-square' : (density === 'compact' ? 'aspect-[3/4] max-h-[175px] sm:max-h-[195px]' : 'aspect-[2/3]')
-      }`}>
-        {item.posterUrl ? (
-          <img
-            src={item.posterUrl}
-            alt={item.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-secondary)] p-3 text-center">
-            {isTv ? <Tv className="w-8 h-8 mb-1.5 opacity-40" /> : isBook ? <BookOpen className="w-8 h-8 mb-1.5 opacity-40" /> : <Film className="w-8 h-8 mb-1.5 opacity-40" />}
-            <span className="text-[11px] font-medium text-[var(--text-secondary)] line-clamp-2">{item.title}</span>
-          </div>
-        )}
-
-        {/* Type Badge */}
-        <div className={`absolute pointer-events-none ${density === 'compact' ? 'top-1.5 left-1.5' : 'top-2.5 left-2.5'}`}>
-          <span className={`flex items-center gap-1 rounded-lg bg-black/65 backdrop-blur-md border border-white/10 font-semibold text-white ${
-            density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
-          }`}>
-            {isAudio ? (
-              <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            ) : isTv ? (
-              <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            ) : isBook ? (
-              <BookOpen className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            ) : (
-              <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            )}
-            <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
-          </span>
-        </div>
-
-        {/* Pin / Unpin Button overlay at top right of poster (Issue #47, #50) */}
-        <div className={`absolute z-10 ${
-          density === 'compact' ? 'top-1.5 right-1.5' : 'top-2.5 right-2.5'
-        } flex items-center gap-1`}>
-          {onTogglePin && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onTogglePin(item);
-              }}
-              className={`rounded-full backdrop-blur-md transition-all active:scale-90 cursor-pointer ${
-                density === 'compact' ? 'p-1' : 'p-1.5'
-              } ${
-                item.isPinned
-                  ? 'opacity-100 bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
-                  : 'opacity-100 bg-black/50 hover:bg-black/80 text-white/70 hover:text-white border border-white/15 hover:border-white/30 hover:scale-105'
-              }`}
-              title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
-            >
-              <Pin className={`${density === 'compact' ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} ${item.isPinned ? 'fill-current' : ''}`} />
-            </button>
-          )}
-        </div>
-
-        {/* Quick Action Button overlay at bottom right of poster */}
-        <div className={`absolute z-10 ${density === 'compact' ? 'bottom-1.5 right-1.5' : 'bottom-2.5 right-2.5'}`}>
-          {isTv && !isCompleted && item.status !== 'caught_up' && (
-            <button
-              type="button"
-              onClick={handleQuickAction}
-              className={`flex items-center gap-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 ${
-                density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
-              }`}
-              title="Quick mark +1 episode watched"
-            >
-              <Plus className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-              <span>+1 Ep</span>
-            </button>
-          )}
-
-          {isTv && item.status === 'caught_up' && (
-            <span
-              className={`flex items-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold shadow-lg shadow-emerald-500/20 backdrop-blur-sm ${
-                density === 'compact' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs'
-              }`}
-              title="Caught Up with all released episodes"
-            >
-              <span>📈</span>
-              <span>{watchedEps}/{effectiveTvTarget}</span>
-            </span>
-          )}
-
-          {isBook && !isCompleted && (
-            <button
-              type="button"
-              onClick={handleQuickAction}
-              className={`flex items-center gap-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 ${
-                density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
-              }`}
-              title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
-            >
-              <Plus className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-              <span>{isTimeMode ? '+15m' : (isChapters ? '+1 Ch' : '+10 p')}</span>
-            </button>
-          )}
-
-          {!isTv && !isBook && (
-            <button
-              type="button"
-              onClick={handleQuickAction}
-              className={`flex items-center justify-center rounded-full font-bold shadow-lg backdrop-blur-sm transition-all active:scale-95 ${
-                density === 'compact' ? 'w-6 h-6 text-[11px]' : 'w-7 h-7 text-xs'
-              } ${
-                item.status === 'completed'
-                  ? 'bg-[#10b981] hover:bg-emerald-500 text-white shadow-emerald-500/30'
-                  : 'bg-black/60 hover:bg-[var(--accent)] text-white/90 hover:text-white border border-white/20'
-              }`}
-              title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
-            >
-              <Check className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className={`${density === 'compact' ? 'p-2 gap-1' : 'p-3.5 gap-2.5'} flex flex-col flex-1 justify-between`}>
+      {/* Content (rendered first in DOM with order-2 so Tab order flows: title -> pin -> quick action) */}
+      <div className={`order-2 ${density === 'compact' ? 'p-2 gap-1' : 'p-3.5 gap-2.5'} flex flex-col flex-1 justify-between`}>
         <div>
           {/* Title Row - full width without rating crowding */}
           <div className="flex items-start justify-between gap-1 mb-0.5">
-            <h3 className={`font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-1`} title={item.title}>
+            <MediaPrimaryTrigger
+              onClick={() => onClick(item)}
+              title={item.title}
+              headingClassName="min-w-0 flex-1"
+              buttonClassName="block w-full"
+              textClassName={`block font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent-text)] transition-colors break-words`}
+            >
               {item.title}
-            </h3>
+            </MediaPrimaryTrigger>
           </div>
 
           {/* Line 2: Year/Narrator (Left) • Status (Right) & Line 3: Content Rating / Book Year (Left) • Ratings (Right) */}
@@ -321,7 +197,7 @@ export default function MediaCard({
               {item.lists.slice(0, 2).map(listName => (
                 <span
                   key={listName}
-                  className={`rounded font-medium bg-[var(--bg-tertiary)] text-[var(--accent)] border border-[var(--border-light)] truncate max-w-[100px] ${
+                  className={`rounded font-medium bg-[var(--bg-tertiary)] text-[var(--accent-text)] border border-[var(--border-light)] truncate max-w-[100px] ${
                     density === 'compact' ? 'px-1 py-0 text-[9px]' : 'px-1.5 py-0.5 text-[10px]'
                   }`}
                 >
@@ -386,10 +262,10 @@ export default function MediaCard({
 
             {/* Localized Next Episode Countdown */}
             {countdown && !countdown.isAired && (
-              <div className={`flex items-center gap-1 rounded-md bg-sky-500/10 border border-sky-500/20 text-sky-400 font-medium ${
+              <div className={`flex items-center gap-1 rounded-md bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)] text-[var(--badge-sky-text)] font-medium ${
                 density === 'compact' ? 'mt-1 px-1.5 py-0.5 text-[9px]' : 'mt-2 px-2 py-1 text-[10px]'
               }`}>
-                <Clock className="w-2.5 h-2.5 shrink-0 text-sky-400" />
+                <Clock className="w-2.5 h-2.5 shrink-0 text-current" />
                 <span className="truncate">
                   {item.nextEpisodeSeason && item.nextEpisodeNumber
                     ? `S${item.nextEpisodeSeason}E${item.nextEpisodeNumber} drops ${countdown.label}`
@@ -401,7 +277,7 @@ export default function MediaCard({
             {/* TV Streaming Provider Badge (Issue #46) */}
             {item.streamingProviders && item.streamingProviders.length > 0 && (
               <div
-                className={`flex items-center gap-1.5 rounded-md font-medium truncate bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 ${
+                className={`flex items-center gap-1.5 rounded-md font-medium truncate bg-[var(--badge-emerald-bg)] border border-[var(--badge-emerald-border)] text-[var(--badge-emerald-text)] ${
                   density === 'compact' ? 'mt-1 px-1.5 py-0.5 text-[9px]' : 'mt-1.5 px-2 py-0.5 text-[10px]'
                 }`}
                 title={`Streaming on ${item.streamingProviders.map(p => p.name).join(', ')}`}
@@ -496,12 +372,12 @@ export default function MediaCard({
                 <div
                   className={`flex items-center gap-1.5 rounded-md font-medium truncate ${
                     movieStatus.state === 'streaming'
-                      ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
+                      ? 'bg-[var(--badge-emerald-bg)] border border-[var(--badge-emerald-border)] text-[var(--badge-emerald-text)]'
                       : movieStatus.state === 'digital_upcoming'
-                      ? 'bg-sky-500/15 border border-sky-500/30 text-sky-300'
+                      ? 'bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)] text-[var(--badge-sky-text)]'
                       : movieStatus.state === 'in_theaters'
-                      ? 'bg-amber-500/15 border border-amber-500/30 text-amber-300'
-                      : 'bg-purple-500/15 border border-purple-500/30 text-purple-300'
+                      ? 'bg-[var(--badge-amber-bg)] border border-[var(--badge-amber-border)] text-[var(--badge-amber-text)]'
+                      : 'bg-[var(--badge-purple-bg)] border border-[var(--badge-purple-border)] text-[var(--badge-purple-text)]'
                   } ${density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[10px]'}`}
                   title={movieStatus.badgeDetail || movieStatus.badgeLabel}
                 >
@@ -516,9 +392,9 @@ export default function MediaCard({
                       <Play className="w-2.5 h-2.5 fill-current shrink-0" />
                     )
                   ) : movieStatus.state === 'digital_upcoming' ? (
-                    <Clock className="w-2.5 h-2.5 shrink-0 text-sky-400" />
+                    <Clock className="w-2.5 h-2.5 shrink-0 text-current" />
                   ) : (
-                    <Film className="w-2.5 h-2.5 shrink-0 text-amber-400" />
+                    <Film className="w-2.5 h-2.5 shrink-0 text-current" />
                   )}
                   <span className="truncate">{movieStatus.badgeLabel}</span>
                 </div>
@@ -531,7 +407,7 @@ export default function MediaCard({
                 <span>{item.status === 'completed' ? 'Watched' : 'In Watchlist'}</span>
                 {item.collectionName && (
                   <span
-                    className="truncate text-[var(--accent)] font-medium text-[9px] sm:text-[10px] max-w-[130px]"
+                    className="truncate text-[var(--accent-text)] font-medium text-[9px] sm:text-[10px] max-w-[130px]"
                     title={`Part of ${item.collectionName}`}
                   >
                     {item.nextFranchiseMovieTitle ? `Next: ${item.nextFranchiseMovieTitle}` : item.collectionName}
@@ -542,6 +418,136 @@ export default function MediaCard({
           );
         })()}
       </div>
-    </div>
+
+      {/* Poster Container (order-1 visually on top; pointer-events-none lets clicks hit stretched title button while MediaActionSlot re-enables pointer events) */}
+      <div className={`order-1 relative w-full overflow-hidden bg-[var(--bg-primary)] pointer-events-none ${
+        isAudio ? 'aspect-square' : (density === 'compact' ? 'aspect-[3/4] max-h-[175px] sm:max-h-[195px]' : 'aspect-[2/3]')
+      }`}>
+        {item.posterUrl ? (
+          <img
+            src={item.posterUrl}
+            alt={item.title}
+            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+            loading="lazy"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-secondary)] p-3 text-center">
+            {isTv ? <Tv className="w-8 h-8 mb-1.5 opacity-40" /> : isBook ? <BookOpen className="w-8 h-8 mb-1.5 opacity-40" /> : <Film className="w-8 h-8 mb-1.5 opacity-40" />}
+            <span className="text-[11px] font-medium text-[var(--text-secondary)] line-clamp-2">{item.title}</span>
+          </div>
+        )}
+
+        {/* Type Badge */}
+        <div className={`absolute pointer-events-none ${density === 'compact' ? 'top-1.5 left-1.5' : 'top-2.5 left-2.5'}`}>
+          <span className={`flex items-center gap-1 rounded-lg bg-black/65 backdrop-blur-md border border-white/10 font-semibold text-white ${
+            density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
+          }`}>
+            {isAudio ? (
+              <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
+            ) : isTv ? (
+              <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
+            ) : isBook ? (
+              <BookOpen className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
+            ) : (
+              <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
+            )}
+            <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
+          </span>
+        </div>
+
+        {/* Pin / Unpin Button overlay at top right of poster (Issue #47, #50) */}
+        {onTogglePin && (
+          <div className={`absolute ${density === 'compact' ? 'top-1.5 right-1.5' : 'top-2.5 right-2.5'}`}>
+            <MediaActionSlot className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePin(item);
+                }}
+                aria-label={item.isPinned ? `Unpin ${item.title} from top` : `Pin ${item.title} to top`}
+                aria-pressed={Boolean(item.isPinned)}
+                className={`flex items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                  density === 'compact' ? 'w-6 h-6 p-1' : 'min-w-6 min-h-6 p-1.5'
+                } ${
+                  item.isPinned
+                    ? 'opacity-100 bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+                    : 'opacity-100 bg-black/50 hover:bg-black/80 text-white/70 hover:text-white border border-white/15 hover:border-white/30 hover:scale-105'
+                }`}
+                title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
+              >
+                <Pin aria-hidden="true" className={`${density === 'compact' ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} ${item.isPinned ? 'fill-current' : ''}`} />
+              </button>
+            </MediaActionSlot>
+          </div>
+        )}
+
+        {/* Quick Action Button / Caught-Up Badge overlay at bottom right of poster */}
+        <div className={`absolute ${density === 'compact' ? 'bottom-1.5 right-1.5' : 'bottom-2.5 right-2.5'}`}>
+          {isTv && item.status === 'caught_up' ? (
+            <span
+              className={`flex items-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold shadow-lg shadow-emerald-500/20 backdrop-blur-sm pointer-events-none ${
+                density === 'compact' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs'
+              }`}
+              title="Caught Up with all released episodes"
+            >
+              <span>📈</span>
+              <span>{watchedEps}/{effectiveTvTarget}</span>
+            </span>
+          ) : (
+            <MediaActionSlot>
+              {isTv && !isCompleted && item.status !== 'caught_up' && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={`+1 Ep for ${item.title}`}
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                  title="Quick mark +1 episode watched"
+                >
+                  <span>+1 Ep</span>
+                </button>
+              )}
+
+              {isBook && !isCompleted && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={
+                    isTimeMode
+                      ? `+15m for ${item.title}`
+                      : isChapters
+                      ? `+1 Ch for ${item.title}`
+                      : `+10 p for ${item.title}`
+                  }
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                  title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
+                >
+                  <span>{isTimeMode ? '+15m' : (isChapters ? '+1 Ch' : '+10 p')}</span>
+                </button>
+              )}
+
+              {!isTv && !isBook && !isCompleted && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={`Mark ${item.title} as watched`}
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                  title="Mark as Watched"
+                >
+                  <Check aria-hidden="true" className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <span>Watched</span>
+                </button>
+              )}
+            </MediaActionSlot>
+          )}
+        </div>
+      </div>
+    </MediaItemSurface>
   );
 }

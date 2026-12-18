@@ -25,6 +25,14 @@ describe('Tier 1: Issue #50 Mobile PWA Library Stitch Redesign', () => {
       assert.ok(code.includes('Palette'), 'Header should render theme/profile Palette button');
       assert.ok(code.includes('SYNCED'), 'Header should render SYNCED badge');
     });
+
+    it('should protect 320px viewports from horizontal overflow via reflow rules', () => {
+      const code = fs.readFileSync(headerPath, 'utf8');
+      assert.ok(code.includes('hidden min-[400px]:inline-flex'), 'Decorative MOBILE badge should hide below 400px');
+      assert.ok(code.includes('flex-wrap'), 'Header toolbar should allow wrapping at narrow widths');
+      assert.ok(code.includes('w-9 h-9'), 'Action icon buttons should stay >= 36px');
+      assert.ok(code.includes('BrandHomeButton'), 'Header should use keyboard-accessible BrandHomeButton');
+    });
   });
 
   describe('2. Mobile Search Bar & Sync Status Strip', () => {

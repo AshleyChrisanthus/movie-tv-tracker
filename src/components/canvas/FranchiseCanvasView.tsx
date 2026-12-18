@@ -35,7 +35,8 @@ import {
   FolderPlus,
   Upload,
   Download,
-  X
+  X,
+  Link2
 } from 'lucide-react';
 import { FranchiseMediaNode } from './FranchiseMediaNode';
 import { FranchiseGroupNode } from './FranchiseGroupNode';
@@ -44,6 +45,8 @@ import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
+import { IconButton } from '../ui/IconButton';
+import { SelectField } from '../ui/SelectField';
 import { db, getCanvases, saveCanvas, deleteCanvas } from '../../db';
 import { seedBundledCanvases } from '../../utils/canvasSeed';
 import {
@@ -133,6 +136,8 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   const [importNotice, setImportNotice] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'graph' | 'calendar'>('graph');
   const [selectedEdge, setSelectedEdge] = useState<CanvasEdge | null>(null);
+  const [edgeModalMode, setEdgeModalMode] = useState<'edit' | 'create'>('edit');
+  const [connectSourceNodeId, setConnectSourceNodeId] = useState<string | undefined>(undefined);
   const [isEdgeModalOpen, setIsEdgeModalOpen] = useState(false);
   const [reactFlowInstance, setReactFlowInstance] = useState<ReactFlowInstance | null>(null);
 
@@ -508,13 +513,36 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [triggerAutoSave, setNodes, setEdges]
   );
 
+  const handleOpenCreateEdge = useCallback((sourceNodeId?: string) => {
+    setSelectedEdge(null);
+    setEdgeModalMode('create');
+    setConnectSourceNodeId(sourceNodeId);
+    setIsEdgeModalOpen(true);
+  }, []);
+
   // Stable node callback context so React.memo on FranchiseMediaNode avoids per-render cloning
   const nodeActions = useMemo(
     () => ({
       onInspect: handleInspectNodeData,
-      onDelete: handleDeleteNode
+      onDelete: handleDeleteNode,
+      onConnectFromNode: handleOpenCreateEdge
     }),
-    [handleInspectNodeData, handleDeleteNode]
+    [handleInspectNodeData, handleDeleteNode, handleOpenCreateEdge]
+  );
+
+  const availableConnectableNodes = useMemo(
+    () =>
+      nodes
+        .filter((n) => n.type !== 'groupNode')
+        .map((n) => {
+          const data = n.data as unknown as CanvasNodeData | undefined;
+          return {
+            id: n.id,
+            title: String(data?.title || n.id),
+            year: data?.year
+          };
+        }),
+    [nodes]
   );
 
   // Only persist when nodes are added, removed, or finished dragging (skip select/dimensions noise)
@@ -560,9 +588,57 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         animated: edge.animated
       };
       setSelectedEdge(cEdge);
+      setEdgeModalMode('edit');
+      setConnectSourceNodeId(undefined);
       setIsEdgeModalOpen(true);
     },
     []
+  );
+
+  const handleCreateEdge = useCallback(
+    (newEdgeInput: Omit<CanvasEdge, 'id'> & { id?: string }) => {
+      const newEdge: CanvasEdge = {
+        id: newEdgeInput.id || `edge_${newEdgeInput.source}_${newEdgeInput.target}_${Date.now()}`,
+        source: newEdgeInput.source,
+        target: newEdgeInput.target,
+        sourceHandle: newEdgeInput.sourceHandle || 'right-source',
+        targetHandle: newEdgeInput.targetHandle || 'left-target',
+        relationType: newEdgeInput.relationType,
+        label: newEdgeInput.label,
+        animated: newEdgeInput.animated
+      };
+      setEdges((eds) => {
+        const next = addEdge(newEdge as unknown as Edge, eds);
+        triggerAutoSave(nodesRef.current, next);
+        return next;
+      });
+    },
+    [triggerAutoSave, setEdges]
+  );
+
+  const handleCanvasKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key !== 'Enter' || viewMode !== 'graph') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag && ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'A'].includes(tag)) return;
+      const activeEdge = edges.find((ed) => ed.selected);
+      if (!activeEdge) return;
+      e.preventDefault();
+      const cEdge: CanvasEdge = {
+        id: activeEdge.id,
+        source: activeEdge.source,
+        target: activeEdge.target,
+        relationType: (activeEdge.data?.relationType as CanvasEdgeType) || (activeEdge as CanvasEdge).relationType || 'sequel',
+        label: typeof activeEdge.label === 'string' ? activeEdge.label : (activeEdge.data?.label as string) || undefined,
+        animated: activeEdge.animated
+      };
+      setSelectedEdge(cEdge);
+      setEdgeModalMode('edit');
+      setConnectSourceNodeId(undefined);
+      setIsEdgeModalOpen(true);
+    },
+    [edges, viewMode]
   );
 
   // Save edge edit
@@ -901,11 +977,12 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
 
   return (
     <div className="franchise-canvas-view flex-1 min-h-0 flex flex-col bg-[var(--bg-primary)] overflow-hidden relative pb-20 md:pb-0">
+      <h1 className="sr-only">Franchise Canvas</h1>
       {/* Canvas Top Bar */}
       <div className="franchise-canvas-topbar shrink-0 z-10 bg-[var(--bg-secondary)]/90 backdrop-blur-md border-b border-[var(--border-light)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         {/* Left: Universe / Board Selector */}
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center font-bold">
+          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center font-bold">
             <Network className="w-4 h-4" />
           </div>
 
@@ -914,48 +991,49 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               <div className="flex items-center gap-1.5">
                 <input
                   type="text"
+                  aria-label="Board title"
                   value={editedTitle}
                   onChange={(e) => setEditedTitle(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && handleSaveTitle()}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)] focus:outline-none"
+                  className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)]"
                   autoFocus
                 />
-                <button
-                  type="button"
+                <IconButton
+                  label="Save board title"
                   onClick={handleSaveTitle}
-                  className="p-1 rounded bg-[var(--accent)] text-white hover:brightness-110"
+                  className="p-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
                 >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
+                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             ) : (
               <div className="flex items-center gap-1.5 group">
-                <div className="relative">
-                  <select
-                    value={activeCanvas?.id || ''}
-                    onChange={(e) => {
-                      const found = canvases.find((c) => c.id === e.target.value);
-                      if (found) setActiveCanvas(found);
-                    }}
-                    className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] cursor-pointer focus:outline-none transition-all"
-                  >
-                    {canvases.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.nodes?.length || 0} items)
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-[var(--text-secondary)]" />
-                </div>
+                <SelectField
+                  label="Select franchise board"
+                  srOnlyLabel
+                  wrapperClassName="relative"
+                  value={activeCanvas?.id || ''}
+                  onChange={(e) => {
+                    const found = canvases.find((c) => c.id === e.target.value);
+                    if (found) setActiveCanvas(found);
+                  }}
+                  className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-all"
+                  trailingIcon={<ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-[var(--text-secondary)]" aria-hidden="true" />}
+                >
+                  {canvases.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.nodes?.length || 0} items)
+                    </option>
+                  ))}
+                </SelectField>
 
-                <button
-                  type="button"
+                <IconButton
+                  label="Rename Board"
                   onClick={() => setIsEditingTitle(true)}
                   className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors opacity-70 group-hover:opacity-100"
-                  title="Rename Board"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                </button>
+                  <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                </IconButton>
               </div>
             )}
 
@@ -965,7 +1043,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all shadow-xs"
               title="Create New Franchise Board"
             >
-              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden sm:inline">New Board</span>
             </button>
           </div>
@@ -974,31 +1052,33 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         {/* Right: Actions */}
         <div className="flex items-center gap-2 flex-wrap">
           {/* Graph | Calendar View Toggle */}
-          <div className="flex items-center p-1 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
+          <div role="group" aria-label="Canvas view mode" className="flex items-center p-1 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)]">
             <button
               type="button"
+              aria-pressed={viewMode === 'graph'}
               onClick={() => setViewMode('graph')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+              className={`min-h-6 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                 viewMode === 'graph'
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
               title="Node-and-edge graph view"
             >
-              <Network className="w-3.5 h-3.5" />
+              <Network className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Graph</span>
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === 'calendar'}
               onClick={() => setViewMode('calendar')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
+              className={`min-h-6 flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-all ${
                 viewMode === 'calendar'
-                  ? 'bg-[var(--accent)] text-white shadow-xs'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
                   : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
               title="Release-date calendar and timeline view"
             >
-              <CalendarDays className="w-3.5 h-3.5" />
+              <CalendarDays className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Calendar</span>
             </button>
           </div>
@@ -1007,11 +1087,25 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           <button
             type="button"
             onClick={() => setIsQuickAddOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Add / Import Series</span>
           </button>
+
+          {/* Connect Nodes Button (Keyboard-accessible edge creator) */}
+          {viewMode === 'graph' && (
+            <button
+              type="button"
+              onClick={() => handleOpenCreateEdge()}
+              disabled={availableConnectableNodes.length < 2}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              title="Create a connection between two nodes on this board"
+            >
+              <Link2 className="w-3.5 h-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+              <span>Connect Nodes</span>
+            </button>
+          )}
 
           {/* Auto Layout Options (Graph mode only) */}
           {viewMode === 'graph' && (
@@ -1022,7 +1116,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                 className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
                 title="Auto-arrange timeline left-to-right"
               >
-                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Timeline</span>
               </button>
               <button
@@ -1031,7 +1125,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                 className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
                 title="Auto-arrange tree top-to-bottom"
               >
-                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent)]" />
+                <LayoutGrid className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                 <span>Tree</span>
               </button>
             </div>
@@ -1045,7 +1139,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors border-r border-[var(--border-light)]"
               title="Import Franchise Canvas JSON (New Board or Merge Crossover)"
             >
-              <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <Upload className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden md:inline">Import</span>
             </button>
             <button
@@ -1054,32 +1148,30 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               className="flex items-center gap-1 px-2.5 py-1.5 hover:bg-[var(--bg-hover)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
               title="Export current board as standalone JSON"
             >
-              <Download className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <Download className="w-3.5 h-3.5 text-[var(--accent-text)]" />
               <span className="hidden md:inline">Export</span>
             </button>
           </div>
 
           {/* Fit View (Graph mode only) */}
           {viewMode === 'graph' && (
-            <button
-              type="button"
+            <IconButton
+              label="Fit View"
               onClick={() => reactFlowInstance?.fitView({ padding: 0.2 })}
               className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-colors"
-              title="Fit View"
             >
-              <Maximize2 className="w-4 h-4" />
-            </button>
+              <Maximize2 className="w-4 h-4" aria-hidden="true" />
+            </IconButton>
           )}
 
           {/* Clear Board */}
-          <button
-            type="button"
+          <IconButton
+            label="Clear All Nodes"
             onClick={handleClearCanvas}
             className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-rose-500 hover:text-white text-[var(--text-secondary)] border border-[var(--border-light)] transition-colors"
-            title="Clear All Nodes"
           >
-            <Trash2 className="w-4 h-4" />
-          </button>
+            <Trash2 className="w-4 h-4" aria-hidden="true" />
+          </IconButton>
 
           {/* Delete Board */}
           {canvases.length > 1 && (
@@ -1096,7 +1188,10 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       </div>
 
       {/* Main Canvas Area: Calendar View or Virtualized React Flow Graph */}
-      <div className="flex-1 w-full min-h-0 flex flex-col relative">
+      <div
+        onKeyDown={handleCanvasKeyDown}
+        className="flex-1 w-full min-h-0 flex flex-col relative"
+      >
         {viewMode === 'calendar' ? (
           <FranchiseCalendarView
             nodes={nodes as unknown as CanvasNode[]}
@@ -1139,23 +1234,27 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
 
         {/* Import / Merge Feedback Toast */}
         {importNotice && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-secondary)]/95 border border-[var(--accent)]/40 shadow-xl backdrop-blur-md text-xs font-semibold text-[var(--text-primary)] max-w-lg">
+          <div
+            role="status"
+            aria-live="polite"
+            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-secondary)]/95 border border-[var(--accent)]/40 shadow-xl backdrop-blur-md text-xs font-semibold text-[var(--text-primary)] max-w-lg"
+          >
             <span className="truncate">{importNotice}</span>
-            <button
-              type="button"
-              onClick={() => setImportNotice(null)}
-              className="p-0.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
+            <IconButton
+              label="Dismiss canvas notification"
               title="Dismiss"
+              onClick={() => setImportNotice(null)}
+              className="p-1 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-hover)] transition-colors shrink-0"
             >
-              <X className="w-3.5 h-3.5" />
-            </button>
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </IconButton>
           </div>
         )}
 
         {/* Empty Canvas Prompt (Graph mode) */}
         {viewMode === 'graph' && nodes.length === 0 && (
           <div className="absolute inset-0 pointer-events-none flex flex-col items-center justify-center p-6 text-center">
-            <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent)] mb-4">
+            <div className="w-16 h-16 rounded-3xl bg-[var(--accent)]/10 border border-[var(--accent)]/20 flex items-center justify-center text-[var(--accent-text)] mb-4">
               <Sparkles className="w-8 h-8" />
             </div>
             <h3 className="text-lg font-bold text-[var(--text-primary)] mb-1">
@@ -1167,7 +1266,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             <button
               type="button"
               onClick={() => setIsQuickAddOpen(true)}
-              className="pointer-events-auto flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
+              className="pointer-events-auto flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/30 transition-all active:scale-95"
             >
               <Plus className="w-4 h-4" />
               <span>Add Media or Import Series</span>
@@ -1200,15 +1299,20 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         onMergeMultipleIntoCurrentBoard={handleMergeMultipleIntoCurrentBoard}
       />
 
-      {/* Edge Edit Modal */}
+      {/* Edge Edit / Create Modal */}
       <CanvasEdgeEditModal
+        mode={edgeModalMode}
         isOpen={isEdgeModalOpen}
         edge={selectedEdge}
+        availableNodes={availableConnectableNodes}
+        initialSourceId={connectSourceNodeId}
         onClose={() => {
           setIsEdgeModalOpen(false);
           setSelectedEdge(null);
+          setConnectSourceNodeId(undefined);
         }}
         onSave={handleSaveEdge}
+        onCreate={handleCreateEdge}
         onDelete={handleDeleteEdge}
       />
     </div>

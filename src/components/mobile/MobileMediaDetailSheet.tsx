@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useId } from 'react';
 import {
   ChevronLeft, ChevronDown, Pin, Palette, Network, Share2, Play, PlayCircle,
   Clock, Bell, Check, CheckCircle2, CheckCheck, Globe, ThumbsUp, RefreshCw,
   Film, Tv, BookOpen, Headphones, Star, X
 } from 'lucide-react';
+import { ModalDialog } from '../ModalDialog';
+import { IconButton } from '../ui/IconButton';
 import type { MediaItem, EpisodeItem, MediaStatus, RatingScale, WatchProvider, BookEdition, TMDBCollectionPart, RuntimeDisplayFormat } from '../../types';
 import {
   getEpisodesForMedia, toggleEpisodeWatched, setExactProgress,
@@ -50,7 +52,15 @@ export interface MobileMediaDetailSheetProps {
   onRatingCommit?: (valStr: string) => Promise<void> | void;
 }
 
-export default function MobileMediaDetailSheet({
+export default function MobileMediaDetailSheet(
+  props: MobileMediaDetailSheetProps
+): React.JSX.Element | null {
+  const { isOpen = true, media } = props;
+  if (!isOpen || !media) return null;
+  return <MobileMediaDetailSheetContent {...props} isOpen={isOpen} media={media} />;
+}
+
+function MobileMediaDetailSheetContent({
   media,
   isOpen = true,
   onClose,
@@ -79,9 +89,8 @@ export default function MobileMediaDetailSheet({
   onApplyBookProgress: propsOnApplyBookProgress,
   onQuickAudioIncrement: propsOnQuickAudioIncrement,
   onRatingCommit: propsOnRatingCommit
-}: MobileMediaDetailSheetProps): React.JSX.Element | null {
-  if (!isOpen || !media) return null;
-
+}: MobileMediaDetailSheetProps): React.JSX.Element {
+  const titleId = useId();
   // Live episode countdown ticker & tab wake listener (Issue #55)
   useLiveTicker();
 
@@ -468,7 +477,13 @@ export default function MobileMediaDetailSheet({
   const watchProviders: WatchProvider[] = (media.streamingProviders || (media as unknown as { watchProviders?: WatchProvider[] }).watchProviders || []);
 
   return (
-    <div className="fixed inset-0 z-50 md:hidden flex flex-col justify-end bg-black/75 backdrop-blur-sm animate-fadeIn">
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 md:hidden flex flex-col justify-end bg-black/75 backdrop-blur-sm animate-fadeIn"
+      panelClassName="flex flex-col w-full h-full overflow-hidden"
+    >
       {/* 1. Mobile Top Navigation Bar */}
       <div className="sticky top-0 z-30 flex items-center justify-between px-4 py-3 bg-[var(--card-bg)]/95 backdrop-blur-md border-b border-[var(--border-light)] shrink-0">
         <div className="flex items-center gap-2">
@@ -478,14 +493,14 @@ export default function MobileMediaDetailSheet({
             aria-label="Back"
             className="p-1.5 -ml-1.5 rounded-full text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <ChevronLeft className="w-5 h-5" />
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-600 to-blue-500 flex items-center justify-center text-white shadow-sm shadow-blue-500/20 shrink-0">
-            <Play className="w-3.5 h-3.5 fill-white ml-0.5" />
+            <Play className="w-3.5 h-3.5 fill-white ml-0.5" aria-hidden="true" />
           </div>
-          <h1 className="text-sm font-bold text-white tracking-tight">
+          <h2 id={titleId} className="text-sm font-bold text-white tracking-tight">
             Media Details
-          </h1>
+          </h2>
         </div>
 
         <div className="flex items-center gap-1">
@@ -496,7 +511,7 @@ export default function MobileMediaDetailSheet({
             title={currentPinned ? 'Unpin' : 'Pin'}
             className="p-2 rounded-full text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <Pin className={`w-4 h-4 ${currentPinned ? 'fill-[var(--accent)] text-[var(--accent)]' : ''}`} />
+            <Pin className={`w-4 h-4 ${currentPinned ? 'fill-[var(--accent)] text-[var(--accent-text)]' : ''}`} />
           </button>
 
           <button
@@ -505,7 +520,7 @@ export default function MobileMediaDetailSheet({
             aria-label="Theme"
             className="p-2 rounded-full text-[var(--text-secondary)] hover:text-white hover:bg-[var(--bg-hover)] transition-colors cursor-pointer"
           >
-            <Palette className="w-4 h-4 text-[var(--accent)]" />
+            <Palette className="w-4 h-4 text-[var(--accent-text)]" />
           </button>
         </div>
       </div>
@@ -598,7 +613,7 @@ export default function MobileMediaDetailSheet({
               <p className={`text-xs text-[var(--text-secondary)] leading-relaxed transition-all ${isSynopsisExpanded ? 'line-clamp-none' : 'line-clamp-3'}`}>
                 {(media as unknown as { synopsis?: string }).synopsis || media.overview || 'No synopsis available for this media item.'}
               </p>
-              <span className="text-[10px] text-[var(--accent)] font-semibold mt-0.5 inline-block group-hover:underline">
+              <span className="text-[10px] text-[var(--accent-text)] font-semibold mt-0.5 inline-block group-hover:underline">
                 {isSynopsisExpanded ? 'Show less' : 'Read more'}
               </span>
             </div>
@@ -609,9 +624,10 @@ export default function MobileMediaDetailSheet({
         {showRatingSheet && (
           <div className="mx-4 mb-3 p-3 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--accent)]/40 flex items-center justify-between gap-3 text-xs animate-fadeIn">
             <div className="flex items-center gap-2">
-              <Star className="w-4 h-4 text-[var(--accent)] shrink-0" />
-              <span className="text-white font-medium">Your Rating (/{ratingScale}):</span>
+              <Star className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+              <label htmlFor="mobile-rating-input" className="text-white font-medium">Your Rating (/{ratingScale}):</label>
               <input
+                id="mobile-rating-input"
                 type="number"
                 step="any"
                 min="0"
@@ -626,17 +642,17 @@ export default function MobileMediaDetailSheet({
               <button
                 type="button"
                 onClick={doRatingCommit}
-                className="px-3 py-1 rounded-lg bg-[var(--accent)] text-white font-bold text-xs cursor-pointer"
+                className="px-3 py-1 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-bold text-xs cursor-pointer"
               >
                 Save
               </button>
-              <button
-                type="button"
+              <IconButton
+                label="Close rating input"
                 onClick={() => setShowRatingSheet(false)}
                 className="p-1 rounded-full text-zinc-400 hover:text-white"
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </IconButton>
             </div>
           </div>
         )}
@@ -657,7 +673,7 @@ export default function MobileMediaDetailSheet({
                     isWatchingActive
                       ? 'border border-amber-500/60 bg-amber-500/15 text-amber-300 font-bold shadow-sm shadow-amber-500/10'
                       : isActive
-                      ? 'border border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent)] font-bold shadow-sm'
+                      ? 'border border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[var(--accent-text)] font-bold shadow-sm'
                       : 'bg-[var(--bg-secondary)] border border-[var(--border-light)] text-[var(--text-secondary)] hover:text-white'
                   }`}
                 >
@@ -677,7 +693,7 @@ export default function MobileMediaDetailSheet({
           {/* Header Row */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <PlayCircle className="w-4 h-4 text-[var(--accent)]" />
+              <PlayCircle className="w-4 h-4 text-[var(--accent-text)]" />
               <span className="text-sm font-bold text-white">Current Pace</span>
             </div>
 
@@ -816,6 +832,7 @@ export default function MobileMediaDetailSheet({
                     <span className="text-zinc-400">Set exact:</span>
                     <input
                       type="number"
+                      aria-label="Season number"
                       min="1"
                       value={customSeasonInput}
                       onChange={(e) => setCustomSeasonInput(parseInt(e.target.value, 10) || 1)}
@@ -824,6 +841,7 @@ export default function MobileMediaDetailSheet({
                     />
                     <input
                       type="number"
+                      aria-label="Episode number"
                       min="0"
                       value={customEpisodeInput}
                       onChange={(e) => setCustomEpisodeInput(parseInt(e.target.value, 10) || 0)}
@@ -833,7 +851,7 @@ export default function MobileMediaDetailSheet({
                     <button
                       type="button"
                       onClick={() => doApplyExactProgress(customSeasonInput, customEpisodeInput)}
-                      className="px-3 py-1 rounded bg-[var(--accent)] text-white font-bold ml-auto"
+                      className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-bold ml-auto"
                     >
                       Apply
                     </button>
@@ -841,8 +859,9 @@ export default function MobileMediaDetailSheet({
                 </>
               ) : isBook ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-zinc-400">Set page:</span>
+                  <label htmlFor="mobile-exact-page-input" className="text-zinc-400">Set page:</label>
                   <input
+                    id="mobile-exact-page-input"
                     type="number"
                     min="0"
                     max={totalPages || 9999}
@@ -860,7 +879,7 @@ export default function MobileMediaDetailSheet({
                       }
                       setShowBatchActions(false);
                     }}
-                    className="px-3 py-1 rounded bg-[var(--accent)] text-white font-bold ml-auto"
+                    className="px-3 py-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] font-bold ml-auto"
                   >
                     Save
                   </button>
@@ -959,10 +978,11 @@ export default function MobileMediaDetailSheet({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
+                        aria-label={`Mark S${ep.seasonNumber} E${ep.episodeNumber} ${ep.title} unwatched`}
                         className="w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 cursor-pointer"
                         title="Mark unwatched"
                       >
-                        <Check className="w-4 h-4 stroke-[2.5]" />
+                        <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                       </button>
 
                       <div
@@ -980,7 +1000,7 @@ export default function MobileMediaDetailSheet({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
-                        className="px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 cursor-pointer"
+                        className="min-h-8 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0 cursor-pointer flex items-center"
                       >
                         Watched
                       </button>
@@ -998,10 +1018,11 @@ export default function MobileMediaDetailSheet({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
+                        aria-label={`Mark S${ep.seasonNumber} E${ep.episodeNumber} ${ep.title} watched`}
                         className="w-8 h-8 rounded-full bg-[#38bdf8] text-slate-950 flex items-center justify-center shrink-0 cursor-pointer"
                         title="Mark watched"
                       >
-                        <Play className="w-4 h-4 fill-slate-950 ml-0.5" />
+                        <Play className="w-4 h-4 fill-slate-950 ml-0.5" aria-hidden="true" />
                       </button>
 
                       <div
@@ -1019,7 +1040,7 @@ export default function MobileMediaDetailSheet({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
-                        className="px-3 py-1 rounded-full text-xs font-bold border border-[#38bdf8]/40 bg-[#38bdf8]/15 text-[#38bdf8] hover:bg-[#38bdf8] hover:text-slate-950 transition-all cursor-pointer shrink-0"
+                        className="min-h-8 px-3 py-1 rounded-full text-xs font-bold border border-[#38bdf8]/40 bg-[#38bdf8]/15 text-[#38bdf8] hover:bg-[#38bdf8] hover:text-slate-950 transition-all cursor-pointer shrink-0 flex items-center justify-center"
                       >
                         ✓ Log
                       </button>
@@ -1036,6 +1057,7 @@ export default function MobileMediaDetailSheet({
                     <button
                       type="button"
                       onClick={() => doToggleEpisode(ep)}
+                      aria-label={`Mark S${ep.seasonNumber} E${ep.episodeNumber} ${ep.title} watched`}
                       className="w-8 h-8 rounded-full border-2 border-white/20 text-white/40 flex items-center justify-center shrink-0 cursor-pointer"
                       title="Mark watched"
                     />
@@ -1057,7 +1079,7 @@ export default function MobileMediaDetailSheet({
                         type="button"
                         onClick={() => doMarkUpTo(ep)}
                         title={`Strike off up to E${ep.episodeNumber}`}
-                        className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 text-[10px] font-medium transition-colors"
+                        className="min-h-8 px-2 py-1 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 text-[10px] font-medium transition-colors flex items-center"
                       >
                         Mark up to here
                       </button>
@@ -1065,7 +1087,7 @@ export default function MobileMediaDetailSheet({
                       <button
                         type="button"
                         onClick={() => doToggleEpisode(ep)}
-                        className="px-2.5 py-1 rounded-full text-xs font-medium border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition-all cursor-pointer"
+                        className="min-h-8 px-2.5 py-1 rounded-full text-xs font-medium border border-white/10 bg-white/5 text-zinc-400 hover:text-white transition-all cursor-pointer flex items-center"
                       >
                         Unwatched
                       </button>
@@ -1086,7 +1108,7 @@ export default function MobileMediaDetailSheet({
             <button
               type="button"
               onClick={doSync}
-              className="text-xs text-[var(--accent)] hover:underline flex items-center gap-1 cursor-pointer"
+              className="text-xs text-[var(--accent-text)] hover:underline flex items-center gap-1 cursor-pointer"
             >
               <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -1128,7 +1150,7 @@ export default function MobileMediaDetailSheet({
             <button
               type="button"
               onClick={() => onOpenInCanvas && onOpenInCanvas(media)}
-              className="flex items-center gap-1 font-semibold text-[var(--accent)] hover:underline truncate max-w-[180px] cursor-pointer"
+              className="flex items-center gap-1 font-semibold text-[var(--accent-text)] hover:underline truncate max-w-[180px] cursor-pointer"
             >
               <Network className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{media.collectionName}</span>
@@ -1138,6 +1160,6 @@ export default function MobileMediaDetailSheet({
           )}
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

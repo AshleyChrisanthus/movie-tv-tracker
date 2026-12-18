@@ -19,7 +19,8 @@ html[data-mode="responsive-ui"] .franchise-canvas-view {
 /* Signature Frosted Surfaces */
 html[data-mode="responsive-ui"] .rui-card,
 html[data-mode="responsive-ui"] .apple-card,
-html[data-mode="responsive-ui"] .bingelog-media-grid > div {
+html[data-mode="responsive-ui"] .bingelog-media-grid > div,
+html[data-mode="responsive-ui"] .bingelog-media-grid > article {
   background: rgba(255, 255, 255, 0.68);
   background-color: rgba(255, 255, 255, 0.68);
   backdrop-filter: blur(24px) saturate(150%);
@@ -29,13 +30,32 @@ html[data-mode="responsive-ui"] .bingelog-media-grid > div {
   border-radius: 26px;
 }
 
+html[data-mode="responsive-ui"] .rui-card:hover,
+html[data-mode="responsive-ui"] .apple-card:hover,
+html[data-mode="responsive-ui"] .bingelog-media-grid > div:hover,
+html[data-mode="responsive-ui"] .bingelog-media-grid > article:hover {
+  background: rgba(255, 255, 255, 0.88);
+  background-color: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.14);
+}
+
 html[data-mode="responsive-ui"][data-theme="dark"] .rui-card,
 html[data-mode="responsive-ui"][data-theme="dark"] .apple-card,
-html[data-mode="responsive-ui"][data-theme="dark"] .bingelog-media-grid > div {
+html[data-mode="responsive-ui"][data-theme="dark"] .bingelog-media-grid > div,
+html[data-mode="responsive-ui"][data-theme="dark"] .bingelog-media-grid > article {
   background: rgba(15, 23, 42, 0.58);
   background-color: rgba(15, 23, 42, 0.58);
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 16px 44px rgba(0, 0, 0, 0.36);
+}
+
+html[data-mode="responsive-ui"][data-theme="dark"] .rui-card:hover,
+html[data-mode="responsive-ui"][data-theme="dark"] .apple-card:hover,
+html[data-mode="responsive-ui"][data-theme="dark"] .bingelog-media-grid > div:hover,
+html[data-mode="responsive-ui"][data-theme="dark"] .bingelog-media-grid > article:hover {
+  background: rgba(22, 33, 56, 0.78);
+  background-color: rgba(22, 33, 56, 0.78);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
 }
 
 /* Pills & Filter Strips */

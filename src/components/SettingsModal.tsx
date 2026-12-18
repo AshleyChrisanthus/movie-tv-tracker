@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
 import { 
-  X, Key, Download, Upload, Folder, FolderCheck, CheckCircle, 
-  AlertCircle, ExternalLink, HardDrive, RefreshCw, FileText, Link2, Unlink,
+  X, Key, Download, Upload, Folder, FolderCheck, 
+  ExternalLink, HardDrive, RefreshCw, FileText, Link2, Unlink,
   Zap, Archive, Sparkles, Globe, Clock, Star, Calendar, BookOpen, Tv, Play, Cloud, QrCode
 } from 'lucide-react';
 import { getSetting, setSetting, clearAllPersonalRatings, getAllMedia } from '../db';
@@ -18,6 +18,13 @@ import {
 } from '../utils/timezone';
 import { STREAMING_REGIONS, getBrowserRegion } from '../utils/region';
 import type { BackupMode, ExportFileInfo, RatingScale, BookSearchProvider, RuntimeDisplayFormat } from '../types';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
+import { SelectField } from './ui/SelectField';
+import { StatusBanner } from './ui/StatusBanner';
+import { ProgressIndicator } from './ui/ProgressIndicator';
+import { useLiveAnnouncer } from '../hooks/useLiveAnnouncer';
 
 export interface SettingsModalProps {
   isOpen: boolean;
@@ -51,6 +58,8 @@ export default function SettingsModal({
   runtimeDisplayFormat: propRuntimeDisplayFormat,
   onRuntimeDisplayFormatChange
 }: SettingsModalProps): React.JSX.Element | null {
+  const titleId = useId();
+  const { announce } = useLiveAnnouncer();
   const [apiKey, setApiKey] = useState<string>('');
   const [isTestingKey, setIsTestingKey] = useState<boolean>(false);
   const [keyStatus, setKeyStatus] = useState<NoticeStatus | null>(null);
@@ -103,6 +112,21 @@ export default function SettingsModal({
   const [isImporting, setIsImporting] = useState<boolean>(false);
   const [importNotice, setImportNotice] = useState<NoticeStatus | null>(null);
 
+  const prevNoticesRef = useRef<(NoticeStatus | null)[]>([]);
+  useEffect(() => {
+    const notices = [keyStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice];
+    notices.forEach((notice, idx) => {
+      if (notice && prevNoticesRef.current[idx] !== notice) {
+        announce(notice.message, {
+          politeness: notice.success ? 'polite' : 'assertive',
+          throttleKey: `settings-notice-${idx}`,
+          throttleMs: 1500
+        });
+      }
+    });
+    prevNoticesRef.current = notices;
+  }, [keyStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice, announce]);
+
   // Load state on modal open
   useEffect(() => {
     if (isOpen) {
@@ -143,18 +167,6 @@ export default function SettingsModal({
       setBookSettingNotice(null);
     }
   }, [isOpen, propRatingScale, propUpcomingDays]);
-
-  // Handle Escape key to exit settings modal
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
 
   const handleRatingScaleChange = async (scale: RatingScale) => {
     setRatingScale(scale);
@@ -421,34 +433,33 @@ export default function SettingsModal({
   };
 
   return (
-    <div 
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]"
     >
-      <div className="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
-        
-        {/* Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent)]">
-              <HardDrive className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[var(--text-primary)]">Settings & Data Management</h2>
-              <p className="text-xs text-[var(--text-secondary)]">API configuration, IndexedDB storage, and folder backups</p>
-            </div>
+      {/* Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
+            <HardDrive className="w-5 h-5" aria-hidden="true" />
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">Settings & Data Management</h2>
+            <p className="text-xs text-[var(--text-secondary)]">API configuration, IndexedDB storage, and folder backups</p>
+          </div>
         </div>
+
+        <IconButton
+          label="Close settings modal"
+          onClick={onClose}
+          className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-6">
@@ -458,7 +469,7 @@ export default function SettingsModal({
             <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Cloud className="w-4 h-4 text-[var(--accent)]" />
+                  <Cloud className="w-4 h-4 text-[var(--accent-text)]" />
                   <h3 className="text-sm font-bold text-[var(--text-primary)]">E2EE Cloud Sync & QR Device Pairing</h3>
                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 font-bold">
                     AES-GCM 256
@@ -474,7 +485,7 @@ export default function SettingsModal({
                   onClose();
                   onOpenCloudSync();
                 }}
-                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95 shrink-0 cursor-pointer"
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95 shrink-0 cursor-pointer"
               >
                 <QrCode className="w-4 h-4" />
                 <span>Configure Cloud Sync</span>
@@ -486,14 +497,14 @@ export default function SettingsModal({
           <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Key className="w-4 h-4 text-[var(--accent)]" />
+                <Key className="w-4 h-4 text-[var(--accent-text)]" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">TMDB API Configuration</h3>
               </div>
               <a
                 href="https://www.themoviedb.org/settings/api"
                 target="_blank"
                 rel="noreferrer"
-                className="text-[11px] text-[var(--accent)] hover:brightness-110 flex items-center gap-1 hover:underline font-semibold"
+                className="text-[11px] text-[var(--accent-text)] hover:brightness-110 flex items-center gap-1 hover:underline font-semibold"
               >
                 <span>Get a free key</span>
                 <ExternalLink className="w-3 h-3" />
@@ -506,13 +517,18 @@ export default function SettingsModal({
             </p>
 
             <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="Enter TMDB API Key (v3 auth)"
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:outline-none focus:border-[var(--input-focus)] font-mono"
-              />
+              <FormField label="TMDB API Key" srOnlyLabel>
+                {(id) => (
+                  <input
+                    id={id}
+                    type="text"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="Enter TMDB API Key (v3 auth)"
+                    className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] font-mono"
+                  />
+                )}
+              </FormField>
               <button
                 type="button"
                 onClick={handleSaveApiKey}
@@ -524,19 +540,19 @@ export default function SettingsModal({
                 type="button"
                 onClick={handleTestApiKey}
                 disabled={isTestingKey}
-                className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
               >
                 {isTestingKey ? 'Testing...' : 'Test & Save'}
               </button>
             </div>
 
             {keyStatus && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                keyStatus.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-red-950/60 text-red-300 border border-red-800/60'
-              }`}>
-                {keyStatus.success ? <CheckCircle className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
-                <span>{keyStatus.message}</span>
-              </div>
+              <StatusBanner
+                tone={keyStatus.success ? 'success' : 'error'}
+                message={keyStatus.message}
+                onDismiss={() => setKeyStatus(null)}
+                dismissLabel="Dismiss TMDB API status"
+              />
             )}
           </div>
 
@@ -557,7 +573,9 @@ export default function SettingsModal({
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <select
+              <SelectField
+                label="Timezone"
+                srOnlyLabel
                 value={userTimezone}
                 onChange={async (e) => {
                   const tz = e.target.value;
@@ -569,7 +587,7 @@ export default function SettingsModal({
                   });
                   setTimeout(() => setTimezoneNotice(null), 3000);
                 }}
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)] font-medium cursor-pointer"
+                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] font-medium cursor-pointer"
               >
                 <option value={getSystemTimeZone()}>Auto-Detect (System: {getSystemTimeZone()})</option>
                 {COMMON_TIMEZONES.map(tz => (
@@ -577,7 +595,7 @@ export default function SettingsModal({
                     {tz.label}
                   </option>
                 ))}
-              </select>
+              </SelectField>
 
               <button
                 type="button"
@@ -598,10 +616,12 @@ export default function SettingsModal({
             </div>
 
             {timezoneNotice && (
-              <div className="p-2.5 rounded-lg text-xs flex items-center gap-2 bg-sky-950/60 text-sky-300 border border-sky-800/60">
-                <CheckCircle className="w-4 h-4 text-sky-400" />
-                <span>{timezoneNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={timezoneNotice.success ? 'info' : 'error'}
+                message={timezoneNotice.message}
+                onDismiss={() => setTimezoneNotice(null)}
+                dismissLabel="Dismiss timezone notice"
+              />
             )}
           </div>
 
@@ -622,7 +642,9 @@ export default function SettingsModal({
             </p>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-              <select
+              <SelectField
+                label="Streaming Region"
+                srOnlyLabel
                 value={streamingRegion}
                 disabled={isUpdatingStreaming}
                 onChange={async (e) => {
@@ -631,7 +653,7 @@ export default function SettingsModal({
                   await setSetting('streaming_region', reg);
                   handleUpdateAllStreaming(reg);
                 }}
-                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--input-focus)] font-medium cursor-pointer disabled:opacity-50"
+                className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)] font-medium cursor-pointer disabled:opacity-50"
               >
                 <option value="auto">Auto-Detect (Browser: {getBrowserRegion()})</option>
                 {STREAMING_REGIONS.map(reg => (
@@ -639,7 +661,7 @@ export default function SettingsModal({
                     {reg.flag} {reg.name} ({reg.code})
                   </option>
                 ))}
-              </select>
+              </SelectField>
 
               <button
                 type="button"
@@ -678,19 +700,23 @@ export default function SettingsModal({
             </div>
 
             {isUpdatingStreaming && streamingProgress && (
-              <div className="w-full bg-[var(--bg-tertiary)] rounded-full h-1.5 overflow-hidden">
-                <div
-                  className="bg-emerald-500 h-1.5 rounded-full transition-all duration-300"
-                  style={{ width: `${Math.round((streamingProgress.completed / Math.max(1, streamingProgress.total)) * 100)}%` }}
-                />
-              </div>
+              <ProgressIndicator
+                value={streamingProgress.completed}
+                max={Math.max(1, streamingProgress.total)}
+                label="Streaming availability update progress"
+                valueText={`${streamingProgress.completed} of ${streamingProgress.total} titles`}
+                trackClassName="w-full bg-[var(--bg-tertiary)] rounded-full h-1.5 overflow-hidden"
+                fillClassName="bg-emerald-500 h-1.5 rounded-full transition-all duration-300"
+              />
             )}
 
             {regionNotice && (
-              <div className="p-2.5 rounded-lg text-xs flex items-center gap-2 bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
-                <CheckCircle className="w-4 h-4 text-emerald-400" />
-                <span>{regionNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={regionNotice.success ? 'success' : 'error'}
+                message={regionNotice.message}
+                onDismiss={() => setRegionNotice(null)}
+                dismissLabel="Dismiss streaming region notice"
+              />
             )}
           </div>
 
@@ -722,12 +748,12 @@ export default function SettingsModal({
                   onClick={() => handleRatingScaleChange(scale)}
                   className={`p-2.5 rounded-xl border text-left transition-all ${
                     ratingScale === scale
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
                   <div className="text-xs font-bold">{label}</div>
-                  <div className={`text-[10px] mt-0.5 ${ratingScale === scale ? 'text-white/80' : 'text-[var(--text-secondary)] font-mono'}`}>
+                  <div className={`text-[10px] mt-0.5 ${ratingScale === scale ? 'opacity-85' : 'text-[var(--text-secondary)] font-mono'}`}>
                     {sub}
                   </div>
                 </button>
@@ -753,12 +779,12 @@ export default function SettingsModal({
             </div>
 
             {ratingNotice && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                ratingNotice.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-rose-950/60 text-rose-300 border border-rose-800/60'
-              }`}>
-                {ratingNotice.success ? <CheckCircle className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-rose-400" />}
-                <span>{ratingNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={ratingNotice.success ? 'success' : 'error'}
+                message={ratingNotice.message}
+                onDismiss={() => setRatingNotice(null)}
+                dismissLabel="Dismiss ratings reset notice"
+              />
             )}
           </div>
 
@@ -789,12 +815,12 @@ export default function SettingsModal({
                   onClick={() => handleRuntimeDisplayFormatChange(format)}
                   className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                     runtimeDisplayFormat === format
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
                   <div className="text-xs font-bold">{label}</div>
-                  <div className={`text-[10px] mt-0.5 ${runtimeDisplayFormat === format ? 'text-white/80' : 'text-[var(--text-secondary)] font-mono'}`}>
+                  <div className={`text-[10px] mt-0.5 ${runtimeDisplayFormat === format ? 'opacity-85' : 'text-[var(--text-secondary)] font-mono'}`}>
                     {sub}
                   </div>
                 </button>
@@ -806,10 +832,10 @@ export default function SettingsModal({
           <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[var(--accent)]" />
+                <BookOpen className="w-4 h-4 text-[var(--accent-text)]" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">Book Search Provider</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/10 text-[var(--accent)] border border-[var(--accent)]/30 font-medium capitalize">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent)]/10 text-[var(--accent-text)] border border-[var(--accent)]/30 font-medium capitalize">
                 {defaultBookProvider === 'googlebooks' ? 'Google Books' : defaultBookProvider === 'applebooks' ? 'Apple Books (eBooks)' : 'Open Library'}
               </span>
             </div>
@@ -824,12 +850,12 @@ export default function SettingsModal({
                 onClick={() => handleBookProviderChange('openlibrary')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   defaultBookProvider === 'openlibrary'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
                 <div className="text-xs font-bold">Open Library (Default)</div>
-                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'openlibrary' ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'openlibrary' ? 'opacity-85' : 'text-[var(--text-secondary)]'}`}>
                   Structured works, print editions & ISBNs
                 </div>
               </button>
@@ -839,12 +865,12 @@ export default function SettingsModal({
                 onClick={() => handleBookProviderChange('googlebooks')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   defaultBookProvider === 'googlebooks'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
                 <div className="text-xs font-bold">Google Books</div>
-                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'googlebooks' ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'googlebooks' ? 'opacity-85' : 'text-[var(--text-secondary)]'}`}>
                   Rich descriptions (Key recommended)
                 </div>
               </button>
@@ -854,12 +880,12 @@ export default function SettingsModal({
                 onClick={() => handleBookProviderChange('applebooks')}
                 className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                   defaultBookProvider === 'applebooks'
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
               >
                 <div className="text-xs font-bold">Apple Books (eBooks)</div>
-                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'applebooks' ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+                <div className={`text-[10px] mt-0.5 ${defaultBookProvider === 'applebooks' ? 'opacity-85' : 'text-[var(--text-secondary)]'}`}>
                   Zero keys required (Digital eBooks only, no physical ISBNs)
                 </div>
               </button>
@@ -872,17 +898,22 @@ export default function SettingsModal({
                 <span className="text-[10px] text-[var(--text-secondary)]">Useful if hitting quota limits</span>
               </div>
               <div className="flex items-center gap-2">
-                <input
-                  type="password"
-                  value={googleBooksApiKey}
-                  onChange={(e) => setGoogleBooksApiKey(e.target.value)}
-                  placeholder="Leave empty for public zero-key access"
-                  className="flex-1 bg-[var(--card-bg)] px-3 py-1.5 rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] border border-[var(--border-light)] focus:outline-none focus:border-[var(--accent)]"
-                />
+                <FormField label="Google Books API Key (Optional)" srOnlyLabel>
+                  {(id) => (
+                    <input
+                      id={id}
+                      type="password"
+                      value={googleBooksApiKey}
+                      onChange={(e) => setGoogleBooksApiKey(e.target.value)}
+                      placeholder="Leave empty for public zero-key access"
+                      className="flex-1 bg-[var(--card-bg)] px-3 py-1.5 rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] border border-[var(--input-border)] focus:border-[var(--accent)]"
+                    />
+                  )}
+                </FormField>
                 <button
                   type="button"
                   onClick={handleSaveGoogleBooksApiKey}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-white text-xs font-semibold hover:brightness-110 active:scale-95 transition-all shadow-xs cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-xs font-semibold hover:brightness-110 active:scale-95 transition-all shadow-xs cursor-pointer"
                 >
                   Save Key
                 </button>
@@ -890,10 +921,12 @@ export default function SettingsModal({
             </div>
 
             {bookSettingNotice && (
-              <div className="p-2.5 rounded-lg text-xs flex items-center gap-2 bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
-                <CheckCircle className="w-4 h-4 text-emerald-400" />
-                <span>{bookSettingNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={bookSettingNotice.success ? 'success' : 'error'}
+                message={bookSettingNotice.message}
+                onDismiss={() => setBookSettingNotice(null)}
+                dismissLabel="Dismiss book provider notice"
+              />
             )}
           </div>
 
@@ -921,46 +954,55 @@ export default function SettingsModal({
                   onClick={() => handleUpcomingDaysChange(days)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                     upcomingDays === days
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)] shadow-sm'
+                      ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-sm'
                       : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                   }`}
                 >
                   {days} Days
                 </button>
               ))}
-              <div className="flex items-center gap-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs">
-                <span className="text-[var(--text-secondary)]">Custom:</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="365"
-                  value={customDaysInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setCustomDaysInput(raw);
-                    if (raw.trim() !== '') {
-                      const parsed = parseInt(raw, 10);
-                      if (!isNaN(parsed) && parsed >= 1) {
-                        const clamped = Math.min(365, parsed);
-                        setUpcomingDays(clamped);
-                        setSetting('upcoming_window_days', clamped);
-                        localStorage.setItem('bingelog_upcoming_days', String(clamped));
-                        if (onUpcomingDaysChange) onUpcomingDaysChange(clamped);
-                      }
-                    }
-                  }}
-                  onBlur={() => {
-                    if (customDaysInput.trim() === '' || parseInt(customDaysInput, 10) < 1) {
-                      handleUpcomingDaysChange(7);
-                    } else {
-                      const parsed = parseInt(customDaysInput, 10);
-                      handleUpcomingDaysChange(parsed);
-                    }
-                  }}
-                  className="w-12 bg-transparent text-xs text-[var(--text-primary)] font-bold focus:outline-none"
-                />
-                <span className="text-[var(--text-secondary)]">days</span>
-              </div>
+              <FormField
+                label="Custom upcoming releases window in days"
+                srOnlyLabel
+                wrapperClassName="flex items-center gap-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs focus-ring-within"
+              >
+                {(id) => (
+                  <>
+                    <span className="text-[var(--text-secondary)]">Custom:</span>
+                    <input
+                      id={id}
+                      type="number"
+                      min="1"
+                      max="365"
+                      value={customDaysInput}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        setCustomDaysInput(raw);
+                        if (raw.trim() !== '') {
+                          const parsed = parseInt(raw, 10);
+                          if (!isNaN(parsed) && parsed >= 1) {
+                            const clamped = Math.min(365, parsed);
+                            setUpcomingDays(clamped);
+                            setSetting('upcoming_window_days', clamped);
+                            localStorage.setItem('bingelog_upcoming_days', String(clamped));
+                            if (onUpcomingDaysChange) onUpcomingDaysChange(clamped);
+                          }
+                        }
+                      }}
+                      onBlur={() => {
+                        if (customDaysInput.trim() === '' || parseInt(customDaysInput, 10) < 1) {
+                          handleUpcomingDaysChange(7);
+                        } else {
+                          const parsed = parseInt(customDaysInput, 10);
+                          handleUpcomingDaysChange(parsed);
+                        }
+                      }}
+                      className="w-12 bg-transparent text-xs text-[var(--text-primary)] font-bold"
+                    />
+                    <span className="text-[var(--text-secondary)]">days</span>
+                  </>
+                )}
+              </FormField>
             </div>
           </div>
 
@@ -971,7 +1013,7 @@ export default function SettingsModal({
                 <Folder className="w-4 h-4 text-emerald-400" />
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">Direct Hard Drive Backup</h3>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent)] border border-[var(--accent)]/30 font-medium">
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--accent-bg)] text-[var(--accent-text)] border border-[var(--accent)]/30 font-medium">
                 Serverless & Offline
               </span>
             </div>
@@ -1017,7 +1059,7 @@ export default function SettingsModal({
                       type="button"
                       onClick={handleLinkDirectory}
                       disabled={isLinking}
-                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                      className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
                     >
                       <Link2 className="w-3.5 h-3.5" />
                       <span>{isLinking ? 'Selecting...' : 'Link exports/ Folder'}</span>
@@ -1073,7 +1115,7 @@ export default function SettingsModal({
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs font-bold text-[var(--text-primary)] flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                       <span>Compact</span>
                     </span>
                     <span className="text-[9px] px-1.5 py-0.2 rounded font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800/60">
@@ -1135,18 +1177,18 @@ export default function SettingsModal({
                 disabled={isDownloading}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs font-semibold transition-all border border-[var(--border-light)] active:scale-95 disabled:opacity-50"
               >
-                <Download className="w-4 h-4 text-[var(--accent)]" />
+                <Download className="w-4 h-4 text-[var(--accent-text)]" />
                 <span>{isDownloading ? 'Preparing...' : `Download ${backupMode === 'minimal' ? 'Ultra-Light' : backupMode === 'compact' ? 'Compact' : 'Full'} Backup`}</span>
               </button>
             </div>
 
             {exportNotice && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                exportNotice.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-red-950/60 text-red-300 border border-red-800/60'
-              }`}>
-                {exportNotice.success ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-                <span>{exportNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={exportNotice.success ? 'success' : 'error'}
+                message={exportNotice.message}
+                onDismiss={() => setExportNotice(null)}
+                dismissLabel="Dismiss export notice"
+              />
             )}
 
             {/* Backups List */}
@@ -1210,7 +1252,7 @@ export default function SettingsModal({
           {/* RESTORE & IMPORT SECTION */}
           <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
             <div className="flex items-center gap-2">
-              <Upload className="w-4 h-4 text-[var(--accent)]" />
+              <Upload className="w-4 h-4 text-[var(--accent-text)]" />
               <h3 className="text-sm font-bold text-[var(--text-primary)]">Import Watch History Backup</h3>
             </div>
 
@@ -1219,19 +1261,27 @@ export default function SettingsModal({
             </p>
 
             <form onSubmit={handleImport} className="space-y-3">
-              <input
-                type="file"
-                accept=".json"
-                onChange={(e) => setImportFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-[var(--text-secondary)] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--bg-tertiary)] file:text-[var(--text-primary)] hover:file:bg-[var(--bg-hover)] cursor-pointer"
-              />
+              <FormField
+                label="Choose JSON backup file"
+                labelClassName="block text-xs font-medium text-[var(--text-secondary)] mb-1"
+              >
+                {(id) => (
+                  <input
+                    id={id}
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => setImportFile(e.target.files?.[0] || null)}
+                    className="block w-full text-xs text-[var(--text-secondary)] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--bg-tertiary)] file:text-[var(--text-primary)] hover:file:bg-[var(--bg-hover)] cursor-pointer"
+                  />
+                )}
+              </FormField>
 
               <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--text-secondary)] select-none">
                 <input
                   type="checkbox"
                   checked={overwriteMode}
                   onChange={(e) => setOverwriteMode(e.target.checked)}
-                  className="rounded text-[var(--accent)] bg-[var(--input-bg)] border-[var(--input-border)] focus:ring-0 accent-[var(--accent)]"
+                  className="rounded text-[var(--accent-text)] bg-[var(--input-bg)] border-[var(--input-border)] accent-[var(--accent)]"
                 />
                 <span>Overwrite existing library (unchecked merges with current list)</span>
               </label>
@@ -1239,7 +1289,7 @@ export default function SettingsModal({
               <button
                 type="submit"
                 disabled={!importFile || isImporting}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>{isImporting ? 'Importing...' : 'Restore Backup'}</span>
@@ -1247,18 +1297,16 @@ export default function SettingsModal({
             </form>
 
             {importNotice && (
-              <div className={`p-2.5 rounded-lg text-xs flex items-center gap-2 ${
-                importNotice.success ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/60' : 'bg-red-950/60 text-red-300 border border-red-800/60'
-              }`}>
-                {importNotice.success ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-                <span>{importNotice.message}</span>
-              </div>
+              <StatusBanner
+                tone={importNotice.success ? 'success' : 'error'}
+                message={importNotice.message}
+                onDismiss={() => setImportNotice(null)}
+                dismissLabel="Dismiss import notice"
+              />
             )}
           </div>
 
         </div>
-
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

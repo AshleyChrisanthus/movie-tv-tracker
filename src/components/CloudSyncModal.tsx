@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   X,
   Cloud,
@@ -32,6 +32,11 @@ import {
   type SyncConfig,
   type SyncProviderType
 } from '../services/cloudSync';
+import { ModalDialog } from './ModalDialog';
+import { IconButton } from './ui/IconButton';
+import { FormField } from './ui/FormField';
+import { StatusBanner } from './ui/StatusBanner';
+import { useLiveAnnouncer } from '../hooks/useLiveAnnouncer';
 
 export interface CloudSyncModalProps {
   isOpen: boolean;
@@ -44,6 +49,8 @@ export default function CloudSyncModal({
   onClose,
   onSynced
 }: CloudSyncModalProps): React.JSX.Element | null {
+  const titleId = useId();
+  const { announce } = useLiveAnnouncer();
   const [status, setStatus] = useState<SyncStatus>(() => syncManager.getStatus());
   const [config, setConfig] = useState<SyncConfig | null>(() => syncManager.getConfig());
   const [viewStep, setViewStep] = useState<'choices' | 'join'>('choices');
@@ -99,13 +106,11 @@ export default function CloudSyncModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    if (!notice) return;
+    announce(notice.message, {
+      politeness: notice.type === 'error' ? 'assertive' : 'polite'
+    });
+  }, [notice, announce]);
 
   if (!isOpen) return null;
 
@@ -369,60 +374,60 @@ export default function CloudSyncModal({
   };
 
   return (
-    <div
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-md overflow-y-auto animate-fadeIn"
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      labelledBy={titleId}
+      backdropClassName="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 backdrop-blur-md overflow-y-auto animate-fadeIn"
+      panelClassName="relative w-full max-w-xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]"
     >
-      <div className="relative w-full max-w-xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
-        {/* Header */}
-        <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)]">
-              <Cloud className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-[var(--text-primary)]">
-                  E2EE Cloud Sync & QR Pairing
-                </h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
-                  AES-GCM 256
-                </span>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Zero-knowledge encrypted synchronization across Desktop & Mobile PWA
-              </p>
-            </div>
+      {/* Header */}
+      <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)]">
+            <Cloud className="w-5 h-5" aria-hidden="true" />
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">
+                E2EE Cloud Sync & QR Pairing
+              </h2>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+                AES-GCM 256
+              </span>
+            </div>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Zero-knowledge encrypted synchronization across Desktop & Mobile PWA
+            </p>
+          </div>
         </div>
+
+        <IconButton
+          label="Close cloud sync modal"
+          onClick={onClose}
+          className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+        >
+          <X className="w-4 h-4" aria-hidden="true" />
+        </IconButton>
+      </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {notice && (
-            <div
-              className={`p-3 rounded-xl text-xs flex items-start gap-2.5 border ${
-                notice.type === 'success'
-                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
-                  : 'bg-rose-950/60 text-rose-300 border-rose-800/60'
-              }`}
-            >
-              {notice.type === 'success' ? (
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-              )}
-              <span className="leading-relaxed">{notice.message}</span>
-            </div>
+            <StatusBanner
+              tone={notice.type}
+              message={notice.message}
+              onDismiss={() => setNotice(null)}
+              dismissLabel="Dismiss sync notice"
+              className="p-3"
+              icon={
+                notice.type === 'success' ? (
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+                )
+              }
+            />
           )}
 
           {!isConfigured ? (
@@ -452,7 +457,7 @@ export default function CloudSyncModal({
                     {/* Create New Vault Card */}
                     <div className="p-4 rounded-2xl bg-[var(--bg-primary)] border border-[var(--border-light)] hover:border-[var(--accent)]/60 transition-all flex flex-col justify-between gap-4">
                       <div className="space-y-2">
-                        <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 text-[var(--accent)] flex items-center justify-center">
+                        <div className="w-10 h-10 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center">
                           <PlusCircle className="w-5 h-5" />
                         </div>
                         <h4 className="text-sm font-bold text-[var(--text-primary)]">
@@ -468,7 +473,7 @@ export default function CloudSyncModal({
                         type="button"
                         disabled={isWorking}
                         onClick={handleCreateVault}
-                        className="w-full py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                        className="w-full py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                       >
                         <QrCode className="w-4 h-4" />
                         <span>{isWorking ? 'Encrypting & Creating...' : 'Create New Vault'}</span>
@@ -513,7 +518,7 @@ export default function CloudSyncModal({
                       className="w-full px-4 py-2.5 flex items-center justify-between text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-2">
-                        <Server className="w-3.5 h-3.5 text-[var(--accent)]" />
+                        <Server className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                         <span>Cloud Locker Provider & Optional Passphrase</span>
                       </span>
                       {showAdvancedProvider ? (
@@ -537,7 +542,7 @@ export default function CloudSyncModal({
                               onClick={() => setProvider(opt.id)}
                               className={`py-2 px-2.5 rounded-lg border text-center font-semibold transition-all cursor-pointer ${
                                 provider === opt.id
-                                  ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
                                   : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)]'
                               }`}
                             >
@@ -548,56 +553,84 @@ export default function CloudSyncModal({
 
                         {provider === 'custom' && (
                           <div className="space-y-2">
-                            <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
-                              Worker Endpoint URL
-                            </label>
-                            <input
-                              type="text"
-                              value={customEndpoint}
-                              onChange={(e) => setCustomEndpoint(e.target.value)}
-                              placeholder={DEFAULT_CLOUDFLARE_WORKER_URL || 'https://your-sync-worker.your-subdomain.workers.dev'}
-                              className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
-                            />
-                            <input
-                              type="password"
-                              value={customAuthHeader}
-                              onChange={(e) => setCustomAuthHeader(e.target.value)}
-                              placeholder="Optional Bearer token / Authorization header"
-                              className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
-                            />
+                            <FormField
+                              label="Worker Endpoint URL"
+                              labelClassName="block text-[11px] font-semibold text-[var(--text-secondary)]"
+                            >
+                              {(id) => (
+                                <input
+                                  id={id}
+                                  type="text"
+                                  value={customEndpoint}
+                                  onChange={(e) => setCustomEndpoint(e.target.value)}
+                                  placeholder={DEFAULT_CLOUDFLARE_WORKER_URL || 'https://your-sync-worker.your-subdomain.workers.dev'}
+                                  className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
+                                />
+                              )}
+                            </FormField>
+                            <FormField
+                              label="Optional Bearer token or Authorization header"
+                              srOnlyLabel
+                            >
+                              {(id) => (
+                                <input
+                                  id={id}
+                                  type="password"
+                                  value={customAuthHeader}
+                                  onChange={(e) => setCustomAuthHeader(e.target.value)}
+                                  placeholder="Optional Bearer token / Authorization header"
+                                  className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
+                                />
+                              )}
+                            </FormField>
                           </div>
                         )}
 
                         {provider === 'supabase' && (
                           <div className="space-y-2">
-                            <input
-                              type="text"
-                              value={supabaseUrl}
-                              onChange={(e) => setSupabaseUrl(e.target.value)}
-                              placeholder="https://<project>.supabase.co"
-                              className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
-                            />
-                            <input
-                              type="password"
-                              value={supabaseAnonKey}
-                              onChange={(e) => setSupabaseAnonKey(e.target.value)}
-                              placeholder="Supabase Anon Public Key"
-                              className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
-                            />
+                            <FormField label="Supabase Project URL" srOnlyLabel>
+                              {(id) => (
+                                <input
+                                  id={id}
+                                  type="text"
+                                  value={supabaseUrl}
+                                  onChange={(e) => setSupabaseUrl(e.target.value)}
+                                  placeholder="https://<project>.supabase.co"
+                                  className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
+                                />
+                              )}
+                            </FormField>
+                            <FormField label="Supabase Anon Public Key" srOnlyLabel>
+                              {(id) => (
+                                <input
+                                  id={id}
+                                  type="password"
+                                  value={supabaseAnonKey}
+                                  onChange={(e) => setSupabaseAnonKey(e.target.value)}
+                                  placeholder="Supabase Anon Public Key"
+                                  className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono"
+                                />
+                              )}
+                            </FormField>
                           </div>
                         )}
 
                         <div className="space-y-1 pt-1">
-                          <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
-                            Optional Passphrase (PBKDF2-SHA256, 100,000 iterations)
-                          </label>
-                          <input
-                            type="password"
-                            value={passphrase}
-                            onChange={(e) => setPassphrase(e.target.value)}
-                            placeholder="Leave blank to generate a random 256-bit key"
-                            className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)]"
-                          />
+                          <FormField
+                            label="Optional Passphrase (PBKDF2-SHA256, 100,000 iterations)"
+                            labelClassName="block text-[11px] font-semibold text-[var(--text-secondary)]"
+                          >
+                            {(id) => (
+                              <input
+                                id={id}
+                                type="password"
+                                value={passphrase}
+                                onChange={(e) => setPassphrase(e.target.value)}
+                                placeholder="Leave blank to generate a random 256-bit key"
+                                className="w-full px-3 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)]"
+                              />
+                            )}
+                          </FormField>
                         </div>
                       </div>
                     )}
@@ -626,17 +659,21 @@ export default function CloudSyncModal({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-semibold text-[var(--text-secondary)]">
-                      Pairing URL or Vault Credentials (<code>#sync=v1:...</code> or{' '}
-                      <code>vaultId:secretKey</code>)
-                    </label>
-                    <textarea
-                      rows={2}
-                      value={pairingInput}
-                      onChange={(e) => setPairingInput(e.target.value)}
-                      placeholder="https://your-app-url.example.com/#sync=v1:..."
-                      className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono focus:outline-none focus:border-[var(--accent)]"
-                    />
+                    <FormField
+                      label="Pairing URL or Vault Credentials (#sync=v1:... or vaultId:secretKey)"
+                      labelClassName="block text-xs font-semibold text-[var(--text-secondary)]"
+                    >
+                      {(id) => (
+                        <textarea
+                          id={id}
+                          rows={2}
+                          value={pairingInput}
+                          onChange={(e) => setPairingInput(e.target.value)}
+                          placeholder="https://your-app-url.example.com/#sync=v1:..."
+                          className="w-full px-3 py-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] font-mono focus:border-[var(--accent)]"
+                        />
+                      )}
+                    </FormField>
                   </div>
 
                   {isScanning && (
@@ -659,7 +696,7 @@ export default function CloudSyncModal({
                       onClick={handleStartCamera}
                       className="flex-1 py-2.5 px-3 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
                     >
-                      <Camera className="w-4 h-4 text-[var(--accent)]" />
+                      <Camera className="w-4 h-4 text-[var(--accent-text)]" />
                       <span>{isScanning ? 'Stop Camera' : 'Scan QR Code'}</span>
                     </button>
 
@@ -667,7 +704,7 @@ export default function CloudSyncModal({
                       type="button"
                       disabled={isWorking}
                       onClick={() => handleJoinWithInput()}
-                      className="flex-[1.4] py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                      className="flex-[1.4] py-2.5 px-4 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-lg shadow-[var(--accent)]/25 transition-all active:scale-95 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
                     >
                       <Link2 className="w-4 h-4" />
                       <span>{isWorking ? 'Pairing & Decrypting...' : 'Join & Sync Vault'}</span>
@@ -716,7 +753,7 @@ export default function CloudSyncModal({
                   type="button"
                   disabled={status.state === 'syncing' || isWorking}
                   onClick={handleSyncNow}
-                  className="px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold shadow-md shadow-[var(--accent)]/25 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 flex items-center justify-center gap-2 transition-all active:scale-95 disabled:opacity-50 shrink-0 cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${
@@ -781,7 +818,7 @@ export default function CloudSyncModal({
                   className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-[var(--text-primary)] hover:bg-[var(--bg-hover)]/40 transition-colors cursor-pointer"
                 >
                   <span className="flex items-center gap-2">
-                    <QrCode className="w-4 h-4 text-[var(--accent)]" />
+                    <QrCode className="w-4 h-4 text-[var(--accent-text)]" />
                     <span>Pair Mobile PWA or Another Device (1-Second QR Scan)</span>
                   </span>
                   {showQrPanel ? (
@@ -809,101 +846,112 @@ export default function CloudSyncModal({
 
                     {/* Pairing Link Copy */}
                     <div className="space-y-1.5">
-                      <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
-                        Zero-Knowledge Pairing Link (Secret key stays in <code>#hash</code> fragment):
-                      </label>
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          readOnly
-                          value={pairingUrl}
-                          className="flex-1 px-3 py-1.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-[11px] text-[var(--text-primary)] font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => copyToClipboard(pairingUrl, 'url')}
-                          className="px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
-                        >
-                          {copiedField === 'url' ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              <span>Copy Link</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
+                      <FormField
+                        label="Zero-Knowledge Pairing Link (Secret key stays in #hash fragment):"
+                        labelClassName="block text-[11px] font-semibold text-[var(--text-secondary)]"
+                      >
+                        {(id) => (
+                          <div className="flex items-center gap-2">
+                            <input
+                              id={id}
+                              type="text"
+                              readOnly
+                              value={pairingUrl}
+                              className="flex-1 px-3 py-1.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-[11px] text-[var(--text-primary)] font-mono"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(pairingUrl, 'url')}
+                              className="px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-semibold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                            >
+                              {copiedField === 'url' ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3.5 h-3.5" />
+                                  <span>Copy Link</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+                      </FormField>
                     </div>
 
                     {/* Vault ID & Secret Key */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-[var(--text-secondary)]">
-                          Vault ID
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            readOnly
-                            value={config?.vaultId || ''}
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-[11px] text-[var(--text-primary)] font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(config?.vaultId || '', 'vault')}
-                            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] cursor-pointer"
-                            title="Copy Vault ID"
-                          >
-                            {copiedField === 'vault' ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
+                        <FormField
+                          label="Vault ID"
+                          labelClassName="block text-[11px] font-semibold text-[var(--text-secondary)]"
+                        >
+                          {(id) => (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                id={id}
+                                type="text"
+                                readOnly
+                                value={config?.vaultId || ''}
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-[11px] text-[var(--text-primary)] font-mono"
+                              />
+                              <IconButton
+                                label="Copy Vault ID"
+                                onClick={() => copyToClipboard(config?.vaultId || '', 'vault')}
+                                className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] cursor-pointer"
+                              >
+                                {copiedField === 'vault' ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                              </IconButton>
+                            </div>
+                          )}
+                        </FormField>
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold text-[var(--text-secondary)] flex items-center gap-1">
-                          <Key className="w-3 h-3 text-amber-400" />
-                          <span>Secret Key (256-bit)</span>
-                        </label>
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type={revealSecretKey ? 'text' : 'password'}
-                            readOnly
-                            value={config?.secretKey || ''}
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-[11px] text-[var(--text-primary)] font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setRevealSecretKey((prev) => !prev)}
-                            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] cursor-pointer"
-                            title={revealSecretKey ? 'Hide Secret Key' : 'Reveal Secret Key'}
-                          >
-                            {revealSecretKey ? (
-                              <EyeOff className="w-3.5 h-3.5" />
-                            ) : (
-                              <Eye className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(config?.secretKey || '', 'key')}
-                            className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] cursor-pointer"
-                            title="Copy Secret Key"
-                          >
-                            {copiedField === 'key' ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        </div>
+                        <FormField
+                          label="Secret Key (256-bit)"
+                          labelClassName="block text-[11px] font-semibold text-[var(--text-secondary)]"
+                        >
+                          {(id) => (
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                id={id}
+                                type={revealSecretKey ? 'text' : 'password'}
+                                readOnly
+                                value={config?.secretKey || ''}
+                                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[var(--input-bg)] border border-[var(--input-border)] text-[11px] text-[var(--text-primary)] font-mono"
+                              />
+                              <IconButton
+                                label={revealSecretKey ? 'Hide Secret Key' : 'Reveal Secret Key'}
+                                onClick={() => setRevealSecretKey((prev) => !prev)}
+                                className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] cursor-pointer"
+                              >
+                                {revealSecretKey ? (
+                                  <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                              </IconButton>
+                              <IconButton
+                                label="Copy Secret Key"
+                                onClick={() => copyToClipboard(config?.secretKey || '', 'key')}
+                                className="p-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] cursor-pointer"
+                              >
+                                {copiedField === 'key' ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                                )}
+                              </IconButton>
+                            </div>
+                          )}
+                        </FormField>
                       </div>
                     </div>
                   </div>
@@ -930,7 +978,6 @@ export default function CloudSyncModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </ModalDialog>
   );
 }

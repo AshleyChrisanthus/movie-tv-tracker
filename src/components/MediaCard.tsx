@@ -6,6 +6,7 @@ import { formatRating } from '../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../utils/audioDuration';
 import { getMovieStreamingStatus } from '../utils/region';
 import { formatRuntime, isSeasonActivelyAiring } from '../utils/duration';
+import { MediaItemSurface, MediaPrimaryTrigger, MediaActionSlot } from './MediaItemSurface';
 
 interface StatusStyle {
   label: string;
@@ -120,150 +121,25 @@ export default function MediaCard({
   };
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={() => onClick(item)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick(item);
-        }
-      }}
-      className={`group relative flex flex-col bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] hover:border-[var(--accent)] ${
+    <MediaItemSurface
+      className={`group flex flex-col bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] hover:border-[var(--accent)] ${
         density === 'compact' ? 'rounded-xl' : 'rounded-2xl'
       } overflow-hidden cursor-pointer transition-all duration-300 hover:shadow-xl hover:-translate-y-1`}
     >
-      {/* Poster Container */}
-      <div className={`relative w-full overflow-hidden bg-[var(--bg-primary)] ${
-        isAudio ? 'aspect-square' : (density === 'compact' ? 'aspect-[3/4] max-h-[175px] sm:max-h-[195px]' : 'aspect-[2/3]')
-      }`}>
-        {item.posterUrl ? (
-          <img
-            src={item.posterUrl}
-            alt={item.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-            loading="lazy"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-secondary)] p-3 text-center">
-            {isTv ? <Tv className="w-8 h-8 mb-1.5 opacity-40" /> : isBook ? <BookOpen className="w-8 h-8 mb-1.5 opacity-40" /> : <Film className="w-8 h-8 mb-1.5 opacity-40" />}
-            <span className="text-[11px] font-medium text-[var(--text-secondary)] line-clamp-2">{item.title}</span>
-          </div>
-        )}
-
-        {/* Type Badge */}
-        <div className={`absolute pointer-events-none ${density === 'compact' ? 'top-1.5 left-1.5' : 'top-2.5 left-2.5'}`}>
-          <span className={`flex items-center gap-1 rounded-lg bg-black/65 backdrop-blur-md border border-white/10 font-semibold text-white ${
-            density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
-          }`}>
-            {isAudio ? (
-              <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            ) : isTv ? (
-              <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            ) : isBook ? (
-              <BookOpen className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            ) : (
-              <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
-            )}
-            <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
-          </span>
-        </div>
-
-        {/* Pin / Unpin Button overlay at top right of poster (Issue #47, #50) */}
-        <div className={`absolute z-10 ${
-          density === 'compact' ? 'top-1.5 right-1.5' : 'top-2.5 right-2.5'
-        } flex items-center gap-1`}>
-          {onTogglePin && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onTogglePin(item);
-              }}
-              className={`rounded-full backdrop-blur-md transition-all active:scale-90 cursor-pointer ${
-                density === 'compact' ? 'p-1' : 'p-1.5'
-              } ${
-                item.isPinned
-                  ? 'opacity-100 bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
-                  : 'opacity-100 bg-black/50 hover:bg-black/80 text-white/70 hover:text-white border border-white/15 hover:border-white/30 hover:scale-105'
-              }`}
-              title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
-            >
-              <Pin className={`${density === 'compact' ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} ${item.isPinned ? 'fill-current' : ''}`} />
-            </button>
-          )}
-        </div>
-
-        {/* Quick Action Button overlay at bottom right of poster */}
-        <div className={`absolute z-10 ${density === 'compact' ? 'bottom-1.5 right-1.5' : 'bottom-2.5 right-2.5'}`}>
-          {isTv && !isCompleted && item.status !== 'caught_up' && (
-            <button
-              type="button"
-              onClick={handleQuickAction}
-              className={`flex items-center gap-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 ${
-                density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
-              }`}
-              title="Quick mark +1 episode watched"
-            >
-              <Plus className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-              <span>+1 Ep</span>
-            </button>
-          )}
-
-          {isTv && item.status === 'caught_up' && (
-            <span
-              className={`flex items-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold shadow-lg shadow-emerald-500/20 backdrop-blur-sm ${
-                density === 'compact' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs'
-              }`}
-              title="Caught Up with all released episodes"
-            >
-              <span>📈</span>
-              <span>{watchedEps}/{effectiveTvTarget}</span>
-            </span>
-          )}
-
-          {isBook && !isCompleted && (
-            <button
-              type="button"
-              onClick={handleQuickAction}
-              className={`flex items-center gap-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 ${
-                density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
-              }`}
-              title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
-            >
-              <Plus className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-              <span>{isTimeMode ? '+15m' : (isChapters ? '+1 Ch' : '+10 p')}</span>
-            </button>
-          )}
-
-          {!isTv && !isBook && (
-            <button
-              type="button"
-              onClick={handleQuickAction}
-              className={`flex items-center justify-center rounded-full font-bold shadow-lg backdrop-blur-sm transition-all active:scale-95 ${
-                density === 'compact' ? 'w-6 h-6 text-[11px]' : 'w-7 h-7 text-xs'
-              } ${
-                item.status === 'completed'
-                  ? 'bg-[#10b981] hover:bg-emerald-500 text-white shadow-emerald-500/30'
-                  : 'bg-black/60 hover:bg-[var(--accent)] text-white/90 hover:text-white border border-white/20'
-              }`}
-              title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
-            >
-              <Check className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Content */}
-      <div className={`${density === 'compact' ? 'p-2 gap-1' : 'p-3.5 gap-2.5'} flex flex-col flex-1 justify-between`}>
+      {/* Content (rendered first in DOM with order-2 so Tab order flows: title -> pin -> quick action) */}
+      <div className={`order-2 ${density === 'compact' ? 'p-2 gap-1' : 'p-3.5 gap-2.5'} flex flex-col flex-1 justify-between`}>
         <div>
           {/* Title Row - full width without rating crowding */}
           <div className="flex items-start justify-between gap-1 mb-0.5">
-            <h3 className={`font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-1`} title={item.title}>
+            <MediaPrimaryTrigger
+              onClick={() => onClick(item)}
+              title={item.title}
+              headingClassName="min-w-0 flex-1"
+              buttonClassName="block w-full"
+              textClassName={`block font-semibold ${density === 'compact' ? 'text-[11px] sm:text-xs leading-snug' : 'text-sm'} text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors line-clamp-1`}
+            >
               {item.title}
-            </h3>
+            </MediaPrimaryTrigger>
           </div>
 
           {/* Line 2: Year/Narrator (Left) • Status (Right) & Line 3: Content Rating / Book Year (Left) • Ratings (Right) */}
@@ -542,6 +418,142 @@ export default function MediaCard({
           );
         })()}
       </div>
-    </div>
+
+      {/* Poster Container (order-1 visually on top; pointer-events-none lets clicks hit stretched title button while MediaActionSlot re-enables pointer events) */}
+      <div className={`order-1 relative w-full overflow-hidden bg-[var(--bg-primary)] pointer-events-none ${
+        isAudio ? 'aspect-square' : (density === 'compact' ? 'aspect-[3/4] max-h-[175px] sm:max-h-[195px]' : 'aspect-[2/3]')
+      }`}>
+        {item.posterUrl ? (
+          <img
+            src={item.posterUrl}
+            alt={item.title}
+            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+            loading="lazy"
+          />
+        ) : (
+          <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-secondary)] p-3 text-center">
+            {isTv ? <Tv className="w-8 h-8 mb-1.5 opacity-40" /> : isBook ? <BookOpen className="w-8 h-8 mb-1.5 opacity-40" /> : <Film className="w-8 h-8 mb-1.5 opacity-40" />}
+            <span className="text-[11px] font-medium text-[var(--text-secondary)] line-clamp-2">{item.title}</span>
+          </div>
+        )}
+
+        {/* Type Badge */}
+        <div className={`absolute pointer-events-none ${density === 'compact' ? 'top-1.5 left-1.5' : 'top-2.5 left-2.5'}`}>
+          <span className={`flex items-center gap-1 rounded-lg bg-black/65 backdrop-blur-md border border-white/10 font-semibold text-white ${
+            density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
+          }`}>
+            {isAudio ? (
+              <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+            ) : isTv ? (
+              <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+            ) : isBook ? (
+              <BookOpen className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+            ) : (
+              <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent)]' : 'w-3 h-3 text-[var(--accent)]'} />
+            )}
+            <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
+          </span>
+        </div>
+
+        {/* Pin / Unpin Button overlay at top right of poster (Issue #47, #50) */}
+        {onTogglePin && (
+          <div className={`absolute ${density === 'compact' ? 'top-1.5 right-1.5' : 'top-2.5 right-2.5'}`}>
+            <MediaActionSlot className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePin(item);
+                }}
+                aria-label={item.isPinned ? `Unpin ${item.title} from top` : `Pin ${item.title} to top`}
+                aria-pressed={Boolean(item.isPinned)}
+                className={`flex items-center justify-center rounded-full backdrop-blur-md transition-all active:scale-90 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                  density === 'compact' ? 'w-6 h-6 p-1' : 'min-w-6 min-h-6 p-1.5'
+                } ${
+                  item.isPinned
+                    ? 'opacity-100 bg-[var(--accent)] text-white shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+                    : 'opacity-100 bg-black/50 hover:bg-black/80 text-white/70 hover:text-white border border-white/15 hover:border-white/30 hover:scale-105'
+                }`}
+                title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
+              >
+                <Pin aria-hidden="true" className={`${density === 'compact' ? 'w-2.5 h-2.5' : 'w-3.5 h-3.5'} ${item.isPinned ? 'fill-current' : ''}`} />
+              </button>
+            </MediaActionSlot>
+          </div>
+        )}
+
+        {/* Quick Action Button / Caught-Up Badge overlay at bottom right of poster */}
+        <div className={`absolute ${density === 'compact' ? 'bottom-1.5 right-1.5' : 'bottom-2.5 right-2.5'}`}>
+          {isTv && item.status === 'caught_up' ? (
+            <span
+              className={`flex items-center gap-1 rounded-xl bg-emerald-600/90 text-white font-bold shadow-lg shadow-emerald-500/20 backdrop-blur-sm pointer-events-none ${
+                density === 'compact' ? 'px-1.5 py-0.5 text-[10px]' : 'px-2 py-1 text-xs'
+              }`}
+              title="Caught Up with all released episodes"
+            >
+              <span>📈</span>
+              <span>{watchedEps}/{effectiveTvTarget}</span>
+            </span>
+          ) : (
+            <MediaActionSlot>
+              {isTv && !isCompleted && item.status !== 'caught_up' && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={`+1 Ep for ${item.title}`}
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                  title="Quick mark +1 episode watched"
+                >
+                  <Plus aria-hidden="true" className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <span>+1 Ep</span>
+                </button>
+              )}
+
+              {isBook && !isCompleted && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={
+                    isTimeMode
+                      ? `+15m for ${item.title}`
+                      : isChapters
+                      ? `+1 Ch for ${item.title}`
+                      : `+10 p for ${item.title}`
+                  }
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                  title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
+                >
+                  <Plus aria-hidden="true" className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                  <span>{isTimeMode ? '+15m' : (isChapters ? '+1 Ch' : '+10 p')}</span>
+                </button>
+              )}
+
+              {!isTv && !isBook && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={item.status === 'completed' ? `Mark ${item.title} as unwatched` : `Mark ${item.title} as watched`}
+                  aria-pressed={item.status === 'completed'}
+                  className={`flex items-center justify-center rounded-full font-bold shadow-lg backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'w-6 h-6 text-[11px]' : 'w-7 h-7 text-xs'
+                  } ${
+                    item.status === 'completed'
+                      ? 'bg-[#10b981] hover:bg-emerald-500 text-white shadow-emerald-500/30'
+                      : 'bg-black/60 hover:bg-[var(--accent)] text-white/90 hover:text-white border border-white/20'
+                  }`}
+                  title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
+                >
+                  <Check aria-hidden="true" className={density === 'compact' ? 'w-3 h-3' : 'w-3.5 h-3.5'} />
+                </button>
+              )}
+            </MediaActionSlot>
+          )}
+        </div>
+      </div>
+    </MediaItemSurface>
   );
 }

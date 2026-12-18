@@ -5,6 +5,7 @@ import { getEpisodeCountdown } from '../utils/timezone';
 import { formatRating } from '../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../utils/audioDuration';
 import { formatRuntime, isSeasonActivelyAiring } from '../utils/duration';
+import { MediaItemSurface, MediaPrimaryTrigger, MediaActionSlot } from './MediaItemSurface';
 
 interface StatusStyle {
   label: string;
@@ -121,17 +122,8 @@ export default function MediaListView({
         const communityRatingFormatted = formatRating(item.communityRating, ratingScale);
 
         return (
-          <div
+          <MediaItemSurface
             key={item.id}
-            role="button"
-            tabIndex={0}
-            onClick={() => onClick(item)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onClick(item);
-              }
-            }}
             className="group flex items-center gap-3 sm:gap-4 p-2.5 sm:p-3 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] hover:border-[var(--accent)] transition-all cursor-pointer select-none"
           >
             {/* Poster Thumbnail */}
@@ -153,9 +145,15 @@ export default function MediaListView({
             {/* Title & Metadata */}
             <div className="flex-1 min-w-0 flex flex-col justify-center">
               <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                <span className="font-semibold text-sm text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors truncate">
+                <MediaPrimaryTrigger
+                  onClick={() => onClick(item)}
+                  title={item.title}
+                  headingClassName="min-w-0 max-w-full"
+                  buttonClassName="block max-w-full"
+                  textClassName="block font-semibold text-sm text-[var(--text-primary)] group-hover:text-[var(--accent)] transition-colors truncate"
+                >
                   {item.title}
-                </span>
+                </MediaPrimaryTrigger>
                 <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-[var(--bg-tertiary)] text-[var(--text-secondary)] shrink-0 flex items-center gap-1">
                   {isAudio ? <Headphones className="w-2.5 h-2.5 text-[var(--accent)]" /> : null}
                   <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
@@ -274,7 +272,7 @@ export default function MediaListView({
             </div>
 
             {/* Actions: Pin & Quick Action */}
-            <div className="shrink-0 flex items-center gap-1.5">
+            <MediaActionSlot className="shrink-0 flex items-center gap-1.5">
               {onTogglePin && (
                 <button
                   type="button"
@@ -282,14 +280,16 @@ export default function MediaListView({
                     e.stopPropagation();
                     onTogglePin(item);
                   }}
-                  className={`p-1.5 rounded-lg text-xs transition-all active:scale-95 cursor-pointer ${
+                  aria-label={item.isPinned ? `Unpin ${item.title} from top` : `Pin ${item.title} to top`}
+                  aria-pressed={Boolean(item.isPinned)}
+                  className={`flex items-center justify-center min-w-6 min-h-6 p-1.5 rounded-lg text-xs transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
                     item.isPinned
                       ? 'bg-[var(--accent)] text-white shadow-xs'
                       : 'bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
                   }`}
                   title={item.isPinned ? 'Unpin from top' : 'Pin to top of library'}
                 >
-                  <Pin className={`w-3.5 h-3.5 ${item.isPinned ? 'fill-current' : ''}`} />
+                  <Pin aria-hidden="true" className={`w-3.5 h-3.5 ${item.isPinned ? 'fill-current' : ''}`} />
                 </button>
               )}
 
@@ -297,10 +297,11 @@ export default function MediaListView({
                 <button
                   type="button"
                   onClick={handleQuickAction}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  aria-label={`+1 Ep for ${item.title}`}
+                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                   title="Quick mark +1 episode watched"
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus aria-hidden="true" className="w-3 h-3" />
                   <span className="hidden sm:inline">+1 Ep</span>
                 </button>
               )}
@@ -309,10 +310,17 @@ export default function MediaListView({
                 <button
                   type="button"
                   onClick={handleQuickAction}
-                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer"
+                  aria-label={
+                    isTimeMode
+                      ? `+15m for ${item.title}`
+                      : isChapters
+                      ? `+1 Ch for ${item.title}`
+                      : `+10 p for ${item.title}`
+                  }
+                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-white text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                   title={isTimeMode ? 'Quick listen +15 mins' : (isChapters ? 'Quick read +1 chapter' : 'Quick read +10 pages')}
                 >
-                  <Plus className="w-3 h-3" />
+                  <Plus aria-hidden="true" className="w-3 h-3" />
                   <span className="hidden sm:inline">{isTimeMode ? '+15m' : (isChapters ? '+1 Ch' : '+10 p')}</span>
                 </button>
               )}
@@ -321,18 +329,20 @@ export default function MediaListView({
                 <button
                   type="button"
                   onClick={handleQuickAction}
-                  className={`flex items-center gap-1 p-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer ${
+                  aria-label={item.status === 'completed' ? `Mark ${item.title} as unwatched` : `Mark ${item.title} as watched`}
+                  aria-pressed={item.status === 'completed'}
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 p-1.5 rounded-lg text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
                     item.status === 'completed'
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
                       : 'bg-[var(--bg-tertiary)] hover:bg-[var(--accent)] text-[var(--text-secondary)] hover:text-white border border-[var(--border-light)]'
                   }`}
                   title={item.status === 'completed' ? 'Mark as Unwatched' : 'Mark as Watched'}
                 >
-                  <Check className="w-3.5 h-3.5" />
+                  <Check aria-hidden="true" className="w-3.5 h-3.5" />
                 </button>
               )}
-            </div>
-          </div>
+            </MediaActionSlot>
+          </MediaItemSurface>
         );
       })}
     </div>

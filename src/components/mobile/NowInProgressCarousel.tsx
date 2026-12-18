@@ -5,6 +5,7 @@ import { getEpisodeCountdown } from '../../utils/timezone';
 import { formatRating } from '../../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../../utils/audioDuration';
 import { isSeasonActivelyAiring } from '../../utils/duration';
+import { MediaItemSurface, MediaPrimaryTrigger, MediaActionSlot } from '../MediaItemSurface';
 
 export interface NowInProgressCarouselProps {
   items: MediaItem[];
@@ -54,7 +55,7 @@ export default function NowInProgressCarousel({
       </div>
 
       {/* Horizontal Snap Carousel */}
-      <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar scrollbar-none pb-2 -mx-1 px-1">
+      <div className="flex gap-3.5 overflow-x-auto snap-x snap-mandatory no-scrollbar scrollbar-none pt-1 pb-2 -mx-1 px-1">
         {items.map((item) => {
           const isTv = item.type === 'tv';
           const isBook = item.type === 'book';
@@ -142,9 +143,8 @@ export default function NowInProgressCarousel({
           const extraProvidersCount = (item.streamingProviders?.length || 0) - 1;
 
           return (
-            <div
+            <MediaItemSurface
               key={`progress_${item.id}`}
-              onClick={() => onClick(item)}
               className="w-[270px] sm:w-[300px] shrink-0 snap-start rounded-2xl bg-[var(--card-bg)] border border-[var(--border-light)] overflow-hidden shadow-lg transition-all active:scale-[0.99] cursor-pointer flex flex-col justify-between group"
             >
               {/* 16:10 Landscape Image Header */}
@@ -226,10 +226,16 @@ export default function NowInProgressCarousel({
 
               {/* Card Body */}
               <div className="p-3 flex flex-col gap-1.5">
-                <div className="flex flex-col">
-                  <h3 className="font-bold text-xs sm:text-sm text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors">
+                <div className="flex flex-col min-w-0">
+                  <MediaPrimaryTrigger
+                    onClick={() => onClick(item)}
+                    title={item.title}
+                    headingClassName="min-w-0"
+                    buttonClassName="block w-full"
+                    textClassName="block font-bold text-xs sm:text-sm text-[var(--text-primary)] truncate group-hover:text-[var(--accent)] transition-colors"
+                  >
                     {item.title}
-                  </h3>
+                  </MediaPrimaryTrigger>
                   <span className="text-[11px] font-medium text-[var(--text-secondary)] truncate">
                     {subtitle}
                   </span>
@@ -272,52 +278,68 @@ export default function NowInProgressCarousel({
                   </div>
 
                   {/* Right: Prominent Accent 1-Tap Action Button */}
-                  <button
-                    type="button"
-                    onClick={handleQuickAction}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold text-xs shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer shrink-0"
-                    title={
-                      isTv
-                        ? 'Quick log +1 Episode'
-                        : isAudio
-                        ? 'Quick log +15 minutes'
-                        : isChapters
-                        ? 'Quick log +1 Chapter'
-                        : isBook
-                        ? 'Quick log +10 Pages'
-                        : 'Toggle Watched'
-                    }
-                  >
-                    {isTv ? (
-                      <>
-                        <Plus className="w-3 h-3" />
-                        <span>+1 Ep</span>
-                      </>
-                    ) : isAudio ? (
-                      <>
-                        <Plus className="w-3 h-3" />
-                        <span>+15m</span>
-                      </>
-                    ) : isChapters ? (
-                      <>
-                        <Plus className="w-3 h-3" />
-                        <span>+1 Ch</span>
-                      </>
-                    ) : isBook ? (
-                      <>
-                        <Plus className="w-3 h-3" />
-                        <span>+10 p</span>
-                      </>
-                    ) : (
-                      <>
-                        <Check className="w-3 h-3" />
-                        <span>Done</span>
-                      </>
-                    )}
-                  </button>
+                  <MediaActionSlot className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleQuickAction}
+                      aria-label={
+                        isTv
+                          ? `+1 Ep for ${item.title}`
+                          : isAudio
+                          ? `+15m for ${item.title}`
+                          : isChapters
+                          ? `+1 Ch for ${item.title}`
+                          : isBook
+                          ? `+10 p for ${item.title}`
+                          : item.status === 'completed'
+                          ? `Mark ${item.title} as unwatched`
+                          : `Mark ${item.title} as watched`
+                      }
+                      aria-pressed={!isTv && !isBook ? item.status === 'completed' : undefined}
+                      className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-white font-bold text-xs shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
+                      title={
+                        isTv
+                          ? 'Quick log +1 Episode'
+                          : isAudio
+                          ? 'Quick log +15 minutes'
+                          : isChapters
+                          ? 'Quick log +1 Chapter'
+                          : isBook
+                          ? 'Quick log +10 Pages'
+                          : 'Toggle Watched'
+                      }
+                    >
+                      {isTv ? (
+                        <>
+                          <Plus aria-hidden="true" className="w-3 h-3" />
+                          <span>+1 Ep</span>
+                        </>
+                      ) : isAudio ? (
+                        <>
+                          <Plus aria-hidden="true" className="w-3 h-3" />
+                          <span>+15m</span>
+                        </>
+                      ) : isChapters ? (
+                        <>
+                          <Plus aria-hidden="true" className="w-3 h-3" />
+                          <span>+1 Ch</span>
+                        </>
+                      ) : isBook ? (
+                        <>
+                          <Plus aria-hidden="true" className="w-3 h-3" />
+                          <span>+10 p</span>
+                        </>
+                      ) : (
+                        <>
+                          <Check aria-hidden="true" className="w-3 h-3" />
+                          <span>Done</span>
+                        </>
+                      )}
+                    </button>
+                  </MediaActionSlot>
                 </div>
               </div>
-            </div>
+            </MediaItemSurface>
           );
         })}
       </div>

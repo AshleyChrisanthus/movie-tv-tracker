@@ -1,5 +1,5 @@
 import { createContext } from 'react';
-import type { CanvasNodeData } from '../../types';
+import type { CanvasFocusView, CanvasNodeData } from '../../types';
 
 export interface CanvasNodeActionsValue {
   onInspect?: (data: CanvasNodeData) => void;
@@ -9,6 +9,9 @@ export interface CanvasNodeActionsValue {
     data: CanvasNodeData
   ) => Array<{ canvasId: string; canvasName: string; locationLabel: string }>;
   onJumpToCanvas?: (canvasId: string) => void;
+  getFocusViewsForNode?: (nodeId: string) => CanvasFocusView[];
+  activeFocusViewId?: string | null;
+  onEnterFocusView?: (focusViewId: string) => void;
 }
 
 export const CanvasNodeActionsContext = createContext<CanvasNodeActionsValue>({});

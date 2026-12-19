@@ -841,6 +841,7 @@ export function mergeSyncPayload(
         loc.name !== c.name ||
         (loc.folderId ?? null) !== (c.folderId ?? null) ||
         (loc.parentCanvasId ?? null) !== (c.parentCanvasId ?? null) ||
+        JSON.stringify(loc.focusViews || []) !== JSON.stringify(c.focusViews || []) ||
         JSON.stringify(loc.nodes) !== JSON.stringify(c.nodes) ||
         JSON.stringify(loc.edges) !== JSON.stringify(c.edges)
       );

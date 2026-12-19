@@ -18,18 +18,19 @@ import {
   GitMerge,
   Edit3,
   Trash2,
-  MoveRight
+  MoveRight,
+  Crosshair
 } from 'lucide-react';
 import { IconButton } from '../ui/IconButton';
 import { ActionMenu } from '../ui/ActionMenu';
 import {
   buildCanvasTree,
-  isDescendantCanvas,
+  isDescendantEntity,
   type CanvasBoardTreeNode,
   type CanvasFolderTreeNode,
   type BridgedBoardSummary
 } from '../../utils/canvasHierarchy';
-import type { CanvasFolder, FranchiseCanvas } from '../../types';
+import type { CanvasFocusView, CanvasFolder, FranchiseCanvas } from '../../types';
 
 export interface CanvasSidebarProps {
   isOpen: boolean;
@@ -37,12 +38,20 @@ export interface CanvasSidebarProps {
   folders: CanvasFolder[];
   canvases: FranchiseCanvas[];
   activeCanvasId?: string;
+  activeFocusViewId?: string | null;
   bridgedBoards: BridgedBoardSummary[];
   onSelectCanvas: (canvasId: string) => void;
-  onCreateFolder: (parentFolderId?: string | null) => void;
+  onSelectFocusView: (canvasId: string, focusViewId: string) => void;
+  onCreateFolder: (target?: {
+    parentFolderId?: string | null;
+    parentCanvasId?: string | null;
+  }) => void;
   onEditFolder: (folder: CanvasFolder) => void;
   onDeleteFolder: (folder: CanvasFolder) => void;
   onCreateBoard: (target?: { folderId?: string | null; parentCanvasId?: string | null }) => void;
+  onCreateFocusView: (canvas: FranchiseCanvas) => void;
+  onEditFocusView: (canvas: FranchiseCanvas, view: CanvasFocusView) => void;
+  onDeleteFocusView: (canvas: FranchiseCanvas, view: CanvasFocusView) => void;
   onMoveBoard: (canvas: FranchiseCanvas) => void;
   onDirectMoveBoard: (
     canvasId: string,
@@ -61,14 +70,23 @@ function filterBoardNode(
   query: string
 ): CanvasBoardTreeNode | null {
   const selfMatch = node.canvas.name.toLowerCase().includes(query);
+  const focusMatch = (node.canvas.focusViews || []).some((v) =>
+    v.name.toLowerCase().includes(query)
+  );
+  if (selfMatch) return node;
+
   const matchingChildren = node.children
     .map((child) => filterBoardNode(child, query))
     .filter((child): child is CanvasBoardTreeNode => Boolean(child));
+  const matchingFolders = node.folders
+    .map((folder) => filterFolderNode(folder, query))
+    .filter((folder): folder is CanvasFolderTreeNode => Boolean(folder));
 
-  if (selfMatch || matchingChildren.length > 0) {
+  if (focusMatch || matchingChildren.length > 0 || matchingFolders.length > 0) {
     return {
       canvas: node.canvas,
-      children: selfMatch ? node.children : matchingChildren,
+      children: matchingChildren,
+      folders: matchingFolders,
       totalDescendantBoards: node.totalDescendantBoards
     };
   }
@@ -79,10 +97,7 @@ function filterFolderNode(
   node: CanvasFolderTreeNode,
   query: string
 ): CanvasFolderTreeNode | null {
-  const folderMatch = node.folder.name.toLowerCase().includes(query);
-  if (folderMatch) {
-    return node;
-  }
+  if (node.folder.name.toLowerCase().includes(query)) return node;
 
   const matchingSubfolders = node.subfolders
     .map((sf) => filterFolderNode(sf, query))
@@ -108,12 +123,17 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
   folders,
   canvases,
   activeCanvasId,
+  activeFocusViewId = null,
   bridgedBoards,
   onSelectCanvas,
+  onSelectFocusView,
   onCreateFolder,
   onEditFolder,
   onDeleteFolder,
   onCreateBoard,
+  onCreateFocusView,
+  onEditFocusView,
+  onDeleteFocusView,
   onMoveBoard,
   onDirectMoveBoard,
   onRenameBoard,
@@ -190,15 +210,85 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
     return draggingCanvasId || e.dataTransfer.getData(DRAG_BOARD_MIME) || null;
   };
 
+  const renderFocusViewRow = (canvas: FranchiseCanvas, view: CanvasFocusView, depth: number) => {
+    const isActive = canvas.id === activeCanvasId && activeFocusViewId === view.id;
+    const focusMenuItems = [
+      {
+        id: 'edit-focus',
+        label: 'Edit Focus View',
+        icon: <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />,
+        onSelect: () => onEditFocusView(canvas, view)
+      },
+      {
+        id: 'delete-focus',
+        label: 'Delete Focus View',
+        icon: <Trash2 className="w-3.5 h-3.5 text-rose-400" aria-hidden="true" />,
+        onSelect: () => onDeleteFocusView(canvas, view)
+      }
+    ];
+
+    return (
+      <div
+        key={`focus:${canvas.id}:${view.id}`}
+        style={{ paddingLeft: `${16 + depth * 14}px` }}
+        className={`group flex items-center gap-1 pr-1.5 py-0.5 rounded-lg transition-colors ${
+          isActive
+            ? 'bg-[var(--accent)]/20 text-[var(--accent-text)]'
+            : 'hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        <button
+          type="button"
+          aria-current={isActive ? 'page' : undefined}
+          onClick={() => onSelectFocusView(canvas.id, view.id)}
+          className="flex-1 min-w-0 flex items-center gap-1.5 py-1 text-left"
+        >
+          <Crosshair
+            className="w-3 h-3 shrink-0"
+            style={{ color: view.color || 'var(--accent-text)' }}
+            aria-hidden="true"
+          />
+          <span className={`text-[11px] truncate ${isActive ? 'font-bold' : 'font-medium'}`}>
+            {view.name}
+          </span>
+        </button>
+
+        <span className="text-[10px] font-semibold text-[var(--text-tertiary)] px-1 shrink-0">
+          {view.nodeIds?.length || 0}
+        </span>
+
+        <div className="opacity-70 md:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0">
+          <ActionMenu
+            label={`Actions for focus view ${view.name}`}
+            triggerContent={<MoreHorizontal className="w-3 h-3" aria-hidden="true" />}
+            triggerClassName="min-w-6 min-h-6 flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)]"
+            items={focusMenuItems}
+            align="right"
+          />
+        </div>
+      </div>
+    );
+  };
+
   const renderBoardNode = (node: CanvasBoardTreeNode, depth: number, isSubBoard: boolean) => {
-    const { canvas, children } = node;
-    const isActive = canvas.id === activeCanvasId;
-    const hasChildren = children.length > 0;
+    const { canvas, children, folders: boardFolders } = node;
+    const focusViews = Array.isArray(canvas.focusViews) ? canvas.focusViews : [];
+    const isActive = canvas.id === activeCanvasId && !activeFocusViewId;
+    const hasNestedContent = children.length > 0 || boardFolders.length > 0 || focusViews.length > 0;
     const isExpanded = isFiltering || expandedBoardIds.has(canvas.id);
     const dropKey = `board:${canvas.id}`;
     const isDropOver = dropTargetKey === dropKey;
 
     const menuItems = [
+      {
+        id: 'new-focus-view',
+        label: 'New Focus View',
+        icon: <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />,
+        onSelect: () => {
+          setExpandedBoardIds((prev) => new Set(prev).add(canvas.id));
+          onCreateFocusView(canvas);
+        }
+      },
       {
         id: 'new-subboard',
         label: 'New Sub-board',
@@ -206,6 +296,15 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
         onSelect: () => {
           setExpandedBoardIds((prev) => new Set(prev).add(canvas.id));
           onCreateBoard({ parentCanvasId: canvas.id, folderId: null });
+        }
+      },
+      {
+        id: 'new-folder-inside',
+        label: 'New Folder Inside',
+        icon: <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />,
+        onSelect: () => {
+          setExpandedBoardIds((prev) => new Set(prev).add(canvas.id));
+          onCreateFolder({ parentCanvasId: canvas.id, parentFolderId: null });
         }
       },
       {
@@ -240,7 +339,9 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
           onDragEnd={handleDragEnd}
           onDragOver={(e) => {
             const draggedId = readDraggedId(e);
-            if (!draggedId || isDescendantCanvas(canvases, canvas.id, draggedId)) return;
+            if (!draggedId || isDescendantEntity(folders, canvases, 'canvas', canvas.id, 'canvas', draggedId)) {
+              return;
+            }
             e.preventDefault();
             e.stopPropagation();
             e.dataTransfer.dropEffect = 'move';
@@ -253,7 +354,9 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
             const draggedId = readDraggedId(e);
             setDropTargetKey(null);
             setDraggingCanvasId(null);
-            if (!draggedId || isDescendantCanvas(canvases, canvas.id, draggedId)) return;
+            if (!draggedId || isDescendantEntity(folders, canvases, 'canvas', canvas.id, 'canvas', draggedId)) {
+              return;
+            }
             e.preventDefault();
             e.stopPropagation();
             setExpandedBoardIds((prev) => new Set(prev).add(canvas.id));
@@ -268,10 +371,10 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
               : 'hover:bg-[var(--bg-hover)] text-[var(--text-primary)]'
           }`}
         >
-          {hasChildren ? (
+          {hasNestedContent ? (
             <button
               type="button"
-              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} sub-boards of ${canvas.name}`}
+              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} contents of ${canvas.name}`}
               aria-expanded={isExpanded}
               onClick={() => toggleBoardExpand(canvas.id)}
               className="min-w-6 min-h-6 flex items-center justify-center rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-tertiary)] shrink-0"
@@ -320,9 +423,11 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
           </div>
         </div>
 
-        {hasChildren && isExpanded && (
+        {hasNestedContent && isExpanded && (
           <div className="space-y-0.5 mt-0.5">
+            {focusViews.map((view) => renderFocusViewRow(canvas, view, depth + 1))}
             {children.map((child) => renderBoardNode(child, depth + 1, true))}
+            {boardFolders.map((bf) => renderFolderNode(bf, depth + 1))}
           </div>
         )}
       </div>
@@ -351,7 +456,7 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
         icon: <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />,
         onSelect: () => {
           setExpandedFolderIds((prev) => new Set(prev).add(folder.id));
-          onCreateFolder(folder.id);
+          onCreateFolder({ parentFolderId: folder.id, parentCanvasId: null });
         }
       },
       {
@@ -373,7 +478,9 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
         <div
           onDragOver={(e) => {
             const draggedId = readDraggedId(e);
-            if (!draggedId) return;
+            if (!draggedId || isDescendantEntity(folders, canvases, 'folder', folder.id, 'canvas', draggedId)) {
+              return;
+            }
             e.preventDefault();
             e.stopPropagation();
             e.dataTransfer.dropEffect = 'move';
@@ -386,7 +493,9 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
             const draggedId = readDraggedId(e);
             setDropTargetKey(null);
             setDraggingCanvasId(null);
-            if (!draggedId) return;
+            if (!draggedId || isDescendantEntity(folders, canvases, 'folder', folder.id, 'canvas', draggedId)) {
+              return;
+            }
             e.preventDefault();
             e.stopPropagation();
             setExpandedFolderIds((prev) => new Set(prev).add(folder.id));
@@ -541,7 +650,7 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
             <IconButton
               label="New Folder"
               title="New Folder"
-              onClick={() => onCreateFolder(null)}
+              onClick={() => onCreateFolder({ parentFolderId: null, parentCanvasId: null })}
               className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--accent-text)] hover:bg-[var(--bg-hover)] transition-colors"
             >
               <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
@@ -575,13 +684,16 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
         {/* Search Input */}
         <div className="px-2.5 py-2 border-b border-[var(--border-light)] shrink-0">
           <div className="relative flex items-center">
-            <Search className="w-3.5 h-3.5 absolute left-2.5 pointer-events-none text-[var(--text-tertiary)]" aria-hidden="true" />
+            <Search
+              className="w-3.5 h-3.5 absolute left-2.5 pointer-events-none text-[var(--text-tertiary)]"
+              aria-hidden="true"
+            />
             <input
               type="text"
               aria-label="Filter folders and boards"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter folders & boards…"
+              placeholder="Filter folders, boards & focus…"
               className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-tertiary)]"
             />
             {searchQuery && (

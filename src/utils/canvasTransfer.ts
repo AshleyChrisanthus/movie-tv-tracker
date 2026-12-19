@@ -1,5 +1,6 @@
 import type {
   CanvasEdge,
+  CanvasFocusView,
   CanvasNode,
   CanvasNodeData,
   FranchiseCanvas,
@@ -11,6 +12,7 @@ export interface ParsedCanvasImport {
   description?: string;
   folderPath?: string[];
   parentBoardName?: string;
+  focusViews?: CanvasFocusView[];
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   viewport?: { x: number; y: number; zoom: number };
@@ -85,6 +87,12 @@ export function serializeCanvasForExport(
   const parentBoardName = typeof options?.parentBoardName === 'string'
     ? options.parentBoardName.trim()
     : '';
+  const focusViews = Array.isArray(canvas.focusViews) && canvas.focusViews.length > 0
+    ? canvas.focusViews.map((v) => ({
+        ...v,
+        nodeIds: Array.isArray(v.nodeIds) ? [...v.nodeIds] : []
+      }))
+    : [];
 
   return {
     schemaVersion: 1,
@@ -95,6 +103,7 @@ export function serializeCanvasForExport(
       ...(canvas.description ? { description: canvas.description } : {}),
       ...(folderPath.length > 0 ? { folderPath } : {}),
       ...(parentBoardName ? { parentBoardName } : {}),
+      ...(focusViews.length > 0 ? { focusViews } : {}),
       nodes: (canvas.nodes || []).map(sanitizeCanvasNode),
       edges: (canvas.edges || []).map(sanitizeCanvasEdge),
       ...(canvas.viewport ? { viewport: { ...canvas.viewport } } : {})
@@ -232,6 +241,30 @@ export function parseCanvasImportJson(rawText: string): ParsedCanvasImport {
       ? candidate.parentBoardName.trim()
       : '';
 
+  const nowIso = new Date().toISOString();
+  const focusViews: CanvasFocusView[] = Array.isArray(candidate.focusViews)
+    ? candidate.focusViews
+        .filter((raw): raw is Record<string, unknown> => Boolean(raw && typeof raw === 'object' && !Array.isArray(raw)))
+        .map((raw, idx): CanvasFocusView | null => {
+          const viewName = typeof raw.name === 'string' ? raw.name.trim() : '';
+          if (!viewName) return null;
+          const validIds = Array.isArray(raw.nodeIds)
+            ? Array.from(new Set(raw.nodeIds.filter((id): id is string => typeof id === 'string' && nodeIds.has(id))))
+            : [];
+          return {
+            id: typeof raw.id === 'string' && raw.id.trim() ? raw.id.trim() : `focus_imported_${idx}_${Date.now()}`,
+            name: viewName,
+            ...(typeof raw.description === 'string' && raw.description.trim() ? { description: raw.description.trim() } : {}),
+            ...(typeof raw.color === 'string' && raw.color.trim() ? { color: raw.color.trim() } : {}),
+            nodeIds: validIds,
+            includeDirectCrossovers: Boolean(raw.includeDirectCrossovers),
+            createdAt: typeof raw.createdAt === 'string' ? raw.createdAt : nowIso,
+            updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso
+          };
+        })
+        .filter((v): v is CanvasFocusView => Boolean(v))
+    : [];
+
   return {
     name,
     ...(typeof candidate.description === 'string' && candidate.description.trim()
@@ -239,6 +272,7 @@ export function parseCanvasImportJson(rawText: string): ParsedCanvasImport {
       : {}),
     ...(folderPath.length > 0 ? { folderPath } : {}),
     ...(parentBoardName ? { parentBoardName } : {}),
+    ...(focusViews.length > 0 ? { focusViews } : {}),
     nodes,
     edges,
     ...(viewport ? { viewport } : {})

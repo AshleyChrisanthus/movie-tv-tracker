@@ -91,13 +91,30 @@ export interface CanvasEdge {
 }
 
 /**
+ * Saved in-place filtered slice of a board (zero node duplication).
+ * A single node ID may belong to multiple focus views on the same board.
+ */
+export interface CanvasFocusView {
+  id: string;
+  name: string;
+  description?: string;
+  color?: string;
+  nodeIds: string[];
+  includeDirectCrossovers?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
  * Nested folder entity used to organize Franchise Canvas boards.
+ * May sit at root, inside another folder (`parentFolderId`), or inside a board (`parentCanvasId`).
  * Persisted in Dexie `settings` under `canvas_folders`.
  */
 export interface CanvasFolder {
   id: string;
   name: string;
   parentFolderId?: string | null;
+  parentCanvasId?: string | null;
   color?: string;
   createdAt: string;
   updatedAt: string;
@@ -113,6 +130,7 @@ export interface FranchiseCanvas {
   coverImage?: string;                     // Board thumbnail or banner
   folderId?: string | null;                // Containing folder ID (null/undefined = root; cleared when parentCanvasId is set)
   parentCanvasId?: string | null;          // Optional parent board ID (sub-board hierarchy)
+  focusViews?: CanvasFocusView[];          // Optional saved in-place filtered focus views
   nodes: CanvasNode[];                     // Node elements
   edges: CanvasEdge[];                     // Connection arrows
   viewport?: { x: number; y: number; zoom: number };
@@ -132,6 +150,7 @@ export interface FranchiseCanvasExportPayload {
     description?: string;
     folderPath?: string[];
     parentBoardName?: string;
+    focusViews?: CanvasFocusView[];
     nodes: CanvasNode[];
     edges: CanvasEdge[];
     viewport?: { x: number; y: number; zoom: number };
@@ -143,6 +162,7 @@ export interface FranchiseCanvasExportPayload {
  */
 export interface CanvasOrganizationFolderSpec {
   path: string[];
+  parentBoardName?: string;
   color?: string;
 }
 

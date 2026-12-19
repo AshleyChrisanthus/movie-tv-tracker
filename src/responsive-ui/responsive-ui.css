@@ -159,6 +159,22 @@ html[data-mode="responsive-ui"][data-theme="dark"] .franchise-canvas-sidebar {
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
 }
 
+/* MediaCard-style Franchise Canvas Nodes */
+html[data-mode="responsive-ui"] .franchise-media-node-shell {
+  background: rgba(255, 255, 255, 0.72);
+  background-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+  border-radius: 20px;
+}
+
+html[data-mode="responsive-ui"][data-theme="dark"] .franchise-media-node-shell {
+  background: rgba(15, 23, 42, 0.62);
+  background-color: rgba(15, 23, 42, 0.62);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+}
+
 /* Atmospheric Animations */
 @keyframes ruiRainFall {
   0% {

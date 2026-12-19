@@ -40,7 +40,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ChevronRight,
-  Folder
+  Folder,
+  Crosshair
 } from 'lucide-react';
 import { FranchiseMediaNode } from './FranchiseMediaNode';
 import { FranchiseGroupNode } from './FranchiseGroupNode';
@@ -50,7 +51,11 @@ import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
 import { CanvasSidebar } from './CanvasSidebar';
-import { CanvasFolderModal, CanvasMoveModal } from './CanvasOrganizationModals';
+import {
+  CanvasFolderModal,
+  CanvasMoveModal,
+  CanvasFocusViewModal
+} from './CanvasOrganizationModals';
 import { IconButton } from '../ui/IconButton';
 import { SelectField } from '../ui/SelectField';
 import {
@@ -80,12 +85,15 @@ import {
   getCanvasExportHierarchyHints,
   flattenTreeForSelect,
   serializeCanvasOrganization,
-  parseCanvasOrganizationJson
+  parseCanvasOrganizationJson,
+  computeFocusedGraph,
+  getFocusViewsForNode as lookupFocusViewsForNode
 } from '../../utils/canvasHierarchy';
 import type {
   MediaItem,
   MediaStatus,
   FranchiseCanvas,
+  CanvasFocusView,
   CanvasFolder,
   CanvasOrganizationPayload,
   CanvasNode,
@@ -117,13 +125,13 @@ function getLayoutedElements(
 ): { nodes: Node[]; edges: Edge[] } {
   const dagreGraph = new dagre.graphlib.Graph();
   dagreGraph.setDefaultEdgeLabel(() => ({}));
-  dagreGraph.setGraph({ rankdir: direction, ranksep: 120, nodesep: 80 });
+  dagreGraph.setGraph({ rankdir: direction, ranksep: 90, nodesep: 65 });
 
   nodes.forEach((node) => {
     const isGroup = node.type === 'groupNode';
     dagreGraph.setNode(node.id, {
-      width: isGroup ? 360 : 270,
-      height: isGroup ? 240 : 140
+      width: isGroup ? 360 : 204,
+      height: isGroup ? 240 : 350
     });
   });
 
@@ -140,8 +148,8 @@ function getLayoutedElements(
     return {
       ...node,
       position: {
-        x: nodeWithPosition.x - (isGroup ? 180 : 135),
-        y: nodeWithPosition.y - (isGroup ? 120 : 70)
+        x: nodeWithPosition.x - (isGroup ? 180 : 102),
+        y: nodeWithPosition.y - (isGroup ? 120 : 175)
       }
     };
   });
@@ -172,8 +180,27 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     isOpen: boolean;
     editingFolder: CanvasFolder | null;
     initialParentFolderId: string | null;
-  }>({ isOpen: false, editingFolder: null, initialParentFolderId: null });
+    initialParentCanvasId: string | null;
+  }>({
+    isOpen: false,
+    editingFolder: null,
+    initialParentFolderId: null,
+    initialParentCanvasId: null
+  });
   const [moveModalCanvas, setMoveModalCanvas] = useState<FranchiseCanvas | null>(null);
+  const [activeFocusViewId, setActiveFocusViewId] = useState<string | null>(null);
+  const [focusIncludeNeighbors, setFocusIncludeNeighbors] = useState<boolean>(false);
+  const [focusModalState, setFocusModalState] = useState<{
+    isOpen: boolean;
+    targetCanvas: FranchiseCanvas | null;
+    editingFocusView: CanvasFocusView | null;
+    initialSelectedNodeIds: string[];
+  }>({
+    isOpen: false,
+    targetCanvas: null,
+    editingFocusView: null,
+    initialSelectedNodeIds: []
+  });
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState('');
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
@@ -488,6 +515,107 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [canvasFolders, canvases]
   );
 
+  const activeFocusView = useMemo(() => {
+    if (!activeCanvas || !activeFocusViewId) return null;
+    return (activeCanvas.focusViews || []).find((v) => v.id === activeFocusViewId) || null;
+  }, [activeCanvas, activeFocusViewId]);
+
+  const handleEnterFocusView = useCallback(
+    (focusViewId: string) => {
+      const view = (activeCanvas?.focusViews || []).find((v) => v.id === focusViewId);
+      setActiveFocusViewId(focusViewId);
+      setFocusIncludeNeighbors(Boolean(view?.includeDirectCrossovers));
+      setTimeout(() => {
+        reactFlowInstance?.fitView({ padding: 0.25 });
+      }, 120);
+    },
+    [activeCanvas?.focusViews, reactFlowInstance]
+  );
+
+  const handleExitFocusView = useCallback(() => {
+    setActiveFocusViewId(null);
+    setTimeout(() => {
+      reactFlowInstance?.fitView({ padding: 0.2 });
+    }, 120);
+  }, [reactFlowInstance]);
+
+  const handleSelectCanvasByIdClean = useCallback(
+    (canvasId: string) => {
+      setActiveFocusViewId(null);
+      handleSelectCanvasById(canvasId);
+    },
+    [handleSelectCanvasById]
+  );
+
+  const handleSelectFocusViewFromSidebar = useCallback(
+    (canvasId: string, focusViewId: string) => {
+      const targetBoard = canvases.find((c) => c.id === canvasId);
+      if (!targetBoard) return;
+      const targetView = (targetBoard.focusViews || []).find((v) => v.id === focusViewId);
+      if (activeCanvas?.id !== canvasId) {
+        setActiveCanvas(targetBoard);
+      }
+      setActiveFocusViewId(focusViewId);
+      setFocusIncludeNeighbors(Boolean(targetView?.includeDirectCrossovers));
+      if (typeof window !== 'undefined' && window.innerWidth < 768) {
+        setIsSidebarOpen(false);
+      }
+      setTimeout(() => {
+        reactFlowInstance?.fitView({ padding: 0.25 });
+      }, 180);
+    },
+    [canvases, activeCanvas?.id, reactFlowInstance]
+  );
+
+  const getFocusViewsForNode = useCallback(
+    (nodeId: string) => lookupFocusViewsForNode(nodeId, activeCanvas?.focusViews),
+    [activeCanvas?.focusViews]
+  );
+
+  const displayedGraph = useMemo(() => {
+    if (!activeFocusView) {
+      return {
+        nodes,
+        edges,
+        primaryCount: nodes.length,
+        neighborCount: 0
+      };
+    }
+
+    const focused = computeFocusedGraph(
+      nodes as unknown as CanvasNode[],
+      edges as unknown as CanvasEdge[],
+      activeFocusView,
+      focusIncludeNeighbors
+    );
+
+    const visibleIds = new Set(focused.visibleNodes.map((n) => n.id));
+    const displayNodes = nodes
+      .filter((n) => visibleIds.has(n.id))
+      .map((n) => {
+        const isNeighbor = focused.neighborNodeIds.has(n.id);
+        if (!isNeighbor) return n;
+        return {
+          ...n,
+          data: {
+            ...n.data,
+            __focusContextNeighbor: true
+          }
+        };
+      });
+
+    const displayEdges = edges.filter(
+      (e) => visibleIds.has(e.source) && visibleIds.has(e.target)
+    );
+
+    return {
+      nodes: displayNodes,
+      edges: displayEdges,
+      primaryCount: focused.primaryNodeIds.size,
+      neighborCount: focused.neighborNodeIds.size
+    };
+  }, [activeFocusView, nodes, edges, focusIncludeNeighbors]);
+
   const getLinkedBoardsForNode = useCallback(
     (nodeData: CanvasNodeData) => {
       if (!activeCanvas) return [];
@@ -650,14 +778,20 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       onDelete: handleDeleteNode,
       onConnectFromNode: handleOpenCreateEdge,
       getLinkedBoardsForNode,
-      onJumpToCanvas: handleSelectCanvasById
+      onJumpToCanvas: handleSelectCanvasByIdClean,
+      getFocusViewsForNode,
+      activeFocusViewId,
+      onEnterFocusView: handleEnterFocusView
     }),
     [
       handleInspectNodeData,
       handleDeleteNode,
       handleOpenCreateEdge,
       getLinkedBoardsForNode,
-      handleSelectCanvasById
+      handleSelectCanvasByIdClean,
+      getFocusViewsForNode,
+      activeFocusViewId,
+      handleEnterFocusView
     ]
   );
 
@@ -1023,6 +1157,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         description: parsed.description || 'Imported Franchise Universe',
         folderId: targetFolderId,
         parentCanvasId: targetParentCanvasId,
+        focusViews: parsed.focusViews || [],
         nodes: finalNodes as unknown as CanvasNode[],
         edges: finalEdges as unknown as CanvasEdge[],
         viewport: parsed.viewport
@@ -1181,12 +1316,55 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     id?: string;
     name: string;
     parentFolderId: string | null;
+    parentCanvasId: string | null;
     color?: string;
   }) => {
     await saveCanvasFolder(input);
     const nextFolders = await getCanvasFolders();
     setCanvasFolders(nextFolders);
     openSidebar();
+  };
+
+  // Focus View CRUD handlers
+  const handleSaveFocusView = async (view: CanvasFocusView) => {
+    const target = focusModalState.targetCanvas || activeCanvas;
+    if (!target) return;
+    const existing = Array.isArray(target.focusViews) ? target.focusViews : [];
+    const idx = existing.findIndex((v) => v.id === view.id);
+    const nextViews = idx >= 0
+      ? existing.map((v) => (v.id === view.id ? view : v))
+      : [...existing, view];
+
+    const updated = await saveCanvas({
+      ...target,
+      focusViews: nextViews
+    });
+    setCanvases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    if (activeCanvas?.id === updated.id) {
+      setActiveCanvas(updated);
+      setActiveFocusViewId(view.id);
+      setFocusIncludeNeighbors(Boolean(view.includeDirectCrossovers));
+      setTimeout(() => {
+        reactFlowInstance?.fitView({ padding: 0.25 });
+      }, 120);
+    }
+    setImportNotice(`Saved focus view "${view.name}" (${view.nodeIds.length} items).`);
+  };
+
+  const handleDeleteFocusViewById = async (target: FranchiseCanvas, viewId: string) => {
+    const existing = Array.isArray(target.focusViews) ? target.focusViews : [];
+    const nextViews = existing.filter((v) => v.id !== viewId);
+    const updated = await saveCanvas({
+      ...target,
+      focusViews: nextViews
+    });
+    setCanvases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    if (activeCanvas?.id === updated.id) {
+      setActiveCanvas(updated);
+      if (activeFocusViewId === viewId) {
+        setActiveFocusViewId(null);
+      }
+    }
   };
 
   const handleDeleteFolder = async (folder: CanvasFolder) => {
@@ -1297,9 +1475,9 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           </div>
 
           <div className="flex flex-col min-w-0 gap-0.5">
-            {activeBreadcrumb.length > 1 && (
+            {(activeBreadcrumb.length > 1 || activeFocusView) && (
               <nav aria-label="Board location" className="flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)] flex-wrap">
-                {activeBreadcrumb.slice(0, -1).map((crumb, idx) => (
+                {(activeFocusView ? activeBreadcrumb : activeBreadcrumb.slice(0, -1)).map((crumb, idx) => (
                   <React.Fragment key={`${crumb.kind}_${crumb.id}`}>
                     {idx > 0 && <ChevronRight className="w-3 h-3 text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />}
                     {crumb.kind === 'folder' ? (
@@ -1318,7 +1496,13 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => handleSelectCanvasById(crumb.id)}
+                        onClick={() => {
+                          if (activeCanvas && crumb.id === activeCanvas.id) {
+                            handleExitFocusView();
+                          } else {
+                            handleSelectCanvasByIdClean(crumb.id);
+                          }
+                        }}
                         className="inline-flex items-center gap-1 hover:text-[var(--accent-text)] transition-colors"
                       >
                         <span className="truncate max-w-[140px]">{crumb.name}</span>
@@ -1326,6 +1510,15 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
                     )}
                   </React.Fragment>
                 ))}
+                {activeFocusView && (
+                  <>
+                    <ChevronRight className="w-3 h-3 text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1 text-[var(--accent-text)] font-bold">
+                      <Crosshair className="w-3 h-3 shrink-0" aria-hidden="true" />
+                      <span className="truncate max-w-[140px]">{activeFocusView.name}</span>
+                    </span>
+                  </>
+                )}
               </nav>
             )}
 
@@ -1451,6 +1644,29 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             </button>
           )}
 
+          {/* New Focus View Button */}
+          {activeCanvas && nodes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const selectedIds = nodes
+                  .filter((n) => n.selected && n.type !== 'groupNode')
+                  .map((n) => n.id);
+                setFocusModalState({
+                  isOpen: true,
+                  targetCanvas: activeCanvas,
+                  editingFocusView: null,
+                  initialSelectedNodeIds: selectedIds
+                });
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-semibold transition-all"
+              title="Save a focus view slice of items on this board (pre-selects highlighted nodes)"
+            >
+              <Crosshair className="w-3.5 h-3.5 text-[var(--accent-text)]" aria-hidden="true" />
+              <span className="hidden sm:inline">Focus</span>
+            </button>
+          )}
+
           {/* Auto Layout Options (Graph mode only) */}
           {viewMode === 'graph' && (
             <div className="hidden sm:flex items-center border border-[var(--border-light)] rounded-xl overflow-hidden bg-[var(--bg-tertiary)]">
@@ -1548,29 +1764,57 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           folders={canvasFolders}
           canvases={canvases}
           activeCanvasId={activeCanvas?.id}
+          activeFocusViewId={activeFocusViewId}
           bridgedBoards={bridgedBoards}
           onSelectCanvas={(canvasId) => {
-            handleSelectCanvasById(canvasId);
+            handleSelectCanvasByIdClean(canvasId);
             if (typeof window !== 'undefined' && window.innerWidth < 768) {
               setIsSidebarOpen(false);
             }
           }}
-          onCreateFolder={(parentFolderId) =>
+          onSelectFocusView={handleSelectFocusViewFromSidebar}
+          onCreateFolder={(target) =>
             setFolderModalState({
               isOpen: true,
               editingFolder: null,
-              initialParentFolderId: parentFolderId ?? null
+              initialParentFolderId: target?.parentFolderId ?? null,
+              initialParentCanvasId: target?.parentCanvasId ?? null
             })
           }
           onEditFolder={(folder) =>
             setFolderModalState({
               isOpen: true,
               editingFolder: folder,
-              initialParentFolderId: folder.parentFolderId ?? null
+              initialParentFolderId: folder.parentFolderId ?? null,
+              initialParentCanvasId: folder.parentCanvasId ?? null
             })
           }
           onDeleteFolder={handleDeleteFolder}
           onCreateBoard={(target) => handleCreateNewCanvas(target)}
+          onCreateFocusView={(canvas) => {
+            const selectedIds = canvas.id === activeCanvas?.id
+              ? nodes.filter((n) => n.selected && n.type !== 'groupNode').map((n) => n.id)
+              : [];
+            setFocusModalState({
+              isOpen: true,
+              targetCanvas: canvas,
+              editingFocusView: null,
+              initialSelectedNodeIds: selectedIds
+            });
+          }}
+          onEditFocusView={(canvas, view) =>
+            setFocusModalState({
+              isOpen: true,
+              targetCanvas: canvas,
+              editingFocusView: view,
+              initialSelectedNodeIds: view.nodeIds
+            })
+          }
+          onDeleteFocusView={(canvas, view) => {
+            if (window.confirm(`Delete focus view "${view.name}"? (No media items will be removed from the board.)`)) {
+              handleDeleteFocusViewById(canvas, view.id);
+            }
+          }}
           onMoveBoard={(canvas) => setMoveModalCanvas(canvas)}
           onDirectMoveBoard={handleMoveBoard}
           onRenameBoard={handleRenameBoardFromSidebar}
@@ -1585,16 +1829,16 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         >
         {viewMode === 'calendar' ? (
           <FranchiseCalendarView
-            nodes={nodes as unknown as CanvasNode[]}
-            boardName={activeCanvas?.name || 'Franchise Canvas'}
+            nodes={displayedGraph.nodes as unknown as CanvasNode[]}
+            boardName={activeFocusView ? `${activeCanvas?.name || 'Franchise Canvas'} — ${activeFocusView.name}` : (activeCanvas?.name || 'Franchise Canvas')}
             onInspectNode={handleInspectNodeData}
             onOpenQuickAdd={() => setIsQuickAddOpen(true)}
           />
         ) : (
           <CanvasNodeActionsContext.Provider value={nodeActions}>
             <ReactFlow
-              nodes={nodes}
-              edges={edges}
+              nodes={displayedGraph.nodes}
+              edges={displayedGraph.edges}
               onNodesChange={handleNodesChange}
               onEdgesChange={handleEdgesChange}
               onConnect={onConnect}
@@ -1623,12 +1867,64 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           </CanvasNodeActionsContext.Provider>
         )}
 
+        {/* Active Focus View Banner */}
+        {activeFocusView && activeCanvas && (
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-2xl bg-[var(--modal-bg)]/95 border border-[var(--border-light)] shadow-xl backdrop-blur-md text-xs">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: activeFocusView.color || 'var(--accent)' }}
+              aria-hidden="true"
+            />
+            <span className="font-bold text-[var(--text-primary)] truncate max-w-[180px]">
+              {activeFocusView.name}
+            </span>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+              {displayedGraph.primaryCount} items
+              {displayedGraph.neighborCount > 0 ? ` + ${displayedGraph.neighborCount} crossovers` : ''}
+            </span>
+            <button
+              type="button"
+              aria-pressed={focusIncludeNeighbors}
+              onClick={() => setFocusIncludeNeighbors((prev) => !prev)}
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors ${
+                focusIncludeNeighbors
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)]'
+                  : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              + Crossovers
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setFocusModalState({
+                  isOpen: true,
+                  targetCanvas: activeCanvas,
+                  editingFocusView: activeFocusView,
+                  initialSelectedNodeIds: activeFocusView.nodeIds
+                })
+              }
+              className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] transition-colors"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              onClick={handleExitFocusView}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] transition-colors"
+            >
+              <X className="w-3 h-3" aria-hidden="true" />
+              <span>Exit Focus</span>
+            </button>
+          </div>
+        )}
+
         {/* Import / Merge Feedback Toast */}
         {importNotice && (
           <div
             role="status"
             aria-live="polite"
-            className="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-secondary)]/95 border border-[var(--accent)]/40 shadow-xl backdrop-blur-md text-xs font-semibold text-[var(--text-primary)] max-w-lg"
+            className={`absolute ${activeFocusView ? 'top-14' : 'top-3'} left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-[var(--bg-secondary)]/95 border border-[var(--accent)]/40 shadow-xl backdrop-blur-md text-xs font-semibold text-[var(--text-primary)] max-w-lg`}
           >
             <span className="truncate">{importNotice}</span>
             <IconButton
@@ -1697,12 +1993,46 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       <CanvasFolderModal
         isOpen={folderModalState.isOpen}
         onClose={() =>
-          setFolderModalState({ isOpen: false, editingFolder: null, initialParentFolderId: null })
+          setFolderModalState({
+            isOpen: false,
+            editingFolder: null,
+            initialParentFolderId: null,
+            initialParentCanvasId: null
+          })
         }
         folders={canvasFolders}
+        canvases={canvases}
         editingFolder={folderModalState.editingFolder}
         initialParentFolderId={folderModalState.initialParentFolderId}
+        initialParentCanvasId={folderModalState.initialParentCanvasId}
         onSave={handleSaveFolder}
+      />
+
+      {/* Focus View Create / Edit Modal */}
+      <CanvasFocusViewModal
+        isOpen={focusModalState.isOpen}
+        onClose={() =>
+          setFocusModalState({
+            isOpen: false,
+            targetCanvas: null,
+            editingFocusView: null,
+            initialSelectedNodeIds: []
+          })
+        }
+        boardName={focusModalState.targetCanvas?.name || activeCanvas?.name || 'Board'}
+        nodes={
+          focusModalState.targetCanvas?.id === activeCanvas?.id
+            ? (nodes as unknown as CanvasNode[])
+            : (focusModalState.targetCanvas?.nodes || [])
+        }
+        editingFocusView={focusModalState.editingFocusView}
+        initialSelectedNodeIds={focusModalState.initialSelectedNodeIds}
+        onSave={handleSaveFocusView}
+        onDelete={
+          focusModalState.targetCanvas
+            ? (viewId) => handleDeleteFocusViewById(focusModalState.targetCanvas!, viewId)
+            : undefined
+        }
       />
 
       {/* Move Board Modal */}

@@ -510,7 +510,7 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
 
       <aside
         aria-label="Boards and folders"
-        className="fixed md:static inset-y-0 left-0 z-30 w-72 max-w-[85vw] shrink-0 border-r border-[var(--border-light)] bg-[var(--bg-secondary)]/95 backdrop-blur-md flex flex-col min-h-0 shadow-2xl md:shadow-none"
+        className="franchise-canvas-sidebar fixed md:static inset-y-3 left-3 md:inset-auto md:my-3 md:ml-3 z-30 w-72 max-w-[85vw] shrink-0 rounded-[22px] border border-[var(--border-light)] bg-[var(--bg-secondary)]/85 backdrop-blur-xl flex flex-col min-h-0 overflow-hidden shadow-2xl md:shadow-lg"
       >
         <input
           ref={fileInputRef}
@@ -638,14 +638,14 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
 
         {/* Bridged with this Board Panel */}
         {bridgedBoards.length > 0 && (
-          <div className="border-t border-[var(--border-light)] shrink-0 bg-[var(--bg-secondary)]">
+          <div className="border-t border-[var(--border-light)] shrink-0 bg-transparent">
             <button
               type="button"
               aria-expanded={showBridgedSection}
               onClick={() => setShowBridgedSection((prev) => !prev)}
               className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[var(--bg-hover)] transition-colors"
             >
-              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-fuchsia-400">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--badge-purple-text)]">
                 <GitMerge className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Bridged ({bridgedBoards.length})</span>
               </span>
@@ -670,7 +670,7 @@ export const CanvasSidebar: React.FC<CanvasSidebarProps> = ({
                       <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                         {linked.canvasName}
                       </span>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30 shrink-0">
+                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-fuchsia-500/15 text-[var(--badge-purple-text)] border border-fuchsia-500/30 shrink-0">
                         {linked.sharedCount}
                       </span>
                     </div>

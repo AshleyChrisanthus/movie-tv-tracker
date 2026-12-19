@@ -1,29 +1,47 @@
-import { describe, it, beforeEach } from 'node:test';
+import { describe, it, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { getDbModule, resetDatabase } from '../helpers/setup.js';
-import {
-  buildCanvasTree,
-  getCanvasBreadcrumb,
-  getCanvasLocationLabel,
-  getCanvasExportHierarchyHints,
-  flattenTreeForSelect,
-  buildCrossBoardBridgeIndex,
-  getLinkedBoardsForNodeData,
-  getBridgedBoardsForCanvas,
-  serializeCanvasOrganization,
-  parseCanvasOrganizationJson,
-  isCanvasOrganizationJson
-} from '../../src/utils/canvasHierarchy.ts';
-import {
-  serializeCanvasForExport,
-  parseCanvasImportJson
-} from '../../src/utils/canvasTransfer.ts';
-import { mergeSyncPayload } from '../../src/services/cloudSync/merger.ts';
 
 describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Issue #70)', () => {
   let dbModule;
+  let buildCanvasTree;
+  let getCanvasBreadcrumb;
+  let getCanvasLocationLabel;
+  let getCanvasExportHierarchyHints;
+  let flattenTreeForSelect;
+  let buildCrossBoardBridgeIndex;
+  let getLinkedBoardsForNodeData;
+  let getBridgedBoardsForCanvas;
+  let serializeCanvasOrganization;
+  let parseCanvasOrganizationJson;
+  let isCanvasOrganizationJson;
+  let serializeCanvasForExport;
+  let parseCanvasImportJson;
+  let mergeSyncPayload;
+
+  before(async () => {
+    const hierarchy = await import('../../src/utils/canvasHierarchy.ts');
+    buildCanvasTree = hierarchy.buildCanvasTree;
+    getCanvasBreadcrumb = hierarchy.getCanvasBreadcrumb;
+    getCanvasLocationLabel = hierarchy.getCanvasLocationLabel;
+    getCanvasExportHierarchyHints = hierarchy.getCanvasExportHierarchyHints;
+    flattenTreeForSelect = hierarchy.flattenTreeForSelect;
+    buildCrossBoardBridgeIndex = hierarchy.buildCrossBoardBridgeIndex;
+    getLinkedBoardsForNodeData = hierarchy.getLinkedBoardsForNodeData;
+    getBridgedBoardsForCanvas = hierarchy.getBridgedBoardsForCanvas;
+    serializeCanvasOrganization = hierarchy.serializeCanvasOrganization;
+    parseCanvasOrganizationJson = hierarchy.parseCanvasOrganizationJson;
+    isCanvasOrganizationJson = hierarchy.isCanvasOrganizationJson;
+
+    const transfer = await import('../../src/utils/canvasTransfer.ts');
+    serializeCanvasForExport = transfer.serializeCanvasForExport;
+    parseCanvasImportJson = transfer.parseCanvasImportJson;
+
+    const merger = await import('../../src/services/cloudSync/merger.ts');
+    mergeSyncPayload = merger.mergeSyncPayload;
+  });
 
   beforeEach(async () => {
     await resetDatabase();
@@ -423,5 +441,25 @@ describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Is
       'utf8'
     );
     assert.ok(modalsSource.includes('<ModalDialog'), 'CanvasOrganizationModals must wrap dialogs in <ModalDialog>');
+
+    const sidebarSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/CanvasSidebar.tsx'),
+      'utf8'
+    );
+    assert.ok(sidebarSource.includes('franchise-canvas-sidebar'), 'CanvasSidebar must apply franchise-canvas-sidebar hook');
+    assert.ok(sidebarSource.includes('rounded-[22px]'), 'CanvasSidebar must use rounded-[22px] matching the topbar');
+
+    const ruiCss = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/responsive-ui/responsive-ui.css'),
+      'utf8'
+    );
+    assert.ok(
+      ruiCss.includes('html[data-mode="responsive-ui"] .franchise-canvas-sidebar'),
+      'Responsive UI CSS must style .franchise-canvas-sidebar in light mode'
+    );
+    assert.ok(
+      ruiCss.includes('html[data-mode="responsive-ui"][data-theme="dark"] .franchise-canvas-sidebar'),
+      'Responsive UI CSS must style .franchise-canvas-sidebar in dark mode'
+    );
   });
 });

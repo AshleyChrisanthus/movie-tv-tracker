@@ -9,6 +9,8 @@ import type {
 export interface ParsedCanvasImport {
   name: string;
   description?: string;
+  folderPath?: string[];
+  parentBoardName?: string;
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   viewport?: { x: number; y: number; zoom: number };
@@ -73,7 +75,17 @@ function sanitizeCanvasEdge(edge: CanvasEdge): CanvasEdge {
 /**
  * Serialize a FranchiseCanvas into a clean, portable JSON export envelope.
  */
-export function serializeCanvasForExport(canvas: FranchiseCanvas): FranchiseCanvasExportPayload {
+export function serializeCanvasForExport(
+  canvas: FranchiseCanvas,
+  options?: { folderPath?: string[]; parentBoardName?: string }
+): FranchiseCanvasExportPayload {
+  const folderPath = Array.isArray(options?.folderPath)
+    ? options!.folderPath.map((s) => s.trim()).filter((s) => s.length > 0)
+    : [];
+  const parentBoardName = typeof options?.parentBoardName === 'string'
+    ? options.parentBoardName.trim()
+    : '';
+
   return {
     schemaVersion: 1,
     app: 'BingeLog',
@@ -81,6 +93,8 @@ export function serializeCanvasForExport(canvas: FranchiseCanvas): FranchiseCanv
     canvas: {
       name: canvas.name || 'Franchise Canvas',
       ...(canvas.description ? { description: canvas.description } : {}),
+      ...(folderPath.length > 0 ? { folderPath } : {}),
+      ...(parentBoardName ? { parentBoardName } : {}),
       nodes: (canvas.nodes || []).map(sanitizeCanvasNode),
       edges: (canvas.edges || []).map(sanitizeCanvasEdge),
       ...(canvas.viewport ? { viewport: { ...canvas.viewport } } : {})
@@ -206,11 +220,25 @@ export function parseCanvasImportJson(rawText: string): ParsedCanvasImport {
       ? (candidate.viewport as { x: number; y: number; zoom: number })
       : undefined;
 
+  const folderPath = Array.isArray(candidate.folderPath)
+    ? candidate.folderPath
+        .filter((seg): seg is string => typeof seg === 'string')
+        .map((seg) => seg.trim())
+        .filter((seg) => seg.length > 0)
+    : [];
+
+  const parentBoardName =
+    typeof candidate.parentBoardName === 'string' && candidate.parentBoardName.trim()
+      ? candidate.parentBoardName.trim()
+      : '';
+
   return {
     name,
     ...(typeof candidate.description === 'string' && candidate.description.trim()
       ? { description: candidate.description.trim() }
       : {}),
+    ...(folderPath.length > 0 ? { folderPath } : {}),
+    ...(parentBoardName ? { parentBoardName } : {}),
     nodes,
     edges,
     ...(viewport ? { viewport } : {})

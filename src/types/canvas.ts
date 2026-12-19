@@ -91,6 +91,19 @@ export interface CanvasEdge {
 }
 
 /**
+ * Nested folder entity used to organize Franchise Canvas boards.
+ * Persisted in Dexie `settings` under `canvas_folders`.
+ */
+export interface CanvasFolder {
+  id: string;
+  name: string;
+  parentFolderId?: string | null;
+  color?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
  * Franchise Canvas board entity stored in Dexie `canvases` table.
  */
 export interface FranchiseCanvas {
@@ -98,6 +111,8 @@ export interface FranchiseCanvas {
   name: string;                            // e.g. "Marvel Cinematic Universe"
   description?: string;                    // e.g. "Sacred Timeline & Multiverse Spinoffs"
   coverImage?: string;                     // Board thumbnail or banner
+  folderId?: string | null;                // Containing folder ID (null/undefined = root; cleared when parentCanvasId is set)
+  parentCanvasId?: string | null;          // Optional parent board ID (sub-board hierarchy)
   nodes: CanvasNode[];                     // Node elements
   edges: CanvasEdge[];                     // Connection arrows
   viewport?: { x: number; y: number; zoom: number };
@@ -115,8 +130,39 @@ export interface FranchiseCanvasExportPayload {
   canvas: {
     name: string;
     description?: string;
+    folderPath?: string[];
+    parentBoardName?: string;
     nodes: CanvasNode[];
     edges: CanvasEdge[];
     viewport?: { x: number; y: number; zoom: number };
   };
+}
+
+/**
+ * Folder definition inside a portable canvas organization layout file.
+ */
+export interface CanvasOrganizationFolderSpec {
+  path: string[];
+  color?: string;
+}
+
+/**
+ * Board placement rule inside a portable canvas organization layout file.
+ */
+export interface CanvasOrganizationAssignment {
+  boardName: string;
+  folderPath?: string[];
+  parentBoardName?: string;
+}
+
+/**
+ * Portable JSON envelope for bulk-organizing Franchise Canvas boards into folders and sub-boards.
+ */
+export interface CanvasOrganizationPayload {
+  schemaVersion: 1;
+  app: 'BingeLog';
+  type: 'canvas_organization';
+  exportedAt: string;
+  folders?: CanvasOrganizationFolderSpec[];
+  assignments: CanvasOrganizationAssignment[];
 }

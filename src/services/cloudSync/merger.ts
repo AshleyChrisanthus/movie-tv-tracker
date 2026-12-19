@@ -7,6 +7,7 @@ import type {
   CompactEpisodeItem,
   CustomList,
   FranchiseCanvas,
+  CanvasFolder,
   MediaStatus,
   SeriesAirStatus,
   WatchedStatus
@@ -171,6 +172,7 @@ export interface LocalSyncStateInput {
   episodes: Array<EpisodeItem | CompactEpisodeItem>;
   customLists: CustomList[];
   canvases: FranchiseCanvas[];
+  canvasFolders?: CanvasFolder[];
   tombstones: SyncTombstone[];
   settings?: Record<string, unknown>;
 }
@@ -181,10 +183,12 @@ export interface MergeSyncResult {
   mergedCompactEpisodes: CompactEpisodeItem[];
   mergedCustomLists: CustomList[];
   mergedCanvases: FranchiseCanvas[];
+  mergedCanvasFolders: CanvasFolder[];
   mergedTombstones: SyncTombstone[];
   mergedSettings: Record<string, unknown>;
   deletedMediaIds: string[];
   deletedCanvasIds: string[];
+  deletedCanvasFolderIds: string[];
   deletedListIds: string[];
   hasChanges: boolean;
 }
@@ -205,6 +209,7 @@ export function mergeSyncPayload(
   let localEpisodes: Array<EpisodeItem | CompactEpisodeItem>;
   let localCustomLists: CustomList[];
   let localCanvases: FranchiseCanvas[];
+  let localCanvasFolders: CanvasFolder[] = [];
   let localTombstones: SyncTombstone[];
   let localSettings: Record<string, unknown>;
   let remotePayload: DecryptedSyncPayload;
@@ -222,6 +227,7 @@ export function mergeSyncPayload(
     localEpisodes = localOrMedia.episodes || [];
     localCustomLists = localOrMedia.customLists || [];
     localCanvases = localOrMedia.canvases || [];
+    localCanvasFolders = localOrMedia.canvasFolders || [];
     localTombstones = localOrMedia.tombstones || [];
     localSettings = localOrMedia.settings || {};
     remotePayload = episodesOrRemote as DecryptedSyncPayload;
@@ -236,6 +242,7 @@ export function mergeSyncPayload(
   const mediaTombstones = new Map<string, number>();
   const listTombstones = new Map<string, number>();
   const canvasTombstones = new Map<string, number>();
+  const canvasFolderTombstones = new Map<string, number>();
 
   for (const t of mergedTombstones) {
     const deletedMs = new Date(t.deletedAt).getTime();
@@ -246,6 +253,8 @@ export function mergeSyncPayload(
       listTombstones.set(t.id, Math.max(listTombstones.get(t.id) || 0, deletedMs));
     } else if (t.type === 'canvas') {
       canvasTombstones.set(t.id, Math.max(canvasTombstones.get(t.id) || 0, deletedMs));
+    } else if (t.type === 'canvas_folder') {
+      canvasFolderTombstones.set(t.id, Math.max(canvasFolderTombstones.get(t.id) || 0, deletedMs));
     }
   }
 
@@ -669,6 +678,35 @@ export function mergeSyncPayload(
 
   const mergedCanvases = Array.from(canvasMap.values());
 
+  // 5b. Merge Canvas Folders (by id using updatedAt LWW, respecting tombstones)
+  const canvasFolderMap = new Map<string, CanvasFolder>();
+  const deletedCanvasFolderIds: string[] = [];
+
+  const processCanvasFolder = (folder: CanvasFolder) => {
+    if (!folder || !folder.id) return;
+    const folderTime = new Date(folder.updatedAt || folder.createdAt || 0).getTime();
+    const tombTime = canvasFolderTombstones.get(folder.id);
+    if (tombTime !== undefined && tombTime >= folderTime) {
+      if (!deletedCanvasFolderIds.includes(folder.id)) deletedCanvasFolderIds.push(folder.id);
+      return;
+    }
+
+    const existing = canvasFolderMap.get(folder.id);
+    if (!existing) {
+      canvasFolderMap.set(folder.id, { ...folder });
+    } else {
+      const existingTime = new Date(existing.updatedAt || existing.createdAt || 0).getTime();
+      if (folderTime >= existingTime) {
+        canvasFolderMap.set(folder.id, { ...existing, ...folder });
+      }
+    }
+  };
+
+  for (const f of localCanvasFolders || []) processCanvasFolder(f);
+  for (const f of remotePayload?.canvasFolders || []) processCanvasFolder(f);
+
+  const mergedCanvasFolders = Array.from(canvasFolderMap.values());
+
   // 6. Merge Settings (with per-key LWW timestamps)
   const localSettingsMap = (localSettings || {}) as Record<string, unknown>;
   const remoteSettingsMap = (remotePayload?.settings || {}) as Record<string, unknown>;
@@ -798,8 +836,19 @@ export function mergeSyncPayload(
     mergedCanvases.some((c) => {
       const loc = (localCanvases || []).find((lc) => lc.id === c.id);
       if (!loc) return true;
-      return loc.updatedAt !== c.updatedAt || JSON.stringify(loc.nodes) !== JSON.stringify(c.nodes);
+      return (
+        loc.updatedAt !== c.updatedAt ||
+        loc.name !== c.name ||
+        (loc.folderId ?? null) !== (c.folderId ?? null) ||
+        (loc.parentCanvasId ?? null) !== (c.parentCanvasId ?? null) ||
+        JSON.stringify(loc.nodes) !== JSON.stringify(c.nodes) ||
+        JSON.stringify(loc.edges) !== JSON.stringify(c.edges)
+      );
     });
+
+  const hasCanvasFoldersChanged =
+    mergedCanvasFolders.length !== (localCanvasFolders || []).length ||
+    JSON.stringify(mergedCanvasFolders) !== JSON.stringify(localCanvasFolders || []);
 
   const hasTombstonesChanged = mergedTombstones.length !== (localTombstones || []).length;
 
@@ -809,16 +858,19 @@ export function mergeSyncPayload(
     mergedCompactEpisodes: mergedEpisodes.map(toCompactEpisode),
     mergedCustomLists,
     mergedCanvases,
+    mergedCanvasFolders,
     mergedTombstones,
     mergedSettings,
     deletedMediaIds,
     deletedCanvasIds,
+    deletedCanvasFolderIds,
     deletedListIds,
     hasChanges:
       hasMediaChanged ||
       hasEpisodesChanged ||
       hasListsChanged ||
       hasCanvasesChanged ||
+      hasCanvasFoldersChanged ||
       hasTombstonesChanged ||
       hasSettingsChanged
   };

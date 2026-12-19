@@ -1,4 +1,4 @@
-import { db, getCustomLists, saveCustomLists } from '../../db';
+import { db, getCustomLists, saveCustomLists, getCanvasFolders, saveCanvasFolders } from '../../db';
 import type { EpisodeItem } from '../../types';
 import type {
   SyncConfig,
@@ -301,11 +301,12 @@ export class SyncManager {
   }
 
   async buildLocalPayload(): Promise<DecryptedSyncPayload> {
-    const [media, rawEpisodes, customLists, canvases, settings] = await Promise.all([
+    const [media, rawEpisodes, customLists, canvases, canvasFolders, settings] = await Promise.all([
       db.media.toArray(),
       db.episodes.toArray(),
       getCustomLists(),
       db.canvases ? db.canvases.toArray() : Promise.resolve([]),
+      getCanvasFolders(),
       this.getSyncableSettings()
     ]);
 
@@ -317,6 +318,7 @@ export class SyncManager {
       episodes: rawEpisodes.map(toCompactEpisode),
       customLists,
       canvases,
+      canvasFolders,
       settings,
       tombstones: this.getLocalTombstones()
     };
@@ -733,6 +735,9 @@ export class SyncManager {
             if (remotePayload.customLists) {
               await saveCustomLists(remotePayload.customLists);
             }
+            if (Array.isArray(remotePayload.canvasFolders)) {
+              await saveCanvasFolders(remotePayload.canvasFolders);
+            }
 
             if (remotePayload.settings) {
               const timestamps = (remotePayload.settings['_settings_timestamps'] as Record<string, string>) || {};
@@ -812,12 +817,13 @@ export class SyncManager {
         }
       }
 
-      const [localMedia, localEpisodes, localCustomLists, localCanvases, localSettings] =
+      const [localMedia, localEpisodes, localCustomLists, localCanvases, localCanvasFolders, localSettings] =
         await Promise.all([
           db.media.toArray(),
           db.episodes.toArray(),
           getCustomLists(),
           db.canvases ? db.canvases.toArray() : Promise.resolve([]),
+          getCanvasFolders(),
           this.getSyncableSettings()
         ]);
       const localTombstones = this.getLocalTombstones();
@@ -826,6 +832,7 @@ export class SyncManager {
       let mergedCompactEpisodes = localEpisodes.map(toCompactEpisode);
       let mergedCustomLists = localCustomLists;
       let mergedCanvases = localCanvases;
+      let mergedCanvasFolders = localCanvasFolders;
       let mergedTombstones = localTombstones;
       let mergedSettings = localSettings;
       let hasChanges = false;
@@ -837,6 +844,7 @@ export class SyncManager {
             episodes: localEpisodes,
             customLists: localCustomLists,
             canvases: localCanvases,
+            canvasFolders: localCanvasFolders,
             tombstones: localTombstones,
             settings: localSettings
           },
@@ -847,11 +855,17 @@ export class SyncManager {
         mergedCompactEpisodes = mergeResult.mergedCompactEpisodes;
         mergedCustomLists = mergeResult.mergedCustomLists;
         mergedCanvases = mergeResult.mergedCanvases;
+        mergedCanvasFolders = mergeResult.mergedCanvasFolders;
         mergedTombstones = mergeResult.mergedTombstones;
         mergedSettings = mergeResult.mergedSettings;
         hasChanges = mergeResult.hasChanges;
 
-        if (hasChanges || mergeResult.deletedMediaIds.length > 0 || mergeResult.deletedCanvasIds.length > 0) {
+        if (
+          hasChanges ||
+          mergeResult.deletedMediaIds.length > 0 ||
+          mergeResult.deletedCanvasIds.length > 0 ||
+          mergeResult.deletedCanvasFolderIds.length > 0
+        ) {
           await withSyncSuppressMutations(async () => {
             await db.transaction(
               'rw',
@@ -883,8 +897,14 @@ export class SyncManager {
                   await db.episodes.bulkPut(mergeResult.mergedEpisodes);
                 }
 
-                // Update custom lists
+                // Update custom lists & canvas folders
                 await saveCustomLists(mergedCustomLists);
+                if (
+                  mergedCanvasFolders.length !== localCanvasFolders.length ||
+                  JSON.stringify(mergedCanvasFolders) !== JSON.stringify(localCanvasFolders)
+                ) {
+                  await saveCanvasFolders(mergedCanvasFolders);
+                }
 
                 // Remove tombstoned canvases and put merged canvases
                 const survivingCanvasIds = new Set(mergedCanvases.map((c) => c.id));
@@ -936,6 +956,7 @@ export class SyncManager {
         episodes: mergedCompactEpisodes,
         customLists: mergedCustomLists,
         canvases: mergedCanvases,
+        canvasFolders: mergedCanvasFolders,
         settings: mergedSettings,
         tombstones: mergedTombstones
       };

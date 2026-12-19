@@ -1,4 +1,4 @@
-import type { MediaItem, CompactEpisodeItem, CustomList, FranchiseCanvas } from '../../types';
+import type { MediaItem, CompactEpisodeItem, CustomList, FranchiseCanvas, CanvasFolder } from '../../types';
 
 export type SyncProviderType = 'relay' | 'custom' | 'supabase';
 
@@ -25,7 +25,7 @@ export interface EncryptedVaultEnvelope {
   deviceId: string;    // Originating device identifier
 }
 
-export type SyncTombstoneType = 'media' | 'list' | 'canvas';
+export type SyncTombstoneType = 'media' | 'list' | 'canvas' | 'canvas_folder';
 
 export interface SyncTombstone {
   id: string;
@@ -41,6 +41,7 @@ export interface DecryptedSyncPayload {
   episodes: CompactEpisodeItem[]; // Compact representation to keep encrypted payload lightweight
   customLists: CustomList[];
   canvases: FranchiseCanvas[];
+  canvasFolders?: CanvasFolder[];
   settings?: Record<string, unknown>; // Rating scale, theme preset, streaming region
   tombstones: SyncTombstone[];
 }

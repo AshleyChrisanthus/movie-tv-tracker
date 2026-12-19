@@ -1,4 +1,4 @@
-import React, { memo, useContext } from 'react';
+import React, { memo, useContext, useState, useRef, useEffect } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { Film, Tv, BookOpen, Star, Trash2, ExternalLink, GitMerge, Link2 } from 'lucide-react';
 import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
@@ -30,6 +30,32 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
   const onInspect = data.onInspect || actions.onInspect;
   const onDelete = data.onDelete || actions.onDelete;
   const onConnectFromNode = actions.onConnectFromNode;
+  const onJumpToCanvas = actions.onJumpToCanvas;
+  const linkedBoards = actions.getLinkedBoardsForNode ? actions.getLinkedBoardsForNode(data) : [];
+
+  const [isBridgePopoverOpen, setIsBridgePopoverOpen] = useState(false);
+  const bridgeRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isBridgePopoverOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (bridgeRef.current && !bridgeRef.current.contains(e.target as globalThis.Node | null)) {
+        setIsBridgePopoverOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsBridgePopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isBridgePopoverOpen]);
 
   const isMovie = data.type === 'movie';
   const isTv = data.type === 'tv';
@@ -40,7 +66,7 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
     ? data.rating
     : data.communityRating;
   const universes = Array.isArray(data.universes) ? data.universes.filter((u): u is string => typeof u === 'string' && u.trim().length > 0) : [];
-  const isCrossover = Boolean(data.isCrossover || universes.length > 1);
+  const isCrossover = Boolean(data.isCrossover || universes.length > 1 || linkedBoards.length > 0);
   const seasonNumber = typeof data.seasonNumber === 'number' && data.seasonNumber > 0 ? data.seasonNumber : null;
   const seasonPalette = seasonNumber ? getSeasonBadgePalette(seasonNumber) : null;
 
@@ -148,14 +174,72 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
             )}
 
             {isCrossover && (
-              <div
-                className="mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-[9px] font-bold uppercase tracking-wide max-w-full"
-                title={universes.length > 0 ? `Bridges: ${universes.join(' ↔ ')}` : 'Crossover Bridge Node'}
-              >
-                <GitMerge className="w-2.5 h-2.5 shrink-0" />
-                <span className="truncate">
-                  {universes.length > 1 ? `Bridge • ${universes.length}` : 'Crossover'}
-                </span>
+              <div ref={bridgeRef} className="relative mt-1.5 inline-block max-w-full">
+                {linkedBoards.length > 0 && onJumpToCanvas ? (
+                  <>
+                    <button
+                      type="button"
+                      aria-haspopup="menu"
+                      aria-expanded={isBridgePopoverOpen}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsBridgePopoverOpen((prev) => !prev);
+                      }}
+                      className="nodrag nopan inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-fuchsia-500/15 hover:bg-fuchsia-500/25 border border-fuchsia-500/30 text-fuchsia-300 text-[9px] font-bold uppercase tracking-wide max-w-full transition-colors cursor-pointer"
+                      title={`Also on ${linkedBoards.length} other board${linkedBoards.length === 1 ? '' : 's'} — click to jump`}
+                    >
+                      <GitMerge className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                      <span className="truncate">
+                        Bridge • {linkedBoards.length + 1}
+                      </span>
+                    </button>
+
+                    {isBridgePopoverOpen && (
+                      <div
+                        role="menu"
+                        aria-label={`Other boards containing ${data.title}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="nodrag nopan absolute left-0 top-full mt-1.5 z-50 w-56 rounded-xl bg-[var(--modal-bg)] border border-fuchsia-500/40 shadow-2xl p-1.5 space-y-1"
+                      >
+                        <div className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-fuchsia-300">
+                          Also on {linkedBoards.length} other board{linkedBoards.length === 1 ? '' : 's'}
+                        </div>
+                        <div className="max-h-44 overflow-y-auto space-y-0.5">
+                          {linkedBoards.map((board) => (
+                            <button
+                              key={board.canvasId}
+                              type="button"
+                              role="menuitem"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsBridgePopoverOpen(false);
+                                onJumpToCanvas(board.canvasId);
+                              }}
+                              className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--bg-hover)] transition-colors"
+                            >
+                              <div className="text-[11px] font-bold text-[var(--text-primary)] truncate">
+                                {board.canvasName}
+                              </div>
+                              <div className="text-[10px] text-[var(--text-tertiary)] truncate">
+                                {board.locationLabel}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-fuchsia-500/15 border border-fuchsia-500/30 text-fuchsia-300 text-[9px] font-bold uppercase tracking-wide max-w-full"
+                    title={universes.length > 0 ? `Bridges: ${universes.join(' ↔ ')}` : 'Crossover Bridge Node'}
+                  >
+                    <GitMerge className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">
+                      {universes.length > 1 ? `Bridge • ${universes.length}` : 'Crossover'}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>

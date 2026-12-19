@@ -36,7 +36,11 @@ import {
   Upload,
   Download,
   X,
-  Link2
+  Link2,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ChevronRight,
+  Folder
 } from 'lucide-react';
 import { FranchiseMediaNode } from './FranchiseMediaNode';
 import { FranchiseGroupNode } from './FranchiseGroupNode';
@@ -45,9 +49,21 @@ import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import { CanvasQuickAddModal } from './CanvasQuickAddModal';
 import { CanvasEdgeEditModal } from './CanvasEdgeEditModal';
 import { CanvasImportModal } from './CanvasImportModal';
+import { CanvasSidebar } from './CanvasSidebar';
+import { CanvasFolderModal, CanvasMoveModal } from './CanvasOrganizationModals';
 import { IconButton } from '../ui/IconButton';
 import { SelectField } from '../ui/SelectField';
-import { db, getCanvases, saveCanvas, deleteCanvas } from '../../db';
+import {
+  db,
+  getCanvases,
+  saveCanvas,
+  deleteCanvas,
+  moveCanvas,
+  getCanvasFolders,
+  saveCanvasFolder,
+  deleteCanvasFolder,
+  applyCanvasOrganization
+} from '../../db';
 import { seedBundledCanvases } from '../../utils/canvasSeed';
 import {
   serializeCanvasForExport,
@@ -56,10 +72,22 @@ import {
   mergeMultipleCanvasGraphs,
   type ParsedCanvasImport
 } from '../../utils/canvasTransfer';
+import {
+  buildCrossBoardBridgeIndex,
+  getLinkedBoardsForNodeData,
+  getBridgedBoardsForCanvas,
+  getCanvasBreadcrumb,
+  getCanvasExportHierarchyHints,
+  flattenTreeForSelect,
+  serializeCanvasOrganization,
+  parseCanvasOrganizationJson
+} from '../../utils/canvasHierarchy';
 import type {
   MediaItem,
   MediaStatus,
   FranchiseCanvas,
+  CanvasFolder,
+  CanvasOrganizationPayload,
   CanvasNode,
   CanvasEdge,
   CanvasNodeData,
@@ -128,7 +156,24 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   preselectedCanvasId
 }) => {
   const [canvases, setCanvases] = useState<FranchiseCanvas[]>([]);
+  const [canvasFolders, setCanvasFolders] = useState<CanvasFolder[]>([]);
   const [activeCanvas, setActiveCanvas] = useState<FranchiseCanvas | null>(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
+    try {
+      const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('bingelog_canvas_sidebar_open') : null;
+      if (saved === 'true') return true;
+      if (saved === 'false') return false;
+    } catch {
+      // ignore storage access issues
+    }
+    return typeof window !== 'undefined' ? window.innerWidth >= 1024 : true;
+  });
+  const [folderModalState, setFolderModalState] = useState<{
+    isOpen: boolean;
+    editingFolder: CanvasFolder | null;
+    initialParentFolderId: string | null;
+  }>({ isOpen: false, editingFolder: null, initialParentFolderId: null });
+  const [moveModalCanvas, setMoveModalCanvas] = useState<FranchiseCanvas | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState('');
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
@@ -335,13 +380,18 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     });
   }, [findLibraryMatchForNodeData, seasonProgressMap]);
 
-  // Load all canvases (and seed bundled curated boards once if not yet added)
+  // Load all canvases & folders (and seed bundled curated boards once if not yet added)
   const loadCanvases = useCallback(async () => {
-    const existingBeforeSeed = await getCanvases();
+    const [existingBeforeSeed, loadedFolders] = await Promise.all([
+      getCanvases(),
+      getCanvasFolders()
+    ]);
     const seedResult = await seedBundledCanvases();
     const list = seedResult.addedCount > 0 || existingBeforeSeed.length === 0
       ? await getCanvases()
       : existingBeforeSeed;
+
+    setCanvasFolders(loadedFolders);
 
     if (seedResult.addedCount > 0) {
       setImportNotice(`Added ${seedResult.addedCount} curated Marvel boards to your board list.`);
@@ -353,6 +403,8 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         id: `canvas_${Date.now()}`,
         name: 'My Franchise Universe',
         description: 'Connect movies, TV shows, and books into timelines',
+        folderId: null,
+        parentCanvasId: null,
         nodes: [],
         edges: [],
         createdAt: new Date().toISOString(),
@@ -378,6 +430,77 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       }
     }
   }, [preselectedCanvasId]);
+
+  const toggleSidebar = useCallback(() => {
+    setIsSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('bingelog_canvas_sidebar_open', String(next));
+        }
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const openSidebar = useCallback(() => {
+    setIsSidebarOpen(true);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('bingelog_canvas_sidebar_open', 'true');
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const handleSelectCanvasById = useCallback(
+    (canvasId: string) => {
+      const found = canvases.find((c) => c.id === canvasId);
+      if (found) setActiveCanvas(found);
+    },
+    [canvases]
+  );
+
+  // Precomputed hierarchy & cross-board bridge indexes
+  const bridgeIndex = useMemo(() => buildCrossBoardBridgeIndex(canvases), [canvases]);
+
+  const bridgedBoards = useMemo(
+    () =>
+      activeCanvas
+        ? getBridgedBoardsForCanvas(activeCanvas.id, canvases, bridgeIndex, canvasFolders)
+        : [],
+    [activeCanvas, canvases, bridgeIndex, canvasFolders]
+  );
+
+  const activeBreadcrumb = useMemo(
+    () =>
+      activeCanvas
+        ? getCanvasBreadcrumb(activeCanvas.id, canvasFolders, canvases)
+        : [],
+    [activeCanvas, canvasFolders, canvases]
+  );
+
+  const flattenedBoardsForSelect = useMemo(
+    () => flattenTreeForSelect(canvasFolders, canvases),
+    [canvasFolders, canvases]
+  );
+
+  const getLinkedBoardsForNode = useCallback(
+    (nodeData: CanvasNodeData) => {
+      if (!activeCanvas) return [];
+      return getLinkedBoardsForNodeData(
+        nodeData,
+        activeCanvas.id,
+        bridgeIndex,
+        canvasFolders,
+        canvases
+      );
+    },
+    [activeCanvas, bridgeIndex, canvasFolders, canvases]
+  );
 
   useEffect(() => {
     loadCanvases();
@@ -525,9 +648,17 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     () => ({
       onInspect: handleInspectNodeData,
       onDelete: handleDeleteNode,
-      onConnectFromNode: handleOpenCreateEdge
+      onConnectFromNode: handleOpenCreateEdge,
+      getLinkedBoardsForNode,
+      onJumpToCanvas: handleSelectCanvasById
     }),
-    [handleInspectNodeData, handleDeleteNode, handleOpenCreateEdge]
+    [
+      handleInspectNodeData,
+      handleDeleteNode,
+      handleOpenCreateEdge,
+      getLinkedBoardsForNode,
+      handleSelectCanvasById
+    ]
   );
 
   const availableConnectableNodes = useMemo(
@@ -785,11 +916,15 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       animated: e.animated
     }));
 
-    const payload = serializeCanvasForExport({
-      ...activeCanvas,
-      nodes: cleanedNodes,
-      edges: cleanedEdges
-    });
+    const hierarchyHints = getCanvasExportHierarchyHints(activeCanvas, canvasFolders, canvases);
+    const payload = serializeCanvasForExport(
+      {
+        ...activeCanvas,
+        nodes: cleanedNodes,
+        edges: cleanedEdges
+      },
+      hierarchyHints
+    );
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -800,7 +935,59 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     setImportNotice(`Exported "${activeCanvas.name}" to ${link.download}`);
-  }, [activeCanvas, nodes, edges]);
+  }, [activeCanvas, nodes, edges, canvasFolders, canvases]);
+
+  // Apply portable folder & sub-board organization layout
+  const handleApplyOrganization = useCallback(
+    async (payload: CanvasOrganizationPayload) => {
+      const result = await applyCanvasOrganization(payload);
+      const [nextCanvases, nextFolders] = await Promise.all([
+        getCanvases(),
+        getCanvasFolders()
+      ]);
+      setCanvases(nextCanvases);
+      setCanvasFolders(nextFolders);
+      setActiveCanvas((prev) =>
+        prev ? nextCanvases.find((c) => c.id === prev.id) || nextCanvases[0] || null : nextCanvases[0] || null
+      );
+      openSidebar();
+      setImportNotice(
+        `Organized ${result.movedBoardsCount} board${result.movedBoardsCount === 1 ? '' : 's'} across ${nextFolders.length} folder${nextFolders.length === 1 ? '' : 's'}${result.skippedBoardsCount > 0 ? ` (${result.skippedBoardsCount} not present locally)` : ''}.`
+      );
+    },
+    [openSidebar]
+  );
+
+  const handleImportOrganizationFile = useCallback(
+    async (file: File) => {
+      try {
+        const text = await file.text();
+        const payload = parseCanvasOrganizationJson(text);
+        await handleApplyOrganization(payload);
+      } catch (err) {
+        setImportNotice(
+          err instanceof Error ? `Layout import failed: ${err.message}` : 'Layout import failed.'
+        );
+      }
+    },
+    [handleApplyOrganization]
+  );
+
+  const handleExportOrganization = useCallback(() => {
+    const payload = serializeCanvasOrganization(canvasFolders, canvases);
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'board-organization-layout.json';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    setImportNotice(
+      `Exported organization layout (${(payload.folders || []).length} folders, ${payload.assignments.length} assignments).`
+    );
+  }, [canvasFolders, canvases]);
 
   // Import parsed JSON as a brand-new Franchise Canvas board
   const handleImportAsNewBoard = useCallback(
@@ -818,21 +1005,56 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         finalEdges = layouted.edges;
       }
 
+      let targetParentCanvasId: string | null = null;
+      let targetFolderId: string | null = activeCanvas?.folderId ?? null;
+
+      if (parsed.parentBoardName) {
+        const parentMatch = canvases.find(
+          (c) => c.name.trim().toLowerCase() === parsed.parentBoardName!.trim().toLowerCase()
+        );
+        if (parentMatch) {
+          targetParentCanvasId = parentMatch.id;
+          targetFolderId = null;
+        }
+      }
+
       const newBoard = await saveCanvas({
         name: parsed.name,
         description: parsed.description || 'Imported Franchise Universe',
+        folderId: targetFolderId,
+        parentCanvasId: targetParentCanvasId,
         nodes: finalNodes as unknown as CanvasNode[],
         edges: finalEdges as unknown as CanvasEdge[],
         viewport: parsed.viewport
       });
-      setCanvases((prev) => [newBoard, ...prev]);
-      setActiveCanvas(newBoard);
+
+      if (!targetParentCanvasId && parsed.folderPath && parsed.folderPath.length > 0) {
+        await applyCanvasOrganization({
+          schemaVersion: 1,
+          app: 'BingeLog',
+          type: 'canvas_organization',
+          exportedAt: new Date().toISOString(),
+          folders: [{ path: parsed.folderPath }],
+          assignments: [{ boardName: newBoard.name, folderPath: parsed.folderPath }]
+        });
+        const [refreshedCanvases, refreshedFolders] = await Promise.all([
+          getCanvases(),
+          getCanvasFolders()
+        ]);
+        setCanvases(refreshedCanvases);
+        setCanvasFolders(refreshedFolders);
+        setActiveCanvas(refreshedCanvases.find((c) => c.id === newBoard.id) || newBoard);
+      } else {
+        setCanvases((prev) => [newBoard, ...prev]);
+        setActiveCanvas(newBoard);
+      }
+
       setImportNotice(`Imported "${newBoard.name}" (${newBoard.nodes.length} nodes) as a new board.`);
       setTimeout(() => {
         reactFlowInstance?.fitView({ padding: 0.2 });
       }, 150);
     },
-    [syncNodesWithLibrary, reactFlowInstance]
+    [syncNodesWithLibrary, reactFlowInstance, activeCanvas?.folderId, canvases]
   );
 
   // Merge one or more parsed boards into the current board with automatic crossover deduplication
@@ -928,17 +1150,73 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     [edges, triggerAutoSave, setNodes]
   );
 
-  // Create new board
-  const handleCreateNewCanvas = async () => {
+  // Create new board (optionally inside a specific folder or as a sub-board)
+  const handleCreateNewCanvas = async (target?: {
+    folderId?: string | null;
+    parentCanvasId?: string | null;
+  }) => {
     const name = `Franchise Universe ${canvases.length + 1}`;
+    const hasExplicitTarget = Boolean(target && ('folderId' in target || 'parentCanvasId' in target));
+    const parentCanvasId = hasExplicitTarget ? (target?.parentCanvasId ?? null) : null;
+    const folderId = parentCanvasId
+      ? null
+      : hasExplicitTarget
+      ? (target?.folderId ?? null)
+      : (activeCanvas?.folderId ?? null);
+
     const newBoard = await saveCanvas({
       name,
       description: 'Timeline and interconnectivity map',
+      folderId,
+      parentCanvasId,
       nodes: [],
       edges: []
     });
     setCanvases((prev) => [newBoard, ...prev]);
     setActiveCanvas(newBoard);
+  };
+
+  // Folder CRUD handlers
+  const handleSaveFolder = async (input: {
+    id?: string;
+    name: string;
+    parentFolderId: string | null;
+    color?: string;
+  }) => {
+    await saveCanvasFolder(input);
+    const nextFolders = await getCanvasFolders();
+    setCanvasFolders(nextFolders);
+    openSidebar();
+  };
+
+  const handleDeleteFolder = async (folder: CanvasFolder) => {
+    if (!window.confirm(`Delete folder "${folder.name}"? Boards and subfolders inside will move up one level (nothing is deleted).`)) {
+      return;
+    }
+    await deleteCanvasFolder(folder.id);
+    const [nextFolders, nextCanvases] = await Promise.all([
+      getCanvasFolders(),
+      getCanvases()
+    ]);
+    setCanvasFolders(nextFolders);
+    setCanvases(nextCanvases);
+    setActiveCanvas((prev) =>
+      prev ? nextCanvases.find((c) => c.id === prev.id) || nextCanvases[0] || null : nextCanvases[0] || null
+    );
+  };
+
+  // Move board between folders / root / sub-board
+  const handleMoveBoard = async (
+    canvasId: string,
+    target: { folderId?: string | null; parentCanvasId?: string | null }
+  ) => {
+    const updated = await moveCanvas(canvasId, target);
+    if (!updated) return;
+    const nextCanvases = await getCanvases();
+    setCanvases(nextCanvases);
+    setActiveCanvas((prev) =>
+      prev && prev.id === updated.id ? nextCanvases.find((c) => c.id === updated.id) || updated : prev
+    );
   };
 
   // Rename board
@@ -953,18 +1231,37 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     setIsEditingTitle(false);
   };
 
-  // Delete board
-  const handleDeleteCanvas = async () => {
-    if (!activeCanvas) return;
-    if (!window.confirm(`Are you sure you want to delete "${activeCanvas.name}"?`)) return;
-    await deleteCanvas(activeCanvas.id);
-    const remaining = canvases.filter((c) => c.id !== activeCanvas.id);
+  // Rename a specific board from the sidebar
+  const handleRenameBoardFromSidebar = async (canvas: FranchiseCanvas) => {
+    const nextName = window.prompt('Rename board:', canvas.name);
+    if (!nextName || !nextName.trim() || nextName.trim() === canvas.name) return;
+    const updated = await saveCanvas({
+      ...canvas,
+      name: nextName.trim()
+    });
+    setCanvases((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    setActiveCanvas((prev) => (prev && prev.id === updated.id ? updated : prev));
+  };
+
+  // Delete a specific board (non-destructive for child sub-boards)
+  const handleDeleteCanvasById = async (target: FranchiseCanvas) => {
+    if (!window.confirm(`Are you sure you want to delete "${target.name}"? Any sub-boards will move up one level.`)) return;
+    await deleteCanvas(target.id);
+    const remaining = await getCanvases();
     if (remaining.length === 0) {
       await loadCanvases();
     } else {
       setCanvases(remaining);
-      setActiveCanvas(remaining[0]);
+      setActiveCanvas((prev) =>
+        prev && prev.id === target.id ? remaining[0] : remaining.find((c) => c.id === prev?.id) || remaining[0]
+      );
     }
+  };
+
+  // Delete active board
+  const handleDeleteCanvas = async () => {
+    if (!activeCanvas) return;
+    await handleDeleteCanvasById(activeCanvas);
   };
 
   // Clear current canvas nodes
@@ -980,72 +1277,119 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       <h1 className="sr-only">Franchise Canvas</h1>
       {/* Canvas Top Bar */}
       <div className="franchise-canvas-topbar shrink-0 z-10 bg-[var(--bg-secondary)]/90 backdrop-blur-md border-b border-[var(--border-light)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
-        {/* Left: Universe / Board Selector */}
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center font-bold">
-            <Network className="w-4 h-4" />
+        {/* Left: Sidebar Toggle, Breadcrumb & Board Selector */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+          <IconButton
+            label={isSidebarOpen ? 'Hide boards sidebar' : 'Show boards sidebar'}
+            title={isSidebarOpen ? 'Hide boards sidebar' : 'Show boards sidebar'}
+            onClick={toggleSidebar}
+            className="p-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] transition-colors shrink-0"
+          >
+            {isSidebarOpen ? (
+              <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
+            )}
+          </IconButton>
+
+          <div className="w-8 h-8 rounded-xl bg-[var(--accent)]/15 text-[var(--accent-text)] flex items-center justify-center font-bold shrink-0">
+            <Network className="w-4 h-4" aria-hidden="true" />
           </div>
 
-          <div className="flex items-center gap-2">
-            {isEditingTitle ? (
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  aria-label="Board title"
-                  value={editedTitle}
-                  onChange={(e) => setEditedTitle(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSaveTitle()}
-                  className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)]"
-                  autoFocus
-                />
-                <IconButton
-                  label="Save board title"
-                  onClick={handleSaveTitle}
-                  className="p-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
-                >
-                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                </IconButton>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 group">
-                <SelectField
-                  label="Select franchise board"
-                  srOnlyLabel
-                  wrapperClassName="relative"
-                  value={activeCanvas?.id || ''}
-                  onChange={(e) => {
-                    const found = canvases.find((c) => c.id === e.target.value);
-                    if (found) setActiveCanvas(found);
-                  }}
-                  className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-all"
-                  trailingIcon={<ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-[var(--text-secondary)]" aria-hidden="true" />}
-                >
-                  {canvases.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.nodes?.length || 0} items)
-                    </option>
-                  ))}
-                </SelectField>
-
-                <IconButton
-                  label="Rename Board"
-                  onClick={() => setIsEditingTitle(true)}
-                  className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors opacity-70 group-hover:opacity-100"
-                >
-                  <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                </IconButton>
-              </div>
+          <div className="flex flex-col min-w-0 gap-0.5">
+            {activeBreadcrumb.length > 1 && (
+              <nav aria-label="Board location" className="flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)] flex-wrap">
+                {activeBreadcrumb.slice(0, -1).map((crumb, idx) => (
+                  <React.Fragment key={`${crumb.kind}_${crumb.id}`}>
+                    {idx > 0 && <ChevronRight className="w-3 h-3 text-[var(--text-tertiary)] shrink-0" aria-hidden="true" />}
+                    {crumb.kind === 'folder' ? (
+                      <button
+                        type="button"
+                        onClick={openSidebar}
+                        className="inline-flex items-center gap-1 hover:text-[var(--text-primary)] transition-colors"
+                      >
+                        <Folder
+                          className="w-3 h-3 shrink-0"
+                          style={{ color: crumb.color || 'var(--accent-text)' }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate max-w-[140px]">{crumb.name}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCanvasById(crumb.id)}
+                        className="inline-flex items-center gap-1 hover:text-[var(--accent-text)] transition-colors"
+                      >
+                        <span className="truncate max-w-[140px]">{crumb.name}</span>
+                      </button>
+                    )}
+                  </React.Fragment>
+                ))}
+              </nav>
             )}
 
-            <button
-              type="button"
-              onClick={handleCreateNewCanvas}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all shadow-xs"
-              title="Create New Franchise Board"
-            >
-              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-              <span className="hidden sm:inline">New Board</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {isEditingTitle ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    aria-label="Board title"
+                    value={editedTitle}
+                    onChange={(e) => setEditedTitle(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleSaveTitle()}
+                    className="px-2.5 py-1 rounded-lg bg-[var(--input-bg)] border border-[var(--accent)] text-xs font-bold text-[var(--text-primary)]"
+                    autoFocus
+                  />
+                  <IconButton
+                    label="Save board title"
+                    onClick={handleSaveTitle}
+                    className="p-1 rounded bg-[var(--accent)] text-[var(--accent-fg)] hover:brightness-110"
+                  >
+                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                  </IconButton>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 group">
+                  <SelectField
+                    label="Select franchise board"
+                    srOnlyLabel
+                    wrapperClassName="relative"
+                    value={activeCanvas?.id || ''}
+                    onChange={(e) => {
+                      const found = canvases.find((c) => c.id === e.target.value);
+                      if (found) setActiveCanvas(found);
+                    }}
+                    className="appearance-none pl-3 pr-7 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--input-border)] text-xs font-bold text-[var(--text-primary)] cursor-pointer transition-all max-w-[280px] sm:max-w-[340px]"
+                    trailingIcon={<ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-2.5 pointer-events-none text-[var(--text-secondary)]" aria-hidden="true" />}
+                  >
+                    {flattenedBoardsForSelect.map(({ canvas: c, label }) => (
+                      <option key={c.id} value={c.id}>
+                        {label} ({c.nodes?.length || 0} items)
+                      </option>
+                    ))}
+                  </SelectField>
+
+                  <IconButton
+                    label="Rename Board"
+                    onClick={() => setIsEditingTitle(true)}
+                    className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors opacity-70 group-hover:opacity-100"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                  </IconButton>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => handleCreateNewCanvas()}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] border border-[var(--border-light)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-all shadow-xs"
+                title="Create New Franchise Board"
+              >
+                <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                <span className="hidden sm:inline">New Board</span>
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1187,11 +1531,58 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         </div>
       </div>
 
-      {/* Main Canvas Area: Calendar View or Virtualized React Flow Graph */}
-      <div
-        onKeyDown={handleCanvasKeyDown}
-        className="flex-1 w-full min-h-0 flex flex-col relative"
-      >
+      {/* Main Workspace Row: Collapsible Sidebar + Calendar / React Flow Graph */}
+      <div className="flex-1 w-full min-h-0 flex relative overflow-hidden">
+        <CanvasSidebar
+          isOpen={isSidebarOpen}
+          onClose={() => {
+            setIsSidebarOpen(false);
+            try {
+              if (typeof localStorage !== 'undefined') {
+                localStorage.setItem('bingelog_canvas_sidebar_open', 'false');
+              }
+            } catch {
+              // ignore
+            }
+          }}
+          folders={canvasFolders}
+          canvases={canvases}
+          activeCanvasId={activeCanvas?.id}
+          bridgedBoards={bridgedBoards}
+          onSelectCanvas={(canvasId) => {
+            handleSelectCanvasById(canvasId);
+            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+              setIsSidebarOpen(false);
+            }
+          }}
+          onCreateFolder={(parentFolderId) =>
+            setFolderModalState({
+              isOpen: true,
+              editingFolder: null,
+              initialParentFolderId: parentFolderId ?? null
+            })
+          }
+          onEditFolder={(folder) =>
+            setFolderModalState({
+              isOpen: true,
+              editingFolder: folder,
+              initialParentFolderId: folder.parentFolderId ?? null
+            })
+          }
+          onDeleteFolder={handleDeleteFolder}
+          onCreateBoard={(target) => handleCreateNewCanvas(target)}
+          onMoveBoard={(canvas) => setMoveModalCanvas(canvas)}
+          onDirectMoveBoard={handleMoveBoard}
+          onRenameBoard={handleRenameBoardFromSidebar}
+          onDeleteBoard={handleDeleteCanvasById}
+          onImportOrganizationFile={handleImportOrganizationFile}
+          onExportOrganization={handleExportOrganization}
+        />
+
+        <div
+          onKeyDown={handleCanvasKeyDown}
+          className="flex-1 min-w-0 min-h-0 flex flex-col relative"
+        >
         {viewMode === 'calendar' ? (
           <FranchiseCalendarView
             nodes={nodes as unknown as CanvasNode[]}
@@ -1273,6 +1664,7 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
             </button>
           </div>
         )}
+        </div>
       </div>
 
       {/* Quick Add Modal */}
@@ -1292,11 +1684,35 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         activeCanvasId={activeCanvas?.id}
         activeCanvasName={activeCanvas?.name}
         availableBoards={canvases}
+        folders={canvasFolders}
         existingNodes={nodes as unknown as CanvasNode[]}
         existingEdges={edges as unknown as CanvasEdge[]}
         onImportAsNewBoard={handleImportAsNewBoard}
         onMergeIntoCurrentBoard={handleMergeIntoCurrentBoard}
         onMergeMultipleIntoCurrentBoard={handleMergeMultipleIntoCurrentBoard}
+        onImportOrganization={handleApplyOrganization}
+      />
+
+      {/* Folder Create / Edit Modal */}
+      <CanvasFolderModal
+        isOpen={folderModalState.isOpen}
+        onClose={() =>
+          setFolderModalState({ isOpen: false, editingFolder: null, initialParentFolderId: null })
+        }
+        folders={canvasFolders}
+        editingFolder={folderModalState.editingFolder}
+        initialParentFolderId={folderModalState.initialParentFolderId}
+        onSave={handleSaveFolder}
+      />
+
+      {/* Move Board Modal */}
+      <CanvasMoveModal
+        isOpen={Boolean(moveModalCanvas)}
+        onClose={() => setMoveModalCanvas(null)}
+        canvas={moveModalCanvas}
+        folders={canvasFolders}
+        canvases={canvases}
+        onMove={handleMoveBoard}
       />
 
       {/* Edge Edit / Create Modal */}

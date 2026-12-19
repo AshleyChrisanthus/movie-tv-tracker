@@ -18,7 +18,18 @@ import {
   mergeMultipleCanvasGraphs,
   type ParsedCanvasImport
 } from '../../utils/canvasTransfer';
-import type { CanvasEdge, CanvasNode, FranchiseCanvas } from '../../types';
+import {
+  isCanvasOrganizationJson,
+  parseCanvasOrganizationJson,
+  getCanvasLocationLabel
+} from '../../utils/canvasHierarchy';
+import type {
+  CanvasEdge,
+  CanvasFolder,
+  CanvasNode,
+  CanvasOrganizationPayload,
+  FranchiseCanvas
+} from '../../types';
 import { ModalDialog } from '../ModalDialog';
 import { IconButton } from '../ui/IconButton';
 import { FormField } from '../ui/FormField';
@@ -29,11 +40,13 @@ export interface CanvasImportModalProps {
   activeCanvasId?: string;
   activeCanvasName?: string;
   availableBoards?: FranchiseCanvas[];
+  folders?: CanvasFolder[];
   existingNodes: CanvasNode[];
   existingEdges: CanvasEdge[];
   onImportAsNewBoard: (parsed: ParsedCanvasImport) => void;
   onMergeIntoCurrentBoard: (parsed: ParsedCanvasImport, autoLayout: boolean) => void;
   onMergeMultipleIntoCurrentBoard?: (boards: ParsedCanvasImport[], autoLayout: boolean) => void;
+  onImportOrganization?: (payload: CanvasOrganizationPayload) => Promise<void> | void;
 }
 
 export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
@@ -42,11 +55,13 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
   activeCanvasId,
   activeCanvasName,
   availableBoards = [],
+  folders = [],
   existingNodes,
   existingEdges,
   onImportAsNewBoard,
   onMergeIntoCurrentBoard,
-  onMergeMultipleIntoCurrentBoard
+  onMergeMultipleIntoCurrentBoard,
+  onImportOrganization
 }) => {
   const titleId = useId();
   const [mode, setMode] = useState<'json' | 'saved'>('json');
@@ -57,13 +72,33 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
   const [autoLayoutOnMerge, setAutoLayoutOnMerge] = useState(true);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const { parsed, error } = useMemo<{ parsed: ParsedCanvasImport | null; error: string | null }>(() => {
-    if (!rawJson.trim()) return { parsed: null, error: null };
+  const { parsed, orgPayload, error } = useMemo<{
+    parsed: ParsedCanvasImport | null;
+    orgPayload: CanvasOrganizationPayload | null;
+    error: string | null;
+  }>(() => {
+    if (!rawJson.trim()) return { parsed: null, orgPayload: null, error: null };
+    if (isCanvasOrganizationJson(rawJson)) {
+      try {
+        return {
+          parsed: null,
+          orgPayload: parseCanvasOrganizationJson(rawJson),
+          error: null
+        };
+      } catch (err) {
+        return {
+          parsed: null,
+          orgPayload: null,
+          error: err instanceof Error ? err.message : 'Unable to parse organization layout JSON.'
+        };
+      }
+    }
     try {
-      return { parsed: parseCanvasImportJson(rawJson), error: null };
+      return { parsed: parseCanvasImportJson(rawJson), orgPayload: null, error: null };
     } catch (err) {
       return {
         parsed: null,
+        orgPayload: null,
         error: err instanceof Error ? err.message : 'Unable to parse canvas JSON.'
       };
     }
@@ -93,6 +128,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
       return {
         board,
         asParsed,
+        locationLabel: getCanvasLocationLabel(board, folders, availableBoards),
         mergeStats: mergePreview.stats
       };
     });
@@ -102,7 +138,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
       if (bDiff !== 0) return bDiff;
       return a.board.name.localeCompare(b.board.name);
     });
-  }, [isOpen, mode, otherBoards, existingNodes, existingEdges, activeCanvasName]);
+  }, [isOpen, mode, otherBoards, folders, availableBoards, existingNodes, existingEdges, activeCanvasName]);
 
   const filteredSavedBoards = useMemo(() => {
     const q = savedSearch.trim().toLowerCase();
@@ -110,6 +146,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
     return savedBoardEntries.filter(
       (entry) =>
         entry.board.name.toLowerCase().includes(q) ||
+        entry.locationLabel.toLowerCase().includes(q) ||
         entry.mergeStats.bridgeTitles.some((t) => t.toLowerCase().includes(q))
     );
   }, [savedBoardEntries, savedSearch]);
@@ -448,7 +485,7 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                     No matching saved boards found.
                   </p>
                 ) : (
-                  filteredSavedBoards.map(({ board, mergeStats }) => {
+                  filteredSavedBoards.map(({ board, locationLabel, mergeStats }) => {
                     const isSelected = selectedBoardIds.includes(board.id);
                     const bridgeCount = mergeStats.mergedBridgeNodes;
                     return (
@@ -472,11 +509,18 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                             <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                               {board.name}
                             </div>
-                            <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                              {(board.nodes || []).length} node{(board.nodes || []).length === 1 ? '' : 's'}
-                              {bridgeCount > 0 && mergeStats.bridgeTitles.length > 0
-                                ? ` • Bridges: ${mergeStats.bridgeTitles.slice(0, 2).join(', ')}${mergeStats.bridgeTitles.length > 2 ? '…' : ''}`
-                                : ''}
+                            <div className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5 flex flex-wrap items-center gap-x-1.5">
+                              {locationLabel !== 'Top Level' && (
+                                <span className="px-1.5 py-0.2 rounded bg-[var(--card-bg)] border border-[var(--border-light)] text-[10px] font-semibold text-[var(--text-secondary)]">
+                                  {locationLabel}
+                                </span>
+                              )}
+                              <span>
+                                {(board.nodes || []).length} node{(board.nodes || []).length === 1 ? '' : 's'}
+                                {bridgeCount > 0 && mergeStats.bridgeTitles.length > 0
+                                  ? ` • Bridges: ${mergeStats.bridgeTitles.slice(0, 2).join(', ')}${mergeStats.bridgeTitles.length > 2 ? '…' : ''}`
+                                  : ''}
+                              </span>
                             </div>
                           </div>
                         </div>
@@ -494,6 +538,26 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                   })
                 )}
               </div>
+            </div>
+          )}
+
+          {/* Organization Layout Preview Card */}
+          {mode === 'json' && orgPayload && (
+            <div className="p-4 rounded-2xl bg-[var(--bg-tertiary)] border border-emerald-500/40 space-y-2">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-[var(--text-primary)] truncate">
+                    Board Organization Layout
+                  </h3>
+                </div>
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                  {(orgPayload.folders || []).length} folders • {orgPayload.assignments.length} assignments
+                </span>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Creates any missing folders and moves matching saved boards into their assigned folders or sub-boards without altering nodes, edges, or watch progress.
+              </p>
             </div>
           )}
 
@@ -605,31 +669,47 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
             Cancel
           </button>
 
-          {mode === 'json' && (
+          {mode === 'json' && orgPayload && onImportOrganization ? (
             <button
               type="button"
-              disabled={!parsed}
-              onClick={handleNewBoard}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:pointer-events-none border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] transition-all"
+              onClick={async () => {
+                await onImportOrganization(orgPayload);
+                resetAndClose();
+              }}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
             >
-              <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
-              <span>Import as New Board</span>
+              <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Apply Folder Layout</span>
             </button>
-          )}
+          ) : (
+            <>
+              {mode === 'json' && (
+                <button
+                  type="button"
+                  disabled={!parsed}
+                  onClick={handleNewBoard}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--card-bg)] hover:bg-[var(--bg-hover)] disabled:opacity-40 disabled:pointer-events-none border border-[var(--border-light)] text-xs font-bold text-[var(--text-primary)] transition-all"
+                >
+                  <FolderPlus className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                  <span>Import as New Board</span>
+                </button>
+              )}
 
-          <button
-            type="button"
-            disabled={!canMerge}
-            onClick={handleMerge}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
-          >
-            <GitMerge className="w-3.5 h-3.5" />
-            <span>
-              {mode === 'saved' && selectedSavedParsed.length > 1
-                ? `Merge ${selectedSavedParsed.length} Boards into Current Board`
-                : 'Merge into Current Board'}
-            </span>
-          </button>
+              <button
+                type="button"
+                disabled={!canMerge}
+                onClick={handleMerge}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 disabled:opacity-40 disabled:pointer-events-none text-[var(--accent-fg)] text-xs font-bold shadow-md shadow-[var(--accent)]/25 transition-all active:scale-95"
+              >
+                <GitMerge className="w-3.5 h-3.5" />
+                <span>
+                  {mode === 'saved' && selectedSavedParsed.length > 1
+                    ? `Merge ${selectedSavedParsed.length} Boards into Current Board`
+                    : 'Merge into Current Board'}
+                </span>
+              </button>
+            </>
+          )}
         </div>
     </ModalDialog>
   );

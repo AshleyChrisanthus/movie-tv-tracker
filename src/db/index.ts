@@ -3,6 +3,11 @@ import { isEpisodeAired } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { calculateSeriesRuntimes } from '../utils/duration';
 import { recordSyncTombstone, notifyLocalMutation } from '../services/cloudSync/merger';
+import {
+  isDescendantFolder,
+  isDescendantCanvas,
+  planCanvasOrganization
+} from '../utils/canvasHierarchy';
 import type {
   MediaItem,
   EpisodeItem,
@@ -18,6 +23,8 @@ import type {
   CompactEpisodeItem,
   CustomList,
   FranchiseCanvas,
+  CanvasFolder,
+  CanvasOrganizationPayload,
   FranchiseCollectionCache,
   TMDBCollectionDetail
 } from '../types';
@@ -1809,6 +1816,8 @@ export async function getCanvasById(id: string): Promise<FranchiseCanvas | undef
   return await db.canvases.get(id);
 }
 
+export const CANVAS_FOLDERS_SETTING_KEY = 'canvas_folders';
+
 /**
  * Create or update a Franchise Canvas.
  */
@@ -1819,11 +1828,26 @@ export async function saveCanvas(
   const id = canvas.id || `canvas_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const existing = await db.canvases.get(id);
 
+  let parentCanvasId: string | null = 'parentCanvasId' in canvas
+    ? (canvas.parentCanvasId || null)
+    : (existing?.parentCanvasId ?? null);
+  if (parentCanvasId === id) {
+    parentCanvasId = null;
+  }
+
+  let folderId: string | null = parentCanvasId
+    ? null
+    : ('folderId' in canvas
+        ? (canvas.folderId || null)
+        : (existing?.folderId ?? null));
+
   const fullCanvas: FranchiseCanvas = {
     id,
     name: canvas.name.trim(),
     description: canvas.description?.trim() || '',
     coverImage: canvas.coverImage || existing?.coverImage,
+    folderId,
+    parentCanvasId,
     nodes: Array.isArray(canvas.nodes) ? canvas.nodes : (existing?.nodes || []),
     edges: Array.isArray(canvas.edges) ? canvas.edges : (existing?.edges || []),
     viewport: canvas.viewport || existing?.viewport || { x: 0, y: 0, zoom: 1 },
@@ -1838,10 +1862,200 @@ export async function saveCanvas(
 
 /**
  * Delete a Franchise Canvas by ID.
+ * Non-destructive for child sub-boards: promotes them up to the deleted board's parent board or folder.
  */
 export async function deleteCanvas(id: string): Promise<void> {
-  await db.canvases.delete(id);
+  const now = new Date().toISOString();
+  await db.transaction('rw', db.canvases, async () => {
+    const target = await db.canvases.get(id);
+    const allCanvases = await db.canvases.toArray();
+    const children = allCanvases.filter((c) => c.parentCanvasId === id);
+
+    const promotedParentId = target?.parentCanvasId ?? null;
+    const promotedFolderId = promotedParentId ? null : (target?.folderId ?? null);
+
+    for (const child of children) {
+      await db.canvases.put({
+        ...child,
+        parentCanvasId: promotedParentId,
+        folderId: promotedFolderId,
+        updatedAt: now
+      });
+    }
+
+    await db.canvases.delete(id);
+  });
   recordSyncTombstone(id, 'canvas');
+}
+
+/**
+ * Move a Franchise Canvas to the root level, a folder, or under another board as a sub-board.
+ * Rejects cyclic sub-board relationships.
+ */
+export async function moveCanvas(
+  canvasId: string,
+  target: { folderId?: string | null; parentCanvasId?: string | null }
+): Promise<FranchiseCanvas | null> {
+  const allCanvases = await db.canvases.toArray();
+  const canvas = allCanvases.find((c) => c.id === canvasId);
+  if (!canvas) return null;
+
+  let nextParentCanvasId: string | null = null;
+  let nextFolderId: string | null = null;
+
+  if (target.parentCanvasId) {
+    if (isDescendantCanvas(allCanvases, target.parentCanvasId, canvasId)) {
+      return canvas;
+    }
+    const parentExists = allCanvases.some((c) => c.id === target.parentCanvasId);
+    nextParentCanvasId = parentExists ? target.parentCanvasId : null;
+  }
+
+  if (!nextParentCanvasId) {
+    nextFolderId = target.folderId || null;
+  }
+
+  return await saveCanvas({
+    ...canvas,
+    folderId: nextFolderId,
+    parentCanvasId: nextParentCanvasId
+  });
+}
+
+/**
+ * Retrieve all Franchise Canvas folders stored under `canvas_folders`.
+ */
+export async function getCanvasFolders(): Promise<CanvasFolder[]> {
+  const setting = await db.settings.get(CANVAS_FOLDERS_SETTING_KEY);
+  if (setting && Array.isArray(setting.value)) {
+    return setting.value as CanvasFolder[];
+  }
+  return [];
+}
+
+/**
+ * Save or overwrite the canvas folders array.
+ */
+export async function saveCanvasFolders(folders: CanvasFolder[]): Promise<void> {
+  const now = new Date().toISOString();
+  await db.settings.put({
+    key: CANVAS_FOLDERS_SETTING_KEY,
+    value: folders,
+    updatedAt: now
+  });
+}
+
+/**
+ * Create or update a nested Franchise Canvas folder with cycle prevention.
+ */
+export async function saveCanvasFolder(
+  folder: Omit<CanvasFolder, 'id' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  }
+): Promise<CanvasFolder> {
+  const current = await getCanvasFolders();
+  const now = new Date().toISOString();
+  const id = folder.id || `folder_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const existingIndex = current.findIndex((f) => f.id === id);
+
+  let parentFolderId: string | null =
+    'parentFolderId' in folder
+      ? (folder.parentFolderId || null)
+      : (existingIndex >= 0 ? (current[existingIndex].parentFolderId ?? null) : null);
+
+  if (parentFolderId && isDescendantFolder(current, parentFolderId, id)) {
+    parentFolderId = existingIndex >= 0 ? (current[existingIndex].parentFolderId ?? null) : null;
+  }
+
+  const fullFolder: CanvasFolder = {
+    id,
+    name: folder.name.trim(),
+    parentFolderId,
+    color: folder.color || (existingIndex >= 0 ? current[existingIndex].color : undefined),
+    createdAt: folder.createdAt || (existingIndex >= 0 ? current[existingIndex].createdAt : now),
+    updatedAt: now
+  };
+
+  if (existingIndex >= 0) {
+    current[existingIndex] = fullFolder;
+  } else {
+    current.push(fullFolder);
+  }
+
+  await saveCanvasFolders(current);
+  notifyLocalMutation();
+  return fullFolder;
+}
+
+/**
+ * Delete a Franchise Canvas folder non-destructively.
+ * Child subfolders and boards are promoted up to the deleted folder's parent folder (or root).
+ */
+export async function deleteCanvasFolder(folderId: string): Promise<void> {
+  const now = new Date().toISOString();
+  await db.transaction('rw', db.settings, db.canvases, async () => {
+    const current = await getCanvasFolders();
+    const target = current.find((f) => f.id === folderId);
+    if (!target) return;
+
+    const promotedParentFolderId = target.parentFolderId ?? null;
+    const remaining = current
+      .filter((f) => f.id !== folderId)
+      .map((f) =>
+        f.parentFolderId === folderId
+          ? { ...f, parentFolderId: promotedParentFolderId, updatedAt: now }
+          : f
+      );
+    await saveCanvasFolders(remaining);
+
+    const allCanvases = await db.canvases.toArray();
+    for (const canvas of allCanvases) {
+      if (canvas.folderId === folderId) {
+        await db.canvases.put({
+          ...canvas,
+          folderId: promotedParentFolderId,
+          updatedAt: now
+        });
+      }
+    }
+  });
+  recordSyncTombstone(folderId, 'canvas_folder');
+  notifyLocalMutation();
+}
+
+/**
+ * Apply a portable `canvas_organization` layout to local folders and canvases in one transaction.
+ */
+export async function applyCanvasOrganization(
+  payload: CanvasOrganizationPayload
+): Promise<{ createdFoldersCount: number; movedBoardsCount: number; skippedBoardsCount: number }> {
+  const result = await db.transaction('rw', db.settings, db.canvases, async () => {
+    const [existingFolders, existingCanvases] = await Promise.all([
+      getCanvasFolders(),
+      db.canvases.toArray()
+    ]);
+
+    const plan = planCanvasOrganization(payload, existingFolders, existingCanvases);
+    if (plan.createdFoldersCount > 0 || plan.nextFolders.length !== existingFolders.length || JSON.stringify(plan.nextFolders) !== JSON.stringify(existingFolders)) {
+      await saveCanvasFolders(plan.nextFolders);
+    }
+    if (plan.updatedCanvases.length > 0) {
+      await db.canvases.bulkPut(plan.updatedCanvases);
+    }
+
+    return {
+      createdFoldersCount: plan.createdFoldersCount,
+      movedBoardsCount: plan.movedBoardsCount,
+      skippedBoardsCount: plan.skippedBoardsCount
+    };
+  });
+
+  if (result.createdFoldersCount > 0 || result.movedBoardsCount > 0) {
+    notifyLocalMutation();
+  }
+  return result;
 }
 
 /**

@@ -28,6 +28,7 @@ const testFiles = [
   'path:/tier1-features/community-ratings-distinction.test.js',
   'path:/tier1-features/grid-density-columns-view.test.js',
   'path:/tier1-features/canvas-crud.test.js',
+  'path:/tier1-features/canvas-folders-hierarchy.test.js',
   'path:/tier1-features/tmdb-collection.test.js',
   'path:/tier1-features/movie-franchises.test.js',
   'path:/tier1-features/book-editions-percentage-search.test.js',

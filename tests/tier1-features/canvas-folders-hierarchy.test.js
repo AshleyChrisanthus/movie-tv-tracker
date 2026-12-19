@@ -1,0 +1,427 @@
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { getDbModule, resetDatabase } from '../helpers/setup.js';
+import {
+  buildCanvasTree,
+  getCanvasBreadcrumb,
+  getCanvasLocationLabel,
+  getCanvasExportHierarchyHints,
+  flattenTreeForSelect,
+  buildCrossBoardBridgeIndex,
+  getLinkedBoardsForNodeData,
+  getBridgedBoardsForCanvas,
+  serializeCanvasOrganization,
+  parseCanvasOrganizationJson,
+  isCanvasOrganizationJson
+} from '../../src/utils/canvasHierarchy.ts';
+import {
+  serializeCanvasForExport,
+  parseCanvasImportJson
+} from '../../src/utils/canvasTransfer.ts';
+import { mergeSyncPayload } from '../../src/services/cloudSync/merger.ts';
+
+describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Issue #70)', () => {
+  let dbModule;
+
+  beforeEach(async () => {
+    await resetDatabase();
+    dbModule = await getDbModule();
+  });
+
+  it('supports nested folder CRUD, cycle prevention, and non-destructive folder deletion', async () => {
+    const root = await dbModule.saveCanvasFolder({ name: 'Alpha Universe', color: '#3b82f6' });
+    const sub = await dbModule.saveCanvasFolder({
+      name: 'Spin-offs',
+      parentFolderId: root.id,
+      color: '#10b981'
+    });
+    const deep = await dbModule.saveCanvasFolder({
+      name: 'Animated',
+      parentFolderId: sub.id
+    });
+
+    const boardInSub = await dbModule.saveCanvas({
+      name: 'Side Story A',
+      folderId: sub.id,
+      nodes: [],
+      edges: []
+    });
+
+    assert.equal(sub.parentFolderId, root.id);
+    assert.equal(deep.parentFolderId, sub.id);
+    assert.equal(boardInSub.folderId, sub.id);
+
+    // Prevent cyclic reparenting: root cannot become a child of its own descendant `deep`
+    const reparented = await dbModule.saveCanvasFolder({
+      id: root.id,
+      name: 'Alpha Universe',
+      parentFolderId: deep.id
+    });
+    assert.equal(reparented.parentFolderId, null);
+
+    // Non-destructive delete of `sub` promotes `deep` and `boardInSub` up to `root`
+    await dbModule.deleteCanvasFolder(sub.id);
+
+    const remainingFolders = await dbModule.getCanvasFolders();
+    assert.equal(remainingFolders.length, 2);
+    const promotedDeep = remainingFolders.find((f) => f.id === deep.id);
+    assert.ok(promotedDeep);
+    assert.equal(promotedDeep.parentFolderId, root.id);
+
+    const refreshedBoard = await dbModule.getCanvasById(boardInSub.id);
+    assert.ok(refreshedBoard);
+    assert.equal(refreshedBoard.folderId, root.id);
+  });
+
+  it('supports board/sub-board nesting, moveCanvas cycle guard, and non-destructive deletion', async () => {
+    const folder = await dbModule.saveCanvasFolder({ name: 'Main Saga' });
+    const parentBoard = await dbModule.saveCanvas({
+      name: 'Core Timeline',
+      folderId: folder.id,
+      nodes: [],
+      edges: []
+    });
+    const childBoard = await dbModule.saveCanvas({
+      name: 'Team Sub-Arc',
+      parentCanvasId: parentBoard.id,
+      folderId: folder.id, // Must be cleared because parentCanvasId is set
+      nodes: [],
+      edges: []
+    });
+    const grandChild = await dbModule.saveCanvas({
+      name: 'Origin Mini',
+      parentCanvasId: childBoard.id,
+      nodes: [],
+      edges: []
+    });
+
+    assert.equal(childBoard.parentCanvasId, parentBoard.id);
+    assert.equal(childBoard.folderId, null);
+
+    // Cycle guard: parentBoard cannot move under grandChild
+    const guarded = await dbModule.moveCanvas(parentBoard.id, {
+      parentCanvasId: grandChild.id,
+      folderId: null
+    });
+    assert.equal(guarded.parentCanvasId, null);
+    assert.equal(guarded.folderId, folder.id);
+
+    // Move grandChild to root
+    const movedToRoot = await dbModule.moveCanvas(grandChild.id, {
+      folderId: null,
+      parentCanvasId: null
+    });
+    assert.equal(movedToRoot.folderId, null);
+    assert.equal(movedToRoot.parentCanvasId, null);
+
+    // Non-destructive delete of parentBoard promotes childBoard to `folder`
+    await dbModule.deleteCanvas(parentBoard.id);
+    const promotedChild = await dbModule.getCanvasById(childBoard.id);
+    assert.ok(promotedChild);
+    assert.equal(promotedChild.parentCanvasId, null);
+    assert.equal(promotedChild.folderId, folder.id);
+  });
+
+  it('builds cycle-safe trees, recursive counts, breadcrumbs, and indented select labels', () => {
+    const folders = [
+      { id: 'f1', name: 'Franchise Alpha', parentFolderId: null, color: '#e11d48', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: 'f2', name: 'Classic Era', parentFolderId: 'f1', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      // Broken orphan folder should safely fall back to root
+      { id: 'f_orphan', name: 'Standalone Folder', parentFolderId: 'does_not_exist', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      // Cyclic pair should safely fall back to root without infinite loops
+      { id: 'f_cyc_a', name: 'Cycle A', parentFolderId: 'f_cyc_b', createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: 'f_cyc_b', name: 'Cycle B', parentFolderId: 'f_cyc_a', createdAt: '2026-01-01', updatedAt: '2026-01-01' }
+    ];
+
+    const canvases = [
+      { id: 'b1', name: 'Core Saga', folderId: 'f1', parentCanvasId: null, nodes: [], edges: [], createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: 'b2', name: 'Squadron Arc', folderId: null, parentCanvasId: 'b1', nodes: [], edges: [], createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: 'b3', name: 'Retro Series', folderId: 'f2', parentCanvasId: null, nodes: [], edges: [], createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: 'b4', name: 'Unfiled Board', folderId: null, parentCanvasId: null, nodes: [], edges: [], createdAt: '2026-01-01', updatedAt: '2026-01-01' }
+    ];
+
+    const tree = buildCanvasTree(folders, canvases);
+    assert.equal(tree.rootBoards.length, 1);
+    assert.equal(tree.rootBoards[0].canvas.id, 'b4');
+    // f1 + f_orphan + f_cyc_a + f_cyc_b are all reachable at root
+    assert.equal(tree.folders.length, 4);
+
+    const alphaNode = tree.folders.find((f) => f.folder.id === 'f1');
+    assert.ok(alphaNode);
+    assert.equal(alphaNode.totalBoards, 3); // b1 + sub-board b2 + b3 inside f2
+
+    const breadcrumb = getCanvasBreadcrumb('b2', folders, canvases);
+    assert.deepEqual(
+      breadcrumb.map((item) => `${item.kind}:${item.name}`),
+      ['folder:Franchise Alpha', 'canvas:Core Saga', 'canvas:Squadron Arc']
+    );
+    assert.equal(getCanvasLocationLabel(canvases[1], folders, canvases), 'Franchise Alpha / Core Saga');
+    assert.equal(getCanvasLocationLabel(canvases[3], folders, canvases), 'Top Level');
+
+    const hints = getCanvasExportHierarchyHints(canvases[1], folders, canvases);
+    assert.deepEqual(hints, { parentBoardName: 'Core Saga' });
+    const folderHints = getCanvasExportHierarchyHints(canvases[2], folders, canvases);
+    assert.deepEqual(folderHints, { folderPath: ['Franchise Alpha', 'Classic Era'] });
+
+    const flat = flattenTreeForSelect(folders, canvases);
+    assert.equal(flat.length, 4);
+    assert.ok(flat.some((item) => item.canvas.id === 'b2' && item.depth === 1));
+  });
+
+  it('indexes cross-board bridges by canonical media keys across separate branches', () => {
+    const folders = [
+      { id: 'f_main', name: 'Main Line', parentFolderId: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' },
+      { id: 'f_legacy', name: 'Legacy Line', parentFolderId: null, createdAt: '2026-01-01', updatedAt: '2026-01-01' }
+    ];
+    const sharedMovie = {
+      title: 'Crossover Event',
+      type: 'movie',
+      tmdbId: 999001,
+      year: 2024
+    };
+    const canvases = [
+      {
+        id: 'c_main',
+        name: 'Primary Saga',
+        folderId: 'f_main',
+        nodes: [
+          { id: 'n1', type: 'mediaNode', position: { x: 0, y: 0 }, data: { ...sharedMovie } },
+          { id: 'n2', type: 'mediaNode', position: { x: 200, y: 0 }, data: { title: 'Origin Film', type: 'movie', tmdbId: 111001, year: 2008 } }
+        ],
+        edges: [],
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01'
+      },
+      {
+        id: 'c_leg_a',
+        name: 'Classic Series A',
+        folderId: 'f_legacy',
+        nodes: [
+          { id: 'na1', type: 'mediaNode', position: { x: 0, y: 0 }, data: { ...sharedMovie } }
+        ],
+        edges: [],
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01'
+      },
+      {
+        id: 'c_leg_b',
+        name: 'Classic Series B',
+        folderId: 'f_legacy',
+        nodes: [
+          { id: 'nb1', type: 'mediaNode', position: { x: 0, y: 0 }, data: { ...sharedMovie } }
+        ],
+        edges: [],
+        createdAt: '2026-01-01',
+        updatedAt: '2026-01-01'
+      }
+    ];
+
+    const index = buildCrossBoardBridgeIndex(canvases);
+    const linked = getLinkedBoardsForNodeData(sharedMovie, 'c_main', index, folders, canvases);
+    assert.deepEqual(
+      linked.map((b) => ({ name: b.canvasName, loc: b.locationLabel })),
+      [
+        { name: 'Classic Series A', loc: 'Legacy Line' },
+        { name: 'Classic Series B', loc: 'Legacy Line' }
+      ]
+    );
+
+    const bridged = getBridgedBoardsForCanvas('c_main', canvases, index, folders);
+    assert.equal(bridged.length, 2);
+    assert.equal(bridged[0].sharedCount, 1);
+    assert.deepEqual(bridged[0].sharedTitles, ['Crossover Event']);
+
+    const unlinked = getLinkedBoardsForNodeData(canvases[0].nodes[1].data, 'c_main', index, folders, canvases);
+    assert.equal(unlinked.length, 0);
+  });
+
+  it('round-trips portable canvas_organization JSON and applies layouts cleanly', async () => {
+    const existingFolder = await dbModule.saveCanvasFolder({ name: 'Franchise One', color: '#f97316' });
+    const bMain = await dbModule.saveCanvas({ name: 'Main Continuity', nodes: [], edges: [] });
+    const bSub = await dbModule.saveCanvas({ name: 'Spin-off Arc', nodes: [], edges: [] });
+    const bAlt = await dbModule.saveCanvas({ name: 'Alt Timeline', nodes: [], edges: [] });
+
+    const rawLayout = JSON.stringify({
+      schemaVersion: 1,
+      app: 'BingeLog',
+      type: 'canvas_organization',
+      exportedAt: new Date().toISOString(),
+      folders: [
+        { path: ['franchise one'] }, // Case-insensitive reuse
+        { path: ['Franchise One', 'Alternates'], color: '#06b6d4' }
+      ],
+      assignments: [
+        { boardName: 'Main Continuity', folderPath: ['Franchise One'] },
+        { boardName: 'Spin-off Arc', parentBoardName: 'Main Continuity' },
+        { boardName: 'Alt Timeline', folderPath: ['Franchise One', 'Alternates'] },
+        { boardName: 'Nonexistent Board', folderPath: ['Franchise One'] }
+      ]
+    });
+
+    assert.equal(isCanvasOrganizationJson(rawLayout), true);
+    const parsed = parseCanvasOrganizationJson(rawLayout);
+    const result = await dbModule.applyCanvasOrganization(parsed);
+
+    assert.equal(result.createdFoldersCount, 1); // Only Alternates created; Franchise One reused
+    assert.equal(result.movedBoardsCount, 3);
+    assert.equal(result.skippedBoardsCount, 1);
+
+    const foldersAfter = await dbModule.getCanvasFolders();
+    assert.equal(foldersAfter.length, 2);
+    const altFolder = foldersAfter.find((f) => f.name === 'Alternates');
+    assert.ok(altFolder);
+    assert.equal(altFolder.parentFolderId, existingFolder.id);
+
+    const mainAfter = await dbModule.getCanvasById(bMain.id);
+    const subAfter = await dbModule.getCanvasById(bSub.id);
+    const altAfter = await dbModule.getCanvasById(bAlt.id);
+
+    assert.equal(mainAfter.folderId, existingFolder.id);
+    assert.equal(subAfter.parentCanvasId, bMain.id);
+    assert.equal(subAfter.folderId, null);
+    assert.equal(altAfter.folderId, altFolder.id);
+
+    // Export current layout back to JSON and verify round-trip
+    const exported = serializeCanvasOrganization(foldersAfter, [mainAfter, subAfter, altAfter]);
+    assert.equal(exported.type, 'canvas_organization');
+    assert.equal(exported.folders.length, 2);
+    assert.equal(exported.assignments.length, 3);
+    const reParsed = parseCanvasOrganizationJson(JSON.stringify(exported));
+    assert.equal(reParsed.assignments.length, 3);
+  });
+
+  it('preserves optional folderPath and parentBoardName hints in single-board export/import', () => {
+    const canvas = {
+      id: 'c_hint',
+      name: 'Hinted Board',
+      description: 'Test board',
+      nodes: [
+        { id: 'n1', type: 'mediaNode', position: { x: 0, y: 0 }, data: { title: 'Film 1', type: 'movie', year: 2020 } }
+      ],
+      edges: [],
+      createdAt: '2026-01-01',
+      updatedAt: '2026-01-01'
+    };
+
+    const exportedWithHints = serializeCanvasForExport(canvas, {
+      folderPath: ['Group A', 'Subgroup B'],
+      parentBoardName: 'Parent Board'
+    });
+    const parsedWithHints = parseCanvasImportJson(JSON.stringify(exportedWithHints));
+    assert.deepEqual(parsedWithHints.folderPath, ['Group A', 'Subgroup B']);
+    assert.equal(parsedWithHints.parentBoardName, 'Parent Board');
+
+    const exportedLegacy = serializeCanvasForExport(canvas);
+    const parsedLegacy = parseCanvasImportJson(JSON.stringify(exportedLegacy));
+    assert.equal(parsedLegacy.folderPath, undefined);
+    assert.equal(parsedLegacy.parentBoardName, undefined);
+  });
+
+  it('persists folders & board hierarchy in full backups and merges them cleanly in cloud sync', async () => {
+    const folder = await dbModule.saveCanvasFolder({ name: 'Sci-Fi', color: '#8b5cf6' });
+    const parent = await dbModule.saveCanvas({
+      id: 'canvas_parent_sync',
+      name: 'Space Opera',
+      folderId: folder.id,
+      nodes: [],
+      edges: []
+    });
+    const child = await dbModule.saveCanvas({
+      id: 'canvas_child_sync',
+      name: 'Prequel Era',
+      parentCanvasId: parent.id,
+      nodes: [],
+      edges: []
+    });
+
+    // Backup round-trip
+    const backup = await dbModule.exportAllData({ mode: 'compact' });
+    await resetDatabase();
+    await dbModule.importData(backup, true);
+
+    const restoredFolders = await dbModule.getCanvasFolders();
+    assert.equal(restoredFolders.length, 1);
+    assert.equal(restoredFolders[0].name, 'Sci-Fi');
+    const restoredParent = await dbModule.getCanvasById(parent.id);
+    const restoredChild = await dbModule.getCanvasById(child.id);
+    assert.equal(restoredParent.folderId, folder.id);
+    assert.equal(restoredChild.parentCanvasId, parent.id);
+
+    // Cloud sync LWW merge + canvas_folder tombstone handling
+    const olderIso = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    const newerIso = new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString();
+    const localFolders = [
+      { id: 'f_keep', name: 'Local Older', parentFolderId: null, createdAt: olderIso, updatedAt: olderIso },
+      { id: 'f_del', name: 'Deleted Remotely', parentFolderId: null, createdAt: olderIso, updatedAt: olderIso }
+    ];
+    const remotePayload = {
+      version: 1,
+      updatedAt: newerIso,
+      deviceId: 'remote_dev',
+      media: [],
+      episodes: [],
+      customLists: [],
+      canvases: [
+        {
+          ...restoredParent,
+          folderId: 'f_keep',
+          updatedAt: new Date(Date.now() + 60_000).toISOString()
+        }
+      ],
+      canvasFolders: [
+        { id: 'f_keep', name: 'Remote Renamed', parentFolderId: null, createdAt: olderIso, updatedAt: newerIso },
+        { id: 'f_new', name: 'New Remote Folder', parentFolderId: 'f_keep', createdAt: newerIso, updatedAt: newerIso }
+      ],
+      tombstones: [
+        { id: 'f_del', type: 'canvas_folder', deletedAt: newerIso }
+      ]
+    };
+
+    const merged = mergeSyncPayload(
+      {
+        media: [],
+        episodes: [],
+        customLists: [],
+        canvases: [restoredParent],
+        canvasFolders: localFolders,
+        tombstones: []
+      },
+      remotePayload
+    );
+
+    assert.equal(merged.hasChanges, true);
+    assert.deepEqual(merged.deletedCanvasFolderIds, ['f_del']);
+    assert.equal(merged.mergedCanvasFolders.length, 2);
+    assert.equal(
+      merged.mergedCanvasFolders.find((f) => f.id === 'f_keep')?.name,
+      'Remote Renamed'
+    );
+    assert.equal(
+      merged.mergedCanvases.find((c) => c.id === restoredParent.id)?.folderId,
+      'f_keep'
+    );
+  });
+
+  it('keeps hierarchy, sidebar, and modal source files franchise-agnostic and WCAG-compliant', () => {
+    const files = [
+      'src/utils/canvasHierarchy.ts',
+      'src/components/canvas/CanvasSidebar.tsx',
+      'src/components/canvas/CanvasOrganizationModals.tsx'
+    ];
+    for (const rel of files) {
+      const content = fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+      assert.equal(/\bmarvel\b/i.test(content), false, `${rel} must not hardcode Marvel`);
+      assert.equal(/\bmcu\b/i.test(content), false, `${rel} must not hardcode MCU`);
+      assert.equal(/\bfocus:outline-none\b/.test(content), false, `${rel} must not suppress focus outlines`);
+      assert.equal(/\bfocus:ring-0\b/.test(content), false, `${rel} must not suppress focus rings`);
+    }
+
+    const modalsSource = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/canvas/CanvasOrganizationModals.tsx'),
+      'utf8'
+    );
+    assert.ok(modalsSource.includes('<ModalDialog'), 'CanvasOrganizationModals must wrap dialogs in <ModalDialog>');
+  });
+});

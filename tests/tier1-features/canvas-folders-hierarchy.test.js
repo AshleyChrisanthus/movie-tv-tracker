@@ -19,6 +19,9 @@ describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Is
   let isCanvasOrganizationJson;
   let computeFocusedGraph;
   let getFocusViewsForNode;
+  let resolveMediaNodeOverlaps;
+  let MEDIA_NODE_WIDTH;
+  let MEDIA_NODE_HEIGHT;
   let serializeCanvasForExport;
   let parseCanvasImportJson;
   let mergeSyncPayload;
@@ -38,6 +41,9 @@ describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Is
     isCanvasOrganizationJson = hierarchy.isCanvasOrganizationJson;
     computeFocusedGraph = hierarchy.computeFocusedGraph;
     getFocusViewsForNode = hierarchy.getFocusViewsForNode;
+    resolveMediaNodeOverlaps = hierarchy.resolveMediaNodeOverlaps;
+    MEDIA_NODE_WIDTH = hierarchy.MEDIA_NODE_WIDTH;
+    MEDIA_NODE_HEIGHT = hierarchy.MEDIA_NODE_HEIGHT;
 
     const transfer = await import('../../src/utils/canvasTransfer.ts');
     serializeCanvasForExport = transfer.serializeCanvasForExport;
@@ -720,5 +726,91 @@ describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Is
       remoteUpdated
     );
     assert.equal(merged.hasChanges, true);
+  });
+
+  it('resolves legacy compact vertical overlaps for portrait nodes without distorting spaced rows', () => {
+    const legacyNodes = [
+      { id: 'c1_r1', type: 'mediaNode', position: { x: 0, y: 220 }, data: { title: 'A1', type: 'movie' } },
+      { id: 'c1_r2', type: 'mediaNode', position: { x: 0, y: 440 }, data: { title: 'A2', type: 'movie' } },
+      { id: 'c1_r3', type: 'mediaNode', position: { x: 0, y: 660 }, data: { title: 'A3', type: 'movie' } },
+      { id: 'c2_r1', type: 'mediaNode', position: { x: 390, y: 220 }, data: { title: 'B1', type: 'movie' } },
+      { id: 'c2_r2', type: 'mediaNode', position: { x: 390, y: 440 }, data: { title: 'B2', type: 'movie' } },
+      { id: 'c2_micro', type: 'mediaNode', position: { x: 390, y: 450 }, data: { title: 'B3', type: 'movie' } }
+    ];
+
+    const { nodes: spaced, adjusted } = resolveMediaNodeOverlaps(legacyNodes);
+    assert.equal(adjusted, true);
+
+    // Row 1 across columns remains horizontally aligned
+    const a1 = spaced.find((n) => n.id === 'c1_r1');
+    const b1 = spaced.find((n) => n.id === 'c2_r1');
+    assert.equal(a1.position.y, b1.position.y);
+
+    // Zero pairwise bounding-box overlaps remain
+    for (let i = 0; i < spaced.length; i++) {
+      for (let j = i + 1; j < spaced.length; j++) {
+        const a = spaced[i];
+        const b = spaced[j];
+        const overlapsX = Math.abs(a.position.x - b.position.x) < MEDIA_NODE_WIDTH;
+        const overlapsY = Math.abs(a.position.y - b.position.y) < MEDIA_NODE_HEIGHT;
+        assert.equal(overlapsX && overlapsY, false, `Nodes ${a.id} and ${b.id} must not overlap`);
+      }
+    }
+
+    // Already well-spaced single-row graph is a no-op
+    const singleRow = [
+      { id: 's1', type: 'mediaNode', position: { x: 0, y: 100 }, data: { title: 'S1', type: 'movie' } },
+      { id: 's2', type: 'mediaNode', position: { x: 350, y: 100 }, data: { title: 'S2', type: 'movie' } }
+    ];
+    const untouched = resolveMediaNodeOverlaps(singleRow);
+    assert.equal(untouched.adjusted, false);
+  });
+
+  it('applies and round-trips declarative focusViews in canvas_organization JSON idempotently', async () => {
+    const board = await dbModule.saveCanvas({
+      name: 'Saga Alpha',
+      nodes: [
+        { id: 'n1', type: 'mediaNode', position: { x: 0, y: 0 }, data: { title: 'Pilot Film', type: 'movie', tmdbId: 101, universes: ['Core Arc'] } },
+        { id: 'n2', type: 'mediaNode', position: { x: 300, y: 0 }, data: { title: 'Team-Up Special', type: 'movie', tmdbId: 102, universes: ['Core Arc', 'Spin-Off Arc'] } },
+        { id: 'n3', type: 'mediaNode', position: { x: 600, y: 0 }, data: { title: 'Side Story', type: 'tv', tmdbId: 103, universes: ['Spin-Off Arc'] } }
+      ],
+      edges: []
+    });
+
+    const orgJson = parseCanvasOrganizationJson(JSON.stringify({
+      schemaVersion: 1,
+      app: 'BingeLog',
+      type: 'canvas_organization',
+      exportedAt: new Date().toISOString(),
+      assignments: [
+        {
+          boardName: 'Saga Alpha',
+          focusViews: [
+            { name: 'Core Slice', color: '#3b82f6', universes: ['Core Arc'] },
+            { name: 'By ID & Title', color: '#10b981', includeDirectCrossovers: true, tmdbIds: [102], nodeTitles: ['Side Story'] },
+            { name: 'No Matches', nodeTitles: ['Does Not Exist'] }
+          ]
+        }
+      ]
+    }));
+
+    const first = await dbModule.applyCanvasOrganization(orgJson);
+    assert.equal(first.syncedFocusViewsCount, 2);
+
+    const saved = await dbModule.getCanvasById(board.id);
+    assert.equal(saved.focusViews.length, 2);
+    assert.deepEqual(saved.focusViews.find((v) => v.name === 'Core Slice').nodeIds, ['n1', 'n2']);
+    assert.deepEqual(saved.focusViews.find((v) => v.name === 'By ID & Title').nodeIds, ['n2', 'n3']);
+    assert.equal(saved.focusViews.find((v) => v.name === 'By ID & Title').includeDirectCrossovers, true);
+
+    // Re-applying same layout is idempotent
+    const second = await dbModule.applyCanvasOrganization(orgJson);
+    assert.equal(second.syncedFocusViewsCount, 0);
+
+    // Exported layout JSON preserves focusViews
+    const exported = serializeCanvasOrganization([], [saved]);
+    const assignment = exported.assignments.find((a) => a.boardName === 'Saga Alpha');
+    assert.ok(assignment && assignment.focusViews.length === 2);
+    assert.ok(assignment.focusViews[0].nodeTitles.length === 2);
   });
 });

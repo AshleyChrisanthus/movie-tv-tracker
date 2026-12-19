@@ -2080,7 +2080,12 @@ export async function deleteCanvasFolder(folderId: string): Promise<void> {
  */
 export async function applyCanvasOrganization(
   payload: CanvasOrganizationPayload
-): Promise<{ createdFoldersCount: number; movedBoardsCount: number; skippedBoardsCount: number }> {
+): Promise<{
+  createdFoldersCount: number;
+  movedBoardsCount: number;
+  skippedBoardsCount: number;
+  syncedFocusViewsCount: number;
+}> {
   const result = await db.transaction('rw', db.settings, db.canvases, async () => {
     const [existingFolders, existingCanvases] = await Promise.all([
       getCanvasFolders(),
@@ -2098,11 +2103,12 @@ export async function applyCanvasOrganization(
     return {
       createdFoldersCount: plan.createdFoldersCount,
       movedBoardsCount: plan.movedBoardsCount,
-      skippedBoardsCount: plan.skippedBoardsCount
+      skippedBoardsCount: plan.skippedBoardsCount,
+      syncedFocusViewsCount: plan.syncedFocusViewsCount
     };
   });
 
-  if (result.createdFoldersCount > 0 || result.movedBoardsCount > 0) {
+  if (result.createdFoldersCount > 0 || result.movedBoardsCount > 0 || result.syncedFocusViewsCount > 0) {
     notifyLocalMutation();
   }
   return result;

@@ -5,11 +5,17 @@ import type {
   CanvasNode,
   CanvasNodeData,
   CanvasOrganizationAssignment,
+  CanvasOrganizationFocusViewSpec,
   CanvasOrganizationFolderSpec,
   CanvasOrganizationPayload,
   FranchiseCanvas
 } from '../types';
 import { getCanonicalMediaKeys } from './canvasTransfer';
+
+export const MEDIA_NODE_WIDTH = 204;
+export const MEDIA_NODE_HEIGHT = 460;
+export const MIN_MEDIA_X_PITCH = 290;
+export const MIN_MEDIA_Y_PITCH = 515;
 
 export type HierarchyEntityKind = 'folder' | 'canvas';
 
@@ -62,6 +68,7 @@ export interface PlannedCanvasOrganization {
   createdFoldersCount: number;
   movedBoardsCount: number;
   skippedBoardsCount: number;
+  syncedFocusViewsCount: number;
 }
 
 export interface FocusedGraphResult {
@@ -744,6 +751,128 @@ export function computeFocusedGraph(
 }
 
 /**
+ * Detects and resolves vertical/horizontal overlaps between portrait MediaCard nodes.
+ * Preserves horizontal row alignment by proportionally scaling legacy compact Y-stacks first,
+ * then runs safety relaxation passes for remaining local collisions.
+ */
+export function resolveMediaNodeOverlaps(
+  nodes: CanvasNode[]
+): { nodes: CanvasNode[]; adjusted: boolean } {
+  const isMedia = (n: CanvasNode): boolean =>
+    n.type !== 'groupNode' && n.data?.type !== 'group';
+
+  const mediaIndices: number[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (isMedia(nodes[i])) mediaIndices.push(i);
+  }
+  if (mediaIndices.length < 2) {
+    return { nodes, adjusted: false };
+  }
+
+  const working: CanvasNode[] = nodes.map((n) => ({
+    ...n,
+    position: {
+      x: typeof n.position?.x === 'number' && Number.isFinite(n.position.x) ? n.position.x : 0,
+      y: typeof n.position?.y === 'number' && Number.isFinite(n.position.y) ? n.position.y : 0
+    }
+  }));
+
+  const xOverlapThreshold = MEDIA_NODE_WIDTH + 20;
+  let adjusted = false;
+
+  // Pass 1: proportional Y scale if stacked nodes use a compact legacy pitch (< MIN_MEDIA_Y_PITCH)
+  const compactDys: number[] = [];
+  let minY = Infinity;
+  for (let i = 0; i < mediaIndices.length; i++) {
+    const a = working[mediaIndices[i]];
+    if (a.position.y < minY) minY = a.position.y;
+    for (let j = i + 1; j < mediaIndices.length; j++) {
+      const b = working[mediaIndices[j]];
+      if (Math.abs(a.position.x - b.position.x) < xOverlapThreshold) {
+        const dy = Math.abs(a.position.y - b.position.y);
+        if (dy > 40 && dy < MIN_MEDIA_Y_PITCH) {
+          compactDys.push(dy);
+        }
+      }
+    }
+  }
+
+  if (compactDys.length > 0 && Number.isFinite(minY)) {
+    compactDys.sort((a, b) => a - b);
+    const medianDy = compactDys[Math.floor(compactDys.length / 2)];
+    const scaleY = MIN_MEDIA_Y_PITCH / Math.max(120, medianDy);
+    if (scaleY > 1.02) {
+      for (const idx of mediaIndices) {
+        const n = working[idx];
+        n.position.y = Math.round(minY + (n.position.y - minY) * scaleY);
+      }
+      adjusted = true;
+    }
+  }
+
+  // Pass 2: pairwise vertical safety sweep (handles micro-offsets and identical positions)
+  const sortedByY = [...mediaIndices].sort((ia, ib) => {
+    const a = working[ia];
+    const b = working[ib];
+    return a.position.y - b.position.y || a.position.x - b.position.x;
+  });
+
+  for (let pass = 0; pass < 8; pass++) {
+    let passChanged = false;
+    for (let i = 0; i < sortedByY.length; i++) {
+      const a = working[sortedByY[i]];
+      for (let j = i + 1; j < sortedByY.length; j++) {
+        const b = working[sortedByY[j]];
+        const dy = b.position.y - a.position.y;
+        if (dy >= MIN_MEDIA_Y_PITCH) break;
+        if (Math.abs(a.position.x - b.position.x) < xOverlapThreshold) {
+          b.position.y = a.position.y + MIN_MEDIA_Y_PITCH;
+          adjusted = true;
+          passChanged = true;
+        }
+      }
+    }
+    if (!passChanged) break;
+    sortedByY.sort((ia, ib) => {
+      const a = working[ia];
+      const b = working[ib];
+      return a.position.y - b.position.y || a.position.x - b.position.x;
+    });
+  }
+
+  // Pass 3: same-row horizontal overlap sweep
+  const sortedByX = [...mediaIndices].sort((ia, ib) => {
+    const a = working[ia];
+    const b = working[ib];
+    return a.position.x - b.position.x || a.position.y - b.position.y;
+  });
+  for (let pass = 0; pass < 4; pass++) {
+    let passChanged = false;
+    for (let i = 0; i < sortedByX.length; i++) {
+      const a = working[sortedByX[i]];
+      for (let j = i + 1; j < sortedByX.length; j++) {
+        const b = working[sortedByX[j]];
+        const dx = b.position.x - a.position.x;
+        if (dx >= MIN_MEDIA_X_PITCH) break;
+        if (Math.abs(a.position.y - b.position.y) < MEDIA_NODE_HEIGHT * 0.5) {
+          b.position.x = a.position.x + MIN_MEDIA_X_PITCH;
+          adjusted = true;
+          passChanged = true;
+        }
+      }
+    }
+    if (!passChanged) break;
+    sortedByX.sort((ia, ib) => {
+      const a = working[ia];
+      const b = working[ib];
+      return a.position.x - b.position.x || a.position.y - b.position.y;
+    });
+  }
+
+  return adjusted ? { nodes: working, adjusted: true } : { nodes, adjusted: false };
+}
+
+/**
  * Serializes the current folder tree (including folders inside boards) and board placements
  * into a portable organization layout JSON.
  */
@@ -772,12 +901,45 @@ export function serializeCanvasOrganization(
   const canvasById = new Map(canvases.map((c) => [c.id, c]));
   const assignments: CanvasOrganizationAssignment[] = canvases
     .map((canvas): CanvasOrganizationAssignment | null => {
+      const nodeById = new Map((canvas.nodes || []).map((n) => [n.id, n]));
+      const focusViewSpecs: CanvasOrganizationFocusViewSpec[] = Array.isArray(canvas.focusViews)
+        ? canvas.focusViews
+            .map((view): CanvasOrganizationFocusViewSpec | null => {
+              const titles: string[] = [];
+              const tmdbIds: string[] = [];
+              for (const id of view.nodeIds || []) {
+                const node = nodeById.get(id);
+                if (!node || !node.data) continue;
+                const t = typeof node.data.title === 'string' ? node.data.title.trim() : '';
+                if (t && !titles.includes(t)) titles.push(t);
+                const rawTmdb = node.data.tmdbId ?? ((!node.data.source || node.data.source === 'tmdb') ? node.data.externalId : null);
+                if (rawTmdb !== null && rawTmdb !== undefined && String(rawTmdb).trim() !== '') {
+                  const key = String(rawTmdb).trim();
+                  if (!tmdbIds.includes(key)) tmdbIds.push(key);
+                }
+              }
+              if (titles.length === 0 && tmdbIds.length === 0) return null;
+              return {
+                name: view.name,
+                ...(view.description ? { description: view.description } : {}),
+                ...(view.color ? { color: view.color } : {}),
+                ...(view.includeDirectCrossovers ? { includeDirectCrossovers: true } : {}),
+                ...(titles.length > 0 ? { nodeTitles: titles } : {}),
+                ...(tmdbIds.length > 0 ? { tmdbIds } : {})
+              };
+            })
+            .filter((s): s is CanvasOrganizationFocusViewSpec => Boolean(s))
+        : [];
+
+      const focusField = focusViewSpecs.length > 0 ? { focusViews: focusViewSpecs } : {};
+
       if (canvas.parentCanvasId) {
         const parent = canvasById.get(canvas.parentCanvasId);
         if (parent && parent.id !== canvas.id) {
           return {
             boardName: canvas.name,
-            parentBoardName: parent.name
+            parentBoardName: parent.name,
+            ...focusField
           };
         }
       }
@@ -787,9 +949,16 @@ export function serializeCanvasOrganization(
           return {
             boardName: canvas.name,
             ...(loc.parentBoardName ? { parentBoardName: loc.parentBoardName } : {}),
-            folderPath: loc.folderPath
+            folderPath: loc.folderPath,
+            ...focusField
           };
         }
+      }
+      if (focusViewSpecs.length > 0) {
+        return {
+          boardName: canvas.name,
+          ...focusField
+        };
       }
       return null;
     })
@@ -876,10 +1045,38 @@ export function parseCanvasOrganizationJson(rawText: string): CanvasOrganization
     if (!boardName) continue;
     const folderPath = normalizePathSegments(ra.folderPath);
     const parentBoardName = typeof ra.parentBoardName === 'string' ? ra.parentBoardName.trim() : '';
+    const focusViews: CanvasOrganizationFocusViewSpec[] = [];
+    if (Array.isArray(ra.focusViews)) {
+      for (const rawView of ra.focusViews) {
+        if (!rawView || typeof rawView !== 'object' || Array.isArray(rawView)) continue;
+        const rv = rawView as Record<string, unknown>;
+        const viewName = typeof rv.name === 'string' ? rv.name.trim() : '';
+        if (!viewName) continue;
+        const nodeTitles = normalizePathSegments(rv.nodeTitles);
+        const universes = normalizePathSegments(rv.universes);
+        const tmdbIds = Array.isArray(rv.tmdbIds)
+          ? rv.tmdbIds
+              .filter((v): v is string | number => typeof v === 'number' || typeof v === 'string')
+              .map((v) => String(v).trim())
+              .filter((v) => v.length > 0)
+          : [];
+        if (nodeTitles.length === 0 && universes.length === 0 && tmdbIds.length === 0) continue;
+        focusViews.push({
+          name: viewName,
+          ...(typeof rv.description === 'string' && rv.description.trim() ? { description: rv.description.trim() } : {}),
+          ...(typeof rv.color === 'string' && rv.color.trim() ? { color: rv.color.trim() } : {}),
+          ...(typeof rv.includeDirectCrossovers === 'boolean' ? { includeDirectCrossovers: rv.includeDirectCrossovers } : {}),
+          ...(nodeTitles.length > 0 ? { nodeTitles } : {}),
+          ...(tmdbIds.length > 0 ? { tmdbIds } : {}),
+          ...(universes.length > 0 ? { universes } : {})
+        });
+      }
+    }
     assignments.push({
       boardName,
       ...(folderPath.length > 0 ? { folderPath } : {}),
-      ...(parentBoardName ? { parentBoardName } : {})
+      ...(parentBoardName ? { parentBoardName } : {}),
+      ...(focusViews.length > 0 ? { focusViews } : {})
     });
   }
 
@@ -1000,7 +1197,61 @@ export function planCanvasOrganization(
 
   let movedBoardsCount = 0;
   let skippedBoardsCount = 0;
+  let syncedFocusViewsCount = 0;
   const changedIds = new Set<string>();
+
+  const resolveFocusNodeIds = (
+    canvas: FranchiseCanvas,
+    spec: CanvasOrganizationFocusViewSpec
+  ): string[] => {
+    const titleSet = new Set(
+      (spec.nodeTitles || []).map((t) => t.trim().toLowerCase()).filter(Boolean)
+    );
+    const tmdbSet = new Set(
+      (spec.tmdbIds || []).map((id) => String(id).trim()).filter(Boolean)
+    );
+    const universeSet = new Set(
+      (spec.universes || []).map((u) => u.trim().toLowerCase()).filter(Boolean)
+    );
+
+    const matched: string[] = [];
+    for (const node of canvas.nodes || []) {
+      if (node.type === 'groupNode' || node.data?.type === 'group') continue;
+      const data = node.data;
+      if (!data) continue;
+
+      let hit = false;
+      if (!hit && tmdbSet.size > 0) {
+        const rawTmdb = data.tmdbId ?? ((!data.source || data.source === 'tmdb') ? data.externalId : null);
+        if (rawTmdb !== null && rawTmdb !== undefined && tmdbSet.has(String(rawTmdb).trim())) {
+          hit = true;
+        }
+      }
+      if (!hit && titleSet.size > 0) {
+        const title = typeof data.title === 'string' ? data.title.trim().toLowerCase() : '';
+        const series = typeof data.seriesTitle === 'string' ? data.seriesTitle.trim().toLowerCase() : '';
+        if ((title && titleSet.has(title)) || (series && titleSet.has(series))) {
+          hit = true;
+        }
+      }
+      if (!hit && universeSet.size > 0) {
+        const nodeUnis = Array.isArray(data.universes) ? data.universes : [];
+        if (nodeUnis.some((u) => typeof u === 'string' && universeSet.has(u.trim().toLowerCase()))) {
+          hit = true;
+        } else if (
+          typeof data.collectionName === 'string' &&
+          universeSet.has(data.collectionName.trim().toLowerCase())
+        ) {
+          hit = true;
+        }
+      }
+
+      if (hit && !matched.includes(node.id)) {
+        matched.push(node.id);
+      }
+    }
+    return matched;
+  };
 
   for (const assignment of payload.assignments || []) {
     const boardKey = (assignment.boardName || '').trim().toLowerCase();
@@ -1049,13 +1300,76 @@ export function planCanvasOrganization(
 
       const prevFolderId = target.folderId ?? null;
       const prevParentCanvasId = target.parentCanvasId ?? null;
+      let hierarchyChanged = false;
       if (prevFolderId !== nextFolderId || prevParentCanvasId !== nextParentCanvasId) {
         target.folderId = nextFolderId;
         target.parentCanvasId = nextParentCanvasId;
+        hierarchyChanged = true;
+      }
+
+      let focusChanged = false;
+      if (Array.isArray(assignment.focusViews) && assignment.focusViews.length > 0) {
+        const nextViews: CanvasFocusView[] = Array.isArray(target.focusViews)
+          ? target.focusViews.map((v) => ({ ...v, nodeIds: [...(v.nodeIds || [])] }))
+          : [];
+
+        for (let vi = 0; vi < assignment.focusViews.length; vi++) {
+          const spec = assignment.focusViews[vi];
+          const nodeIds = resolveFocusNodeIds(target, spec);
+          if (nodeIds.length === 0) continue;
+
+          const nameLower = spec.name.trim().toLowerCase();
+          const existingIdx = nextViews.findIndex((v) => v.name.trim().toLowerCase() === nameLower);
+          if (existingIdx >= 0) {
+            const existing = nextViews[existingIdx];
+            const sameIds =
+              existing.nodeIds.length === nodeIds.length &&
+              existing.nodeIds.every((id, idx) => id === nodeIds[idx]);
+            const sameMeta =
+              (existing.color || '') === (spec.color || existing.color || '') &&
+              (existing.description || '') === (spec.description || existing.description || '') &&
+              Boolean(existing.includeDirectCrossovers) === Boolean(spec.includeDirectCrossovers ?? existing.includeDirectCrossovers);
+            if (!sameIds || !sameMeta) {
+              nextViews[existingIdx] = {
+                ...existing,
+                ...(spec.color ? { color: spec.color } : {}),
+                ...(spec.description ? { description: spec.description } : {}),
+                ...(spec.includeDirectCrossovers !== undefined
+                  ? { includeDirectCrossovers: spec.includeDirectCrossovers }
+                  : {}),
+                nodeIds,
+                updatedAt: now
+              };
+              focusChanged = true;
+              syncedFocusViewsCount += 1;
+            }
+          } else {
+            const slug = spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'focus';
+            nextViews.push({
+              id: `focus_${slug}_${Date.now()}_${vi}_${syncedFocusViewsCount}`,
+              name: spec.name.trim(),
+              ...(spec.description ? { description: spec.description } : {}),
+              ...(spec.color ? { color: spec.color } : {}),
+              nodeIds,
+              includeDirectCrossovers: Boolean(spec.includeDirectCrossovers),
+              createdAt: now,
+              updatedAt: now
+            });
+            focusChanged = true;
+            syncedFocusViewsCount += 1;
+          }
+        }
+
+        if (focusChanged) {
+          target.focusViews = nextViews;
+        }
+      }
+
+      if (hierarchyChanged || focusChanged) {
         target.updatedAt = now;
         if (!changedIds.has(target.id)) {
           changedIds.add(target.id);
-          movedBoardsCount += 1;
+          if (hierarchyChanged) movedBoardsCount += 1;
         }
       }
     }
@@ -1068,6 +1382,7 @@ export function planCanvasOrganization(
     updatedCanvases,
     createdFoldersCount,
     movedBoardsCount,
-    skippedBoardsCount
+    skippedBoardsCount,
+    syncedFocusViewsCount
   };
 }

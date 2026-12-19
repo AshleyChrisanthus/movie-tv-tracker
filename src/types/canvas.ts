@@ -167,12 +167,27 @@ export interface CanvasOrganizationFolderSpec {
 }
 
 /**
+ * Declarative focus view specification inside a portable organization layout file.
+ * Resolves matching non-group nodes on the target board by `tmdbIds`, `nodeTitles`, and/or `universes`.
+ */
+export interface CanvasOrganizationFocusViewSpec {
+  name: string;
+  description?: string;
+  color?: string;
+  includeDirectCrossovers?: boolean;
+  nodeTitles?: string[];
+  tmdbIds?: Array<number | string>;
+  universes?: string[];
+}
+
+/**
  * Board placement rule inside a portable canvas organization layout file.
  */
 export interface CanvasOrganizationAssignment {
   boardName: string;
   folderPath?: string[];
   parentBoardName?: string;
+  focusViews?: CanvasOrganizationFocusViewSpec[];
 }
 
 /**

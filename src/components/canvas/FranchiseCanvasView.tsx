@@ -87,7 +87,10 @@ import {
   serializeCanvasOrganization,
   parseCanvasOrganizationJson,
   computeFocusedGraph,
-  getFocusViewsForNode as lookupFocusViewsForNode
+  getFocusViewsForNode as lookupFocusViewsForNode,
+  resolveMediaNodeOverlaps,
+  MEDIA_NODE_WIDTH,
+  MEDIA_NODE_HEIGHT
 } from '../../utils/canvasHierarchy';
 import type {
   MediaItem,
@@ -125,14 +128,19 @@ function getLayoutedElements(
 ): { nodes: Node[]; edges: Edge[] } {
   const dagreGraph = new dagre.graphlib.Graph();
   dagreGraph.setDefaultEdgeLabel(() => ({}));
-  dagreGraph.setGraph({ rankdir: direction, ranksep: 90, nodesep: 65 });
+  dagreGraph.setGraph({ rankdir: direction, ranksep: 130, nodesep: 95 });
 
+  const sizeMap = new Map<string, { width: number; height: number }>();
   nodes.forEach((node) => {
     const isGroup = node.type === 'groupNode';
-    dagreGraph.setNode(node.id, {
-      width: isGroup ? 360 : 204,
-      height: isGroup ? 240 : 350
-    });
+    const size = isGroup
+      ? { width: 360, height: 240 }
+      : {
+          width: Math.max(MEDIA_NODE_WIDTH + 12, node.measured?.width || 0),
+          height: Math.max(MEDIA_NODE_HEIGHT + 10, node.measured?.height || 0)
+        };
+    sizeMap.set(node.id, size);
+    dagreGraph.setNode(node.id, size);
   });
 
   edges.forEach((edge) => {
@@ -144,12 +152,12 @@ function getLayoutedElements(
   const newNodes = nodes.map((node) => {
     const nodeWithPosition = dagreGraph.node(node.id);
     if (!nodeWithPosition) return node;
-    const isGroup = node.type === 'groupNode';
+    const size = sizeMap.get(node.id) || { width: MEDIA_NODE_WIDTH + 12, height: MEDIA_NODE_HEIGHT + 10 };
     return {
       ...node,
       position: {
-        x: nodeWithPosition.x - (isGroup ? 180 : 102),
-        y: nodeWithPosition.y - (isGroup ? 120 : 175)
+        x: Math.round(nodeWithPosition.x - size.width / 2),
+        y: Math.round(nodeWithPosition.y - size.height / 2)
       }
     };
   });
@@ -608,8 +616,37 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
       (e) => visibleIds.has(e.source) && visibleIds.has(e.target)
     );
 
+    // Sort chronologically so Focus Views feel tidy and readable even without direct edges
+    const chronologicalSort = (a: Node, b: Node): number => {
+      const da = a.data as unknown as CanvasNodeData | undefined;
+      const db = b.data as unknown as CanvasNodeData | undefined;
+      const ra = typeof da?.releaseDate === 'string' && da.releaseDate ? da.releaseDate : (da?.year ? `${da.year}-01-01` : '9999');
+      const rb = typeof db?.releaseDate === 'string' && db.releaseDate ? db.releaseDate : (db?.year ? `${db.year}-01-01` : '9999');
+      if (ra !== rb) return ra.localeCompare(rb);
+      return (a.position?.x || 0) - (b.position?.x || 0);
+    };
+
+    const sortedNodes = [...displayNodes].sort(chronologicalSort);
+    let arrangedNodes = sortedNodes;
+    if (sortedNodes.length > 0) {
+      if (displayEdges.length > 0) {
+        arrangedNodes = getLayoutedElements(sortedNodes, displayEdges, 'LR').nodes;
+      } else {
+        const perRow = 6;
+        arrangedNodes = sortedNodes.map((n, idx) => ({
+          ...n,
+          position: {
+            x: (idx % perRow) * 300,
+            y: Math.floor(idx / perRow) * 520
+          }
+        }));
+      }
+      // Guarantee zero overlap after layout
+      arrangedNodes = resolveMediaNodeOverlaps(arrangedNodes as unknown as CanvasNode[]).nodes as unknown as Node[];
+    }
+
     return {
-      nodes: displayNodes,
+      nodes: arrangedNodes,
       edges: displayEdges,
       primaryCount: focused.primaryNodeIds.size,
       neighborCount: focused.neighborNodeIds.size
@@ -634,12 +671,13 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     loadCanvases();
   }, [loadCanvases]);
 
-  // On active canvas change, populate nodes & edges
+  // On active canvas change, populate nodes & edges (auto-spacing legacy compact portrait stacks)
   useEffect(() => {
     if (!activeCanvas) return;
     setEditedTitle(activeCanvas.name);
     const synced = syncNodesWithLibrary(activeCanvas.nodes || []);
-    setNodes(synced as unknown as Node[]);
+    const { nodes: spacedNodes } = resolveMediaNodeOverlaps(synced);
+    setNodes(spacedNodes as unknown as Node[]);
     setEdges((activeCanvas.edges || []) as Edge[]);
 
     setTimeout(() => {
@@ -813,18 +851,24 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
   // Only persist when nodes are added, removed, or finished dragging (skip select/dimensions noise)
   const handleNodesChange = useCallback(
     (changes: NodeChange<Node>[]) => {
-      const shouldPersist = changes.some(
+      // While inside a Focus View, nodes use a temporary compact layout so skip persisting drag positions back to full board
+      const effectiveChanges = activeFocusViewId
+        ? changes.filter((c) => c.type !== 'position' && c.type !== 'dimensions')
+        : changes;
+      if (effectiveChanges.length === 0) return;
+
+      const shouldPersist = effectiveChanges.some(
         (c) => c.type === 'remove' || c.type === 'add' || (c.type === 'position' && c.dragging === false)
       );
       setNodes((prev) => {
-        const next = applyNodeChanges(changes, prev);
+        const next = applyNodeChanges(effectiveChanges, prev);
         if (shouldPersist) {
           triggerAutoSave(next, edgesRef.current);
         }
         return next;
       });
     },
-    [setNodes, triggerAutoSave]
+    [setNodes, triggerAutoSave, activeFocusViewId]
   );
 
   const handleEdgesChange = useCallback(
@@ -1085,8 +1129,16 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
         prev ? nextCanvases.find((c) => c.id === prev.id) || nextCanvases[0] || null : nextCanvases[0] || null
       );
       openSidebar();
+      const focusNote =
+        result.syncedFocusViewsCount > 0
+          ? ` • ${result.syncedFocusViewsCount} focus view${result.syncedFocusViewsCount === 1 ? '' : 's'} synced`
+          : '';
+      const skippedNote =
+        result.skippedBoardsCount > 0
+          ? ` (${result.skippedBoardsCount} not present locally)`
+          : '';
       setImportNotice(
-        `Organized ${result.movedBoardsCount} board${result.movedBoardsCount === 1 ? '' : 's'} across ${nextFolders.length} folder${nextFolders.length === 1 ? '' : 's'}${result.skippedBoardsCount > 0 ? ` (${result.skippedBoardsCount} not present locally)` : ''}.`
+        `Organized ${result.movedBoardsCount} board${result.movedBoardsCount === 1 ? '' : 's'} across ${nextFolders.length} folder${nextFolders.length === 1 ? '' : 's'}${focusNote}${skippedNote}.`
       );
     },
     [openSidebar]

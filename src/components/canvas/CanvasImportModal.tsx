@@ -553,6 +553,13 @@ export const CanvasImportModal: React.FC<CanvasImportModalProps> = ({
                 </div>
                 <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
                   {(orgPayload.folders || []).length} folders • {orgPayload.assignments.length} assignments
+                  {(() => {
+                    const totalFocus = orgPayload.assignments.reduce(
+                      (sum, a) => sum + (Array.isArray(a.focusViews) ? a.focusViews.length : 0),
+                      0
+                    );
+                    return totalFocus > 0 ? ` • ${totalFocus} focus views` : '';
+                  })()}
                 </span>
               </div>
               <p className="text-xs text-[var(--text-secondary)]">

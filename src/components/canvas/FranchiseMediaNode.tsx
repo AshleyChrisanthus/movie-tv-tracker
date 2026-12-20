@@ -10,7 +10,8 @@ import {
   ExternalLink,
   GitMerge,
   Link2,
-  Crosshair
+  Crosshair,
+  Gamepad2
 } from 'lucide-react';
 import { CanvasNodeActionsContext } from './CanvasNodeActionsContext';
 import { CompactIconButton } from '../ui/CompactIconButton';
@@ -98,9 +99,26 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
   const isMovie = data.type === 'movie';
   const isTv = data.type === 'tv';
   const isBook = data.type === 'book';
+  const isGame = data.type === 'game';
   const isFocusContextNeighbor = Boolean(data.__focusContextNeighbor);
 
-  const statusInfo = data.status ? STATUS_STYLES[data.status] : null;
+  const baseStatusInfo = data.status ? STATUS_STYLES[data.status] : null;
+  const statusInfo = baseStatusInfo && isGame
+    ? {
+        ...baseStatusInfo,
+        label:
+          data.status === 'watching'
+            ? 'Playing'
+            : data.status === 'plan_to_watch'
+              ? 'Plan to Play'
+              : data.status === 'completed'
+                ? 'Completed'
+                : baseStatusInfo.label
+      }
+    : baseStatusInfo;
+  const gameHours = Number(data.hoursPlayed) || 0;
+  const gameCompletion = Math.min(100, Math.max(0, Math.round(Number(data.completionPercent) || 0)));
+  const gamePlatform = data.selectedPlatform || data.platforms?.[0] || '';
   const userRating =
     typeof data.rating === 'number' && data.rating > 0 ? data.rating : null;
   const communityRating =
@@ -180,6 +198,7 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
               {isMovie && <Film className="w-8 h-8 mb-1.5 opacity-40" aria-hidden="true" />}
               {isTv && <Tv className="w-8 h-8 mb-1.5 opacity-40" aria-hidden="true" />}
               {isBook && <BookOpen className="w-8 h-8 mb-1.5 opacity-40" aria-hidden="true" />}
+              {isGame && <Gamepad2 className="w-8 h-8 mb-1.5 opacity-40 text-violet-400" aria-hidden="true" />}
               <span className="text-[11px] font-medium text-[var(--text-secondary)] line-clamp-2">
                 {data.title}
               </span>
@@ -189,14 +208,16 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
           {/* Top-left: Media Type Pill (matching MediaCard) */}
           <div className="absolute top-2 left-2 pointer-events-none">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/65 backdrop-blur-md border border-white/10 text-[10px] font-semibold text-white">
-              {isTv ? (
+              {isGame ? (
+                <Gamepad2 className="w-2.5 h-2.5 text-violet-300" aria-hidden="true" />
+              ) : isTv ? (
                 <Tv className="w-2.5 h-2.5 text-sky-300" aria-hidden="true" />
               ) : isBook ? (
                 <BookOpen className="w-2.5 h-2.5 text-amber-300" aria-hidden="true" />
               ) : (
                 <Film className="w-2.5 h-2.5 text-sky-300" aria-hidden="true" />
               )}
-              <span>{isMovie ? 'Movie' : isTv ? 'TV' : isBook ? 'Book' : 'Media'}</span>
+              <span>{isGame ? 'Game' : isMovie ? 'Movie' : isTv ? 'TV' : isBook ? 'Book' : 'Media'}</span>
             </span>
           </div>
 
@@ -285,6 +306,24 @@ export const FranchiseMediaNode = memo(({ id, data, selected }: FranchiseMediaNo
               <span className="text-[9px] text-[var(--text-tertiary)] shrink-0">Unlisted</span>
             )}
           </div>
+
+          {/* Game platform & compact progress row */}
+          {isGame && (gamePlatform || gameHours > 0 || gameCompletion > 0) && (
+            <div className="flex items-center justify-between gap-1 text-[10px]">
+              {gamePlatform ? (
+                <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 font-medium truncate max-w-[110px]">
+                  {gamePlatform}
+                </span>
+              ) : (
+                <span />
+              )}
+              {(gameHours > 0 || gameCompletion > 0) && (
+                <span className="font-mono text-[var(--text-secondary)] shrink-0">
+                  {gameHours > 0 ? `${gameHours}h` : ''}{gameHours > 0 && gameCompletion > 0 ? ' • ' : ''}{gameCompletion > 0 ? `${gameCompletion}%` : ''}
+                </span>
+              )}
+            </div>
+          )}
 
           {/* Ratings Row (matching MediaCard user + community badges) */}
           {(userRating !== null || communityRating !== null) && (

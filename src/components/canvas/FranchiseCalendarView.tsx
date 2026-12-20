@@ -10,6 +10,7 @@ import {
   Film,
   Tv,
   BookOpen,
+  Gamepad2,
   Check,
   GitMerge,
   Sparkles,
@@ -34,7 +35,7 @@ export interface FranchiseCalendarViewProps {
 }
 
 type CalendarSubMode = 'month' | 'timeline';
-type CalendarFilter = 'all' | 'movie' | 'tv' | 'crossover' | 'unwatched';
+type CalendarFilter = 'all' | 'movie' | 'tv' | 'game' | 'crossover' | 'unwatched';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -74,6 +75,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
 
       if (filter === 'movie' && node.data.type !== 'movie') return false;
       if (filter === 'tv' && node.data.type !== 'tv') return false;
+      if (filter === 'game' && node.data.type !== 'game') return false;
       if (filter === 'crossover') {
         const universes = Array.isArray(node.data.universes) ? node.data.universes : [];
         if (!node.data.isCrossover && universes.length < 2) return false;
@@ -231,6 +233,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                   ['all', 'All'],
                   ['movie', 'Movies'],
                   ['tv', 'TV Shows'],
+                  ['game', 'Games'],
                   ['crossover', 'Crossovers'],
                   ['unwatched', 'Unwatched']
                 ] as const
@@ -427,6 +430,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                           const universes = Array.isArray(node.data.universes) ? node.data.universes : [];
                           const isCrossover = Boolean(node.data.isCrossover || universes.length > 1);
                           const isTv = node.data.type === 'tv';
+                          const isGame = node.data.type === 'game';
                           const seasonPalette = seasonNumber ? getSeasonBadgePalette(seasonNumber) : null;
 
                           return (
@@ -438,6 +442,8 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                               className={`w-full text-left p-1 rounded-xl border flex items-center gap-1.5 transition-all hover:scale-[1.02] cursor-pointer ${
                                 isCrossover
                                   ? 'bg-fuchsia-500/10 border-fuchsia-400/50 hover:border-fuchsia-400'
+                                  : isGame
+                                  ? 'bg-violet-500/10 border-violet-500/30 hover:border-violet-400'
                                   : isTv
                                   ? 'bg-indigo-500/10 border-indigo-500/30 hover:border-indigo-400'
                                   : 'bg-[var(--bg-tertiary)] border-[var(--border-light)] hover:border-[var(--accent)]'
@@ -452,7 +458,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                                 />
                               ) : (
                                 <div className="w-6 h-9 rounded-md bg-[var(--bg-primary)] flex items-center justify-center shrink-0 text-[var(--text-tertiary)]">
-                                  {isTv ? <Tv className="w-3 h-3" /> : <Film className="w-3 h-3" />}
+                                  {isGame ? <Gamepad2 className="w-3 h-3 text-violet-400" /> : isTv ? <Tv className="w-3 h-3" /> : <Film className="w-3 h-3" />}
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
@@ -557,9 +563,23 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                         {monthBucket.items.map(({ node, date, seasonNumber, seasonLabel }) => {
                           const isTv = node.data.type === 'tv';
                           const isBook = node.data.type === 'book';
+                          const isGame = node.data.type === 'game';
                           const universes = Array.isArray(node.data.universes) ? node.data.universes : [];
                           const isCrossover = Boolean(node.data.isCrossover || universes.length > 1);
-                          const statusInfo = node.data.status ? statusBadgeStyles[node.data.status] : null;
+                          const rawStatusInfo = node.data.status ? statusBadgeStyles[node.data.status] : null;
+                          const statusInfo = rawStatusInfo && isGame
+                            ? {
+                                ...rawStatusInfo,
+                                label:
+                                  node.data.status === 'watching'
+                                    ? 'Playing'
+                                    : node.data.status === 'plan_to_watch'
+                                      ? 'Plan to Play'
+                                      : node.data.status === 'completed'
+                                        ? 'Completed'
+                                        : rawStatusInfo.label
+                              }
+                            : rawStatusInfo;
                           const seasonPalette = seasonNumber ? getSeasonBadgePalette(seasonNumber) : null;
                           const ratingValue =
                             node.data.rating && node.data.rating > 0
@@ -587,7 +607,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                                   />
                                 ) : (
                                   <div className="w-full h-full flex items-center justify-center text-[var(--text-tertiary)]">
-                                    {isTv ? <Tv className="w-5 h-5" /> : isBook ? <BookOpen className="w-5 h-5" /> : <Film className="w-5 h-5" />}
+                                    {isGame ? <Gamepad2 className="w-5 h-5 text-violet-400" /> : isTv ? <Tv className="w-5 h-5" /> : isBook ? <BookOpen className="w-5 h-5" /> : <Film className="w-5 h-5" />}
                                   </div>
                                 )}
                               </div>
@@ -681,6 +701,8 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                       <div className="w-9 h-12 rounded-lg bg-[var(--bg-tertiary)] overflow-hidden shrink-0 flex items-center justify-center text-[var(--text-tertiary)]">
                         {node.data.posterUrl ? (
                           <img src={node.data.posterUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
+                        ) : node.data.type === 'game' ? (
+                          <Gamepad2 className="w-4 h-4 text-violet-400" />
                         ) : node.data.type === 'tv' ? (
                           <Tv className="w-4 h-4" />
                         ) : (
@@ -690,7 +712,7 @@ export const FranchiseCalendarView: React.FC<FranchiseCalendarViewProps> = ({
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-bold text-[var(--text-primary)] truncate">{node.data.title}</div>
                         <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[var(--text-secondary)]">
-                          <span>{node.data.type === 'tv' ? 'TV' : 'Movie'} • TBA</span>
+                          <span>{node.data.type === 'game' ? 'Game' : node.data.type === 'tv' ? 'TV' : 'Movie'} • TBA</span>
                           {sNum && sPalette && (
                             <span className={`px-1 py-0 rounded border text-[9px] font-extrabold ${sPalette.bg} ${sPalette.text} ${sPalette.border}`}>
                               S{sNum}

@@ -372,6 +372,19 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
               mediaId: matched.id,
               tmdbId: n.data.tmdbId ?? matched.tmdbId ?? null,
               imdbId: n.data.imdbId ?? matched.imdbId ?? null,
+              igdbId: n.data.igdbId ?? matched.igdbId ?? null,
+          platforms: matched.platforms?.length ? matched.platforms : n.data.platforms,
+          selectedPlatform: matched.selectedPlatform ?? n.data.selectedPlatform ?? null,
+          developer: matched.developer ?? n.data.developer,
+          developers: matched.developers?.length ? matched.developers : n.data.developers,
+          publishers: matched.publishers?.length ? matched.publishers : n.data.publishers,
+          hoursPlayed: matched.hoursPlayed ?? n.data.hoursPlayed,
+          estimatedPlaytimeHours: matched.estimatedPlaytimeHours ?? n.data.estimatedPlaytimeHours ?? null,
+          completionPercent: matched.completionPercent ?? n.data.completionPercent,
+          gameFranchiseId: matched.gameFranchiseId ?? n.data.gameFranchiseId ?? null,
+          gameFranchiseName: matched.gameFranchiseName ?? n.data.gameFranchiseName ?? null,
+          gameCollectionId: matched.gameCollectionId ?? n.data.gameCollectionId ?? null,
+          gameCollectionName: matched.gameCollectionName ?? n.data.gameCollectionName ?? null,
               status: sInfo.status,
               rating: matched.rating ?? n.data.rating,
               communityRating: matched.communityRating ?? n.data.communityRating,
@@ -404,6 +417,19 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           mediaId: matched.id,
           tmdbId: n.data.tmdbId ?? matched.tmdbId ?? null,
           imdbId: n.data.imdbId ?? matched.imdbId ?? null,
+          igdbId: n.data.igdbId ?? matched.igdbId ?? null,
+          platforms: matched.platforms?.length ? matched.platforms : n.data.platforms,
+          selectedPlatform: matched.selectedPlatform ?? n.data.selectedPlatform ?? null,
+          developer: matched.developer ?? n.data.developer,
+          developers: matched.developers?.length ? matched.developers : n.data.developers,
+          publishers: matched.publishers?.length ? matched.publishers : n.data.publishers,
+          hoursPlayed: matched.hoursPlayed ?? n.data.hoursPlayed,
+          estimatedPlaytimeHours: matched.estimatedPlaytimeHours ?? n.data.estimatedPlaytimeHours ?? null,
+          completionPercent: matched.completionPercent ?? n.data.completionPercent,
+          gameFranchiseId: matched.gameFranchiseId ?? n.data.gameFranchiseId ?? null,
+          gameFranchiseName: matched.gameFranchiseName ?? n.data.gameFranchiseName ?? null,
+          gameCollectionId: matched.gameCollectionId ?? n.data.gameCollectionId ?? null,
+          gameCollectionName: matched.gameCollectionName ?? n.data.gameCollectionName ?? null,
           status: matched.status,
           rating: matched.rating ?? n.data.rating,
           communityRating: matched.communityRating ?? n.data.communityRating,
@@ -756,7 +782,22 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
     (nodeData: CanvasNodeData) => {
       const matched = findLibraryMatchForNodeData(nodeData);
       if (matched) {
-        onInspectMedia(matched);
+        onInspectMedia({
+          ...matched,
+          igdbId: matched.igdbId ?? nodeData.igdbId ?? undefined,
+          platforms: matched.platforms?.length ? matched.platforms : nodeData.platforms,
+          selectedPlatform: matched.selectedPlatform ?? nodeData.selectedPlatform ?? undefined,
+          developer: matched.developer ?? nodeData.developer ?? undefined,
+          developers: matched.developers?.length ? matched.developers : nodeData.developers,
+          publishers: matched.publishers?.length ? matched.publishers : nodeData.publishers,
+          hoursPlayed: matched.hoursPlayed ?? nodeData.hoursPlayed ?? undefined,
+          estimatedPlaytimeHours: matched.estimatedPlaytimeHours ?? nodeData.estimatedPlaytimeHours ?? undefined,
+          completionPercent: matched.completionPercent ?? nodeData.completionPercent ?? undefined,
+          gameFranchiseId: matched.gameFranchiseId ?? nodeData.gameFranchiseId ?? undefined,
+          gameFranchiseName: matched.gameFranchiseName ?? nodeData.gameFranchiseName ?? undefined,
+          gameCollectionId: matched.gameCollectionId ?? nodeData.gameCollectionId ?? undefined,
+          gameCollectionName: matched.gameCollectionName ?? nodeData.gameCollectionName ?? undefined
+        });
       } else {
         // Construct temporary media item so user can inspect or add to library
         const tempMedia: MediaItem = {
@@ -773,6 +814,19 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           externalId: nodeData.externalId,
           tmdbId: nodeData.tmdbId ?? (nodeData.source === 'tmdb' ? nodeData.externalId : undefined),
           imdbId: nodeData.imdbId ?? undefined,
+          igdbId: nodeData.igdbId ?? undefined,
+          platforms: nodeData.platforms,
+          selectedPlatform: nodeData.selectedPlatform ?? undefined,
+          developer: nodeData.developer,
+          developers: nodeData.developers,
+          publishers: nodeData.publishers,
+          hoursPlayed: nodeData.hoursPlayed,
+          estimatedPlaytimeHours: nodeData.estimatedPlaytimeHours ?? undefined,
+          completionPercent: nodeData.completionPercent,
+          gameFranchiseId: nodeData.gameFranchiseId ?? undefined,
+          gameFranchiseName: nodeData.gameFranchiseName ?? undefined,
+          gameCollectionId: nodeData.gameCollectionId ?? undefined,
+          gameCollectionName: nodeData.gameCollectionName ?? undefined,
           collectionId: nodeData.collectionId,
           collectionName: nodeData.collectionName,
           totalEpisodes: nodeData.totalEpisodes || 1,
@@ -1031,7 +1085,24 @@ export const FranchiseCanvasView: React.FC<FranchiseCanvasViewProps> = ({
           watchedEpisodesCount: item.watchedEpisodesCount || 0,
           overview: item.overview || '',
           collectionId: item.collectionId,
-          collectionName: item.collectionName
+          collectionName: item.collectionName,
+          ...(item.type === 'game'
+            ? {
+                igdbId: item.igdbId ?? item.externalId ?? null,
+                platforms: item.platforms,
+                selectedPlatform: item.selectedPlatform ?? null,
+                developer: item.developer,
+                developers: item.developers,
+                publishers: item.publishers,
+                hoursPlayed: item.hoursPlayed ?? 0,
+                estimatedPlaytimeHours: item.estimatedPlaytimeHours ?? null,
+                completionPercent: item.completionPercent ?? 0,
+                gameFranchiseId: item.gameFranchiseId ?? null,
+                gameFranchiseName: item.gameFranchiseName ?? null,
+                gameCollectionId: item.gameCollectionId ?? null,
+                gameCollectionName: item.gameCollectionName ?? null
+              }
+            : {})
         }
       };
 

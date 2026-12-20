@@ -6,9 +6,17 @@ import {
   Layers,
   Sparkles,
   Plus,
-  Loader2
+  Loader2,
+  Gamepad2
 } from 'lucide-react';
-import { searchMedia, searchTMDBCollections, fetchTMDBCollection, collectionToCanvasGraph } from '../../services/api';
+import {
+  searchMedia,
+  searchTMDBCollections,
+  fetchTMDBCollection,
+  collectionToCanvasGraph,
+  fetchIGDBFranchise,
+  igdbFranchiseToCanvasGraph
+} from '../../services/api';
 import type {
   MediaItem,
   MediaSearchResult,
@@ -48,8 +56,11 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
 
   // Tab 2: Provider Search
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchScope, setSearchScope] = useState<'standard' | 'game'>('standard');
   const [searchResults, setSearchResults] = useState<MediaSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [importingSeriesId, setImportingSeriesId] = useState<string | number | null>(null);
 
   // Tab 3: TMDB Franchise / Collections
   const [collectionQuery, setCollectionQuery] = useState('');
@@ -65,6 +76,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
 
   // Search Debounce for Provider Search
   useEffect(() => {
+    setSearchError(null);
     if (!isOpen || activeTab !== 'search' || !searchQuery.trim()) {
       setSearchResults([]);
       return;
@@ -72,16 +84,21 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
     const timer = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const results = await searchMedia(searchQuery.trim());
+        const results = await searchMedia(searchQuery.trim(), {
+          typeFilter: searchScope === 'game' ? 'game' : 'all',
+          includeGames: false
+        });
         setSearchResults(results);
       } catch (err) {
         console.error(err);
+        setSearchResults([]);
+        setSearchError(err instanceof Error ? err.message : String(err));
       } finally {
         setIsSearching(false);
       }
     }, 350);
     return () => clearTimeout(timer);
-  }, [isOpen, searchQuery, activeTab]);
+  }, [isOpen, searchQuery, activeTab, searchScope]);
 
   // Search Debounce for TMDB Collections
   useEffect(() => {
@@ -124,9 +141,37 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
     onClose();
   };
 
-  const filteredLibrary = libraryItems.filter(item =>
-    (item.title || '').toLowerCase().includes(libraryFilter.toLowerCase())
-  );
+  const handleImportGameSeries = async (res: MediaSearchResult) => {
+    const groupId = res.gameFranchiseId ?? res.gameCollectionId;
+    if (groupId == null) return;
+    const kind: 'franchise' | 'collection' = res.gameFranchiseId != null ? 'franchise' : 'collection';
+    setImportingSeriesId(groupId);
+    setSearchError(null);
+    try {
+      const detail = await fetchIGDBFranchise(groupId, kind);
+      if (detail && detail.games.length > 0) {
+        const { nodes, edges } = igdbFranchiseToCanvasGraph(detail, libraryItems);
+        onImportCollection(nodes, edges);
+        onClose();
+      } else {
+        setSearchError('No games were found for this IGDB series.');
+      }
+    } catch (err) {
+      setSearchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setImportingSeriesId(null);
+    }
+  };
+
+  const filteredLibrary = libraryItems.filter(item => {
+    const q = libraryFilter.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (item.title || '').toLowerCase().includes(q) ||
+      (item.selectedPlatform || '').toLowerCase().includes(q) ||
+      (item.developer || '').toLowerCase().includes(q)
+    );
+  });
 
   return (
     <ModalDialog
@@ -366,6 +411,8 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                         <div className="w-9 h-12 rounded bg-[var(--bg-primary)] overflow-hidden shrink-0">
                           {item.posterUrl ? (
                             <img src={item.posterUrl} alt={item.title} className="w-full h-full object-cover" />
+                          ) : item.type === 'game' ? (
+                            <Gamepad2 className="w-4 h-4 m-auto text-violet-400" />
                           ) : (
                             <Film className="w-4 h-4 m-auto text-[var(--text-tertiary)]" />
                           )}
@@ -403,14 +450,40 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
           {/* TAB 3: Provider Search */}
           {activeTab === 'search' && (
             <div>
+              <div className="flex items-center gap-1.5 mb-3">
+                <button
+                  type="button"
+                  onClick={() => setSearchScope('standard')}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                    searchScope === 'standard'
+                      ? 'bg-[var(--accent)]/15 text-[var(--accent-text)] border-[var(--accent)]/40'
+                      : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  Movies / TV / Books
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSearchScope('game')}
+                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                    searchScope === 'game'
+                      ? 'bg-violet-500/20 text-violet-300 border-violet-500/40'
+                      : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Gamepad2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Games (IGDB)</span>
+                </button>
+              </div>
+
               <div className="relative mb-4">
                 <Search className="w-4 h-4 absolute left-3.5 top-3 text-[var(--text-secondary)]" aria-hidden="true" />
                 <input
                   type="text"
-                  aria-label="Search TMDB, TVMaze, or Open Library"
+                  aria-label={searchScope === 'game' ? 'Search IGDB video games' : 'Search TMDB, TVMaze, or Open Library'}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search TMDB, TVMaze or Open Library..."
+                  placeholder={searchScope === 'game' ? 'Search games on IGDB (e.g. Elden Ring, Witcher)...' : 'Search TMDB, TVMaze or Open Library...'}
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] focus:border-[var(--accent)] text-xs text-[var(--text-primary)] transition-all"
                 />
                 {isSearching && (
@@ -418,56 +491,110 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                 )}
               </div>
 
+              {searchError && (
+                <div className="mb-3 p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+                  {searchError}
+                </div>
+              )}
+
               {searchResults.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
-                  {searchResults.map((res) => (
-                    <div
-                      key={`${res.source}_${res.externalId}`}
-                      className="flex items-center justify-between p-2.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] text-xs"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-12 rounded bg-[var(--bg-primary)] overflow-hidden shrink-0">
-                          {res.posterUrl ? (
-                            <img src={res.posterUrl} alt={res.title} className="w-full h-full object-cover" />
-                          ) : (
-                            <Film className="w-4 h-4 m-auto text-[var(--text-tertiary)]" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="font-bold text-[var(--text-primary)] truncate text-xs">{res.title}</h4>
-                          <span className="text-[10px] text-[var(--text-secondary)] uppercase">
-                            {res.type} • {res.year || 'N/A'}
-                          </span>
-                        </div>
-                      </div>
+                  {searchResults.map((res) => {
+                    const isGame = res.type === 'game';
+                    const seriesGroupId = res.gameFranchiseId ?? res.gameCollectionId;
+                    const isImportingThis = importingSeriesId != null && seriesGroupId === importingSeriesId;
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onAddMediaNode(
-                            {
-                              title: res.title,
-                              year: res.year,
-                              releaseDate: res.releaseDate,
-                              type: res.type,
-                              posterUrl: res.posterUrl,
-                              backdropUrl: res.backdropUrl,
-                              overview: res.overview,
-                              communityRating: res.communityRating,
-                              source: res.source,
-                              externalId: res.externalId
-                            },
-                            { source: res.source, externalId: res.externalId }
-                          );
-                          onClose();
-                        }}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] shrink-0 transition-all active:scale-95 shadow-xs"
+                    return (
+                      <div
+                        key={`${res.source}_${res.externalId}`}
+                        className="flex flex-col gap-2 p-2.5 rounded-xl bg-[var(--bg-tertiary)] border border-[var(--border-light)] text-xs"
                       >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Add</span>
-                      </button>
-                    </div>
-                  ))}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-12 rounded bg-[var(--bg-primary)] overflow-hidden shrink-0 flex items-center justify-center">
+                              {res.posterUrl ? (
+                                <img src={res.posterUrl} alt={res.title} className="w-full h-full object-cover" />
+                              ) : isGame ? (
+                                <Gamepad2 className="w-4 h-4 text-violet-400" />
+                              ) : (
+                                <Film className="w-4 h-4 text-[var(--text-tertiary)]" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <h4 className="font-bold text-[var(--text-primary)] truncate text-xs">{res.title}</h4>
+                              <span className="text-[10px] text-[var(--text-secondary)] uppercase block truncate">
+                                {res.type} • {res.year || 'N/A'}
+                              </span>
+                              {isGame && (res.developer || res.platforms?.[0]) && (
+                                <span className="text-[10px] text-[var(--text-tertiary)] block truncate">
+                                  {res.developer || res.platforms?.[0]}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onAddMediaNode(
+                                {
+                                  title: res.title,
+                                  year: res.year,
+                                  releaseDate: res.releaseDate,
+                                  type: res.type,
+                                  posterUrl: res.posterUrl,
+                                  backdropUrl: res.backdropUrl,
+                                  overview: res.overview,
+                                  communityRating: res.communityRating,
+                                  source: res.source,
+                                  externalId: res.externalId,
+                                  ...(isGame
+                                    ? {
+                                        igdbId: res.igdbId ?? res.externalId,
+                                        platforms: res.platforms,
+                                        selectedPlatform: res.platforms?.length === 1 ? res.platforms[0] : null,
+                                        developer: res.developer,
+                                        developers: res.developers,
+                                        publishers: res.publishers,
+                                        estimatedPlaytimeHours: res.estimatedPlaytimeHours,
+                                        gameFranchiseId: res.gameFranchiseId,
+                                        gameFranchiseName: res.gameFranchiseName,
+                                        gameCollectionId: res.gameCollectionId,
+                                        gameCollectionName: res.gameCollectionName
+                                      }
+                                    : {})
+                                },
+                                { source: res.source, externalId: res.externalId }
+                              );
+                              onClose();
+                            }}
+                            className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] shrink-0 transition-all active:scale-95 shadow-xs cursor-pointer"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Add</span>
+                          </button>
+                        </div>
+
+                        {isGame && seriesGroupId != null && (
+                          <button
+                            type="button"
+                            disabled={isImportingThis}
+                            onClick={() => handleImportGameSeries(res)}
+                            className="flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 text-violet-300 border border-violet-500/30 text-[10px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+                          >
+                            {isImportingThis ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Sparkles className="w-3 h-3" />
+                            )}
+                            <span>
+                              Import Series{res.gameFranchiseName || res.gameCollectionName ? `: ${res.gameFranchiseName || res.gameCollectionName}` : ''}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               ) : searchQuery.trim() ? (
                 <div className="py-12 text-center text-xs text-[var(--text-secondary)]">
@@ -475,7 +602,9 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                 </div>
               ) : (
                 <div className="py-10 text-center text-xs text-[var(--text-secondary)]">
-                  Search any movie, show, or book to drop it directly onto the franchise canvas.
+                  {searchScope === 'game'
+                    ? 'Search IGDB to add a game or import its entire franchise series onto your canvas.'
+                    : 'Search any movie, show, or book to drop it directly onto the franchise canvas.'}
                 </div>
               )}
             </div>

@@ -44,6 +44,19 @@ export interface CanvasNodeData {
   externalId?: string | number;            // TMDB or TVMaze ID
   tmdbId?: string | number | null;         // Explicit TMDB ID (paired with `type` to prevent movie/TV collisions)
   imdbId?: string | null;                  // Explicit IMDb ID (e.g. 'tt6263850')
+  igdbId?: number | string | null;         // Explicit IGDB ID for games (Issue #77)
+  platforms?: string[];                    // Available game platforms
+  selectedPlatform?: string | null;        // User's selected platform for playing
+  developer?: string;                      // Primary game developer
+  developers?: string[];                   // Game developers array
+  publishers?: string[];                   // Game publishers array
+  hoursPlayed?: number;                    // User's hours played
+  estimatedPlaytimeHours?: number | null;  // Estimated normal playthrough hours
+  completionPercent?: number;              // User's completion percentage (0 - 100)
+  gameFranchiseId?: number | string | null;// IGDB Franchise ID
+  gameFranchiseName?: string | null;       // IGDB Franchise Name
+  gameCollectionId?: number | string | null;// IGDB Collection / Series ID
+  gameCollectionName?: string | null;      // IGDB Collection / Series Name
   universes?: string[];                    // Universe/franchise memberships for crossover bridge nodes
   isCrossover?: boolean;                   // True when node bridges 2+ franchises/universes
   totalEpisodes?: number;                  // Episode count for shows

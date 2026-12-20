@@ -327,6 +327,13 @@ export function getCanonicalMediaKeys(node: CanvasNode): string[] {
     keys.push(`imdb:${data.imdbId.trim().toLowerCase()}${seasonSuffix}`);
   }
 
+  if (mediaType === 'game') {
+    const rawIgdbId = data.igdbId ?? (data.source === 'igdb' ? data.externalId : null);
+    if (rawIgdbId !== null && rawIgdbId !== undefined && String(rawIgdbId).trim()) {
+      keys.push(`igdb:game:${String(rawIgdbId).trim()}`);
+    }
+  }
+
   const normTitle = (data.title || '').trim().toLowerCase();
   if (normTitle) {
     const yearStr = normalizeYearValue(data.year, data.releaseDate);
@@ -349,6 +356,12 @@ function collectUniverseTags(
   }
   if (typeof data?.collectionName === 'string' && data.collectionName.trim()) {
     tags.add(data.collectionName.trim());
+  }
+  if (typeof data?.gameFranchiseName === 'string' && data.gameFranchiseName.trim()) {
+    tags.add(data.gameFranchiseName.trim());
+  }
+  if (typeof data?.gameCollectionName === 'string' && data.gameCollectionName.trim()) {
+    tags.add(data.gameCollectionName.trim());
   }
   if (tags.size === 0 && fallbackUniverseName && fallbackUniverseName.trim()) {
     tags.add(fallbackUniverseName.trim());

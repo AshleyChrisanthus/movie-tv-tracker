@@ -2586,6 +2586,107 @@ export function collectionToCanvasGraph(
 }
 
 /**
+ * Convert an IGDB franchise or collection into positioned Franchise Canvas nodes and sequential release edges.
+ */
+export function igdbFranchiseToCanvasGraph(
+  franchise: IGDBFranchiseDetail,
+  existingLibrary: MediaItem[] = [],
+  startPos: { x: number; y: number } = { x: 80, y: 120 }
+): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
+  const nodes: CanvasNode[] = [];
+  const edges: CanvasEdge[] = [];
+
+  const games = [...(franchise.games || [])].sort((a, b) => {
+    if (!a.releaseDate) return 1;
+    if (!b.releaseDate) return -1;
+    return a.releaseDate.localeCompare(b.releaseDate);
+  });
+
+  const nodeWidth = 240;
+  const nodeGapX = 100;
+  const nodeGapY = 140;
+
+  games.forEach((game, index) => {
+    const rawIgdbId = game.igdbId ?? game.externalId;
+    const nodeId = `node_game_${rawIgdbId}_${Date.now()}_${index}`;
+
+    const matched = existingLibrary.find(m => {
+      if (m.type !== 'game') return false;
+      const mIgdbId = m.igdbId ?? (m.source === 'igdb' ? m.externalId : null);
+      if (mIgdbId != null && rawIgdbId != null && String(mIgdbId) === String(rawIgdbId)) {
+        return true;
+      }
+      return Boolean(
+        m.title &&
+          game.title &&
+          m.title.trim().toLowerCase() === game.title.trim().toLowerCase()
+      );
+    });
+
+    const col = index % 4;
+    const row = Math.floor(index / 4);
+    const x = startPos.x + col * (nodeWidth + nodeGapX);
+    const y = startPos.y + row * (300 + nodeGapY);
+
+    const platforms = game.platforms?.length ? game.platforms : matched?.platforms;
+    const selectedPlatform =
+      matched?.selectedPlatform ?? (game.platforms?.length === 1 ? game.platforms[0] : null);
+
+    nodes.push({
+      id: nodeId,
+      type: 'mediaNode',
+      position: { x, y },
+      data: {
+        mediaId: matched?.id,
+        title: game.title,
+        year: game.year !== 'N/A' ? game.year : (matched?.year ?? 'N/A'),
+        releaseDate: game.releaseDate || matched?.releaseDate || '',
+        type: 'game',
+        posterUrl: game.posterUrl || matched?.posterUrl || null,
+        backdropUrl: game.backdropUrl || matched?.backdropUrl || null,
+        status: matched?.status ?? 'plan_to_watch',
+        rating: matched?.rating ?? null,
+        communityRating: matched?.communityRating ?? game.communityRating ?? null,
+        source: 'igdb',
+        externalId: game.externalId,
+        igdbId: rawIgdbId,
+        totalEpisodes: 1,
+        watchedEpisodesCount: matched ? (matched.status === 'completed' ? 1 : 0) : 0,
+        overview: game.overview || matched?.overview || '',
+        platforms,
+        selectedPlatform,
+        developer: matched?.developer || game.developer,
+        developers: matched?.developers?.length ? matched.developers : game.developers,
+        publishers: matched?.publishers?.length ? matched.publishers : game.publishers,
+        hoursPlayed: matched?.hoursPlayed ?? 0,
+        estimatedPlaytimeHours: matched?.estimatedPlaytimeHours ?? game.estimatedPlaytimeHours ?? null,
+        completionPercent: matched?.completionPercent ?? 0,
+        gameFranchiseId: franchise.kind === 'franchise' ? franchise.id : (game.gameFranchiseId ?? matched?.gameFranchiseId ?? null),
+        gameFranchiseName: franchise.kind === 'franchise' ? franchise.name : (game.gameFranchiseName ?? matched?.gameFranchiseName ?? null),
+        gameCollectionId: franchise.kind === 'collection' ? franchise.id : (game.gameCollectionId ?? matched?.gameCollectionId ?? null),
+        gameCollectionName: franchise.kind === 'collection' ? franchise.name : (game.gameCollectionName ?? matched?.gameCollectionName ?? null),
+        collectionName: franchise.name,
+        universes: [franchise.name]
+      }
+    });
+
+    if (index > 0) {
+      const prevNodeId = nodes[index - 1].id;
+      edges.push({
+        id: `edge_${prevNodeId}_to_${nodeId}`,
+        source: prevNodeId,
+        target: nodeId,
+        relationType: 'release',
+        label: 'Release Order',
+        animated: false
+      });
+    }
+  });
+
+  return { nodes, edges };
+}
+
+/**
  * Smart Sync: Check TVMaze/TMDB for newly dropped seasons or updated episode titles,
  * and merge them into IndexedDB while strictly preserving all existing watch progress and notes.
  */

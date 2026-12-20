@@ -47,6 +47,7 @@ const testFiles = [
   'path:/tier1-features/runtimes-remaining-certifications.test.js',
   'path:/tier1-features/semantic-media-cards.test.js',
   'path:/tier1-features/wcag-accessibility.test.js',
+  'path:/tier1-features/igdb-games-provider.test.js',
 
   // Tier 2: Boundary & Corner Cases
   'path:/tier2-boundary/empty-and-edge-items.test.js',

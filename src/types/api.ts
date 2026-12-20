@@ -37,6 +37,16 @@ export interface MediaSearchResult {
   tmdbId?: string | number | null;
   tvmazeId?: string | number | null;
   thetvdbId?: string | number | null;
+  igdbId?: number | string | null;
+  platforms?: string[];
+  developer?: string;
+  developers?: string[];
+  publishers?: string[];
+  estimatedPlaytimeHours?: number | null;
+  gameFranchiseId?: number | string | null;
+  gameFranchiseName?: string | null;
+  gameCollectionId?: number | string | null;
+  gameCollectionName?: string | null;
 }
 
 /**
@@ -112,6 +122,7 @@ export interface TMDBMovie {
   popularity?: number;
   genre_ids?: number[];
   runtime?: number | null;
+  production_companies?: Array<{ id?: number; name: string; origin_country?: string }>;
   media_type?: 'movie';
 }
 
@@ -135,6 +146,8 @@ export interface TMDBTV {
   seasons?: TMDBSeasonOverview[];
   media_type?: 'tv';
   episode_run_time?: number[];
+  production_companies?: Array<{ id?: number; name: string; origin_country?: string }>;
+  networks?: Array<{ id?: number; name: string; origin_country?: string }>;
   content_ratings?: {
     results?: Array<{
       iso_3166_1?: string;
@@ -312,5 +325,85 @@ export interface FranchiseCollectionCache {
   backdrop_path?: string | null;
   parts: TMDBCollectionPart[];
   updatedAt: string;
+}
+
+/**
+ * Raw IGDB image asset reference.
+ */
+export interface IGDBImageRef {
+  id?: number;
+  image_id?: string;
+}
+
+/**
+ * Raw IGDB API v4 game response object.
+ */
+export interface IGDBGame {
+  id: number;
+  name: string;
+  summary?: string;
+  storyline?: string;
+  first_release_date?: number;
+  total_rating?: number;
+  total_rating_count?: number;
+  aggregated_rating?: number;
+  aggregated_rating_count?: number;
+  rating?: number;
+  rating_count?: number;
+  hypes?: number;
+  cover?: IGDBImageRef | null;
+  artworks?: IGDBImageRef[];
+  screenshots?: IGDBImageRef[];
+  genres?: Array<{ id?: number; name?: string }>;
+  platforms?: Array<{ id?: number; name?: string; abbreviation?: string }>;
+  involved_companies?: Array<{
+    id?: number;
+    developer?: boolean;
+    publisher?: boolean;
+    company?: { id?: number; name?: string };
+  }>;
+  franchises?: Array<{ id?: number; name?: string }>;
+  collections?: Array<{ id?: number; name?: string }>;
+}
+
+/**
+ * Raw IGDB API v4 /game_time_to_beats record (durations in seconds).
+ */
+export interface IGDBTimeToBeat {
+  id?: number;
+  game_id?: number;
+  hastily?: number;
+  normally?: number;
+  completely?: number;
+  count?: number;
+}
+
+/**
+ * Normalized IGDB franchise or collection detail response.
+ */
+export interface IGDBFranchiseDetail {
+  id: number;
+  name: string;
+  kind: 'franchise' | 'collection';
+  games: MediaSearchResult[];
+}
+
+/**
+ * Resolved IGDB proxy configuration for browser client calls.
+ */
+export interface IGDBProxyConfig {
+  proxyUrl: string;
+  proxyKey: string;
+  source: 'settings' | 'cloud_sync' | 'env' | 'sync_env' | 'none';
+}
+
+/**
+ * Response from GET /api/igdb/health on the Cloudflare Worker.
+ */
+export interface IGDBHealthResponse {
+  ok: boolean;
+  provider: 'igdb';
+  configured: boolean;
+  tokenSource?: 'memory' | 'kv' | 'fresh';
 }
 

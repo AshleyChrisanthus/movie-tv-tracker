@@ -7,6 +7,7 @@
  */
 
 import { getSetting, getEpisodesForMedia, saveMediaItem, touchMediaSyncedAt, getFranchiseCollection, saveFranchiseCollection } from '../db/index';
+import { DEFAULT_CLOUDFLARE_WORKER_URL } from './cloudSync/backend';
 import { parseAudioDuration, extractNarrator } from '../utils/audioDuration';
 import { getEffectiveStreamingRegion, parseTMDBReleaseDates, parseTMDBWatchProviders } from '../utils/region';
 import type {
@@ -38,13 +39,357 @@ import type {
   BookEdition,
   BookSearchProvider,
   AudiobookSearchProvider,
-  FallbackNotice
+  FallbackNotice,
+  IGDBGame,
+  IGDBTimeToBeat,
+  IGDBFranchiseDetail,
+  IGDBProxyConfig,
+  IGDBHealthResponse
 } from '../types';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 const TVMAZE_BASE_URL = 'https://api.tvmaze.com';
 const OPENLIBRARY_BASE_URL = 'https://openlibrary.org';
+const IGDB_IMAGE_BASE = 'https://images.igdb.com/igdb/image/upload';
+const CLOUD_SYNC_CONFIG_STORAGE_KEY = 'bingelog_sync_config_v1';
+
+export const IGDB_PROXY_URL_SETTING_KEY = 'igdb_proxy_url';
+export const IGDB_PROXY_KEY_SETTING_KEY = 'igdb_proxy_key';
+
+function normalizeBaseUrl(raw?: string | null): string {
+  return String(raw || '').trim().replace(/\/+$/, '');
+}
+
+function readEnvVar(name: 'VITE_IGDB_PROXY_URL' | 'VITE_IGDB_PROXY_KEY'): string {
+  const fromVite = typeof import.meta !== 'undefined' ? import.meta.env?.[name] : undefined;
+  if (fromVite) return String(fromVite).trim();
+  const fromNode = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[name];
+  return fromNode ? String(fromNode).trim() : '';
+}
+
+/**
+ * Resolve the active IGDB Cloudflare Worker proxy URL and optional shared key.
+ * Precedence:
+ * 1. Explicit Settings override (`igdb_proxy_url` in IndexedDB)
+ * 2. Cloud Sync custom Worker endpoint (`bingelog_sync_config_v1` in localStorage)
+ * 3. `VITE_IGDB_PROXY_URL` env var
+ * 4. `DEFAULT_CLOUDFLARE_WORKER_URL` (`VITE_SYNC_WORKER_URL`)
+ */
+export async function getIgdbProxyConfig(): Promise<IGDBProxyConfig> {
+  const savedProxyUrl = normalizeBaseUrl(await getSetting<string>(IGDB_PROXY_URL_SETTING_KEY));
+  const savedProxyKey = String((await getSetting<string>(IGDB_PROXY_KEY_SETTING_KEY)) || '').trim();
+  const envProxyKey = readEnvVar('VITE_IGDB_PROXY_KEY');
+  const proxyKey = savedProxyKey || envProxyKey;
+
+  if (savedProxyUrl) {
+    return { proxyUrl: savedProxyUrl, proxyKey, source: 'settings' };
+  }
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const rawSync = localStorage.getItem(CLOUD_SYNC_CONFIG_STORAGE_KEY);
+      if (rawSync) {
+        const parsed = JSON.parse(rawSync) as { provider?: string; customEndpoint?: string };
+        const customEndpoint = normalizeBaseUrl(parsed?.customEndpoint);
+        if (parsed?.provider === 'custom' && customEndpoint) {
+          return { proxyUrl: customEndpoint, proxyKey, source: 'cloud_sync' };
+        }
+      }
+    }
+  } catch {
+    // ignore malformed localStorage config
+  }
+
+  const envProxyUrl = normalizeBaseUrl(readEnvVar('VITE_IGDB_PROXY_URL'));
+  if (envProxyUrl) {
+    return { proxyUrl: envProxyUrl, proxyKey, source: 'env' };
+  }
+
+  const syncEnvUrl = normalizeBaseUrl(DEFAULT_CLOUDFLARE_WORKER_URL);
+  if (syncEnvUrl) {
+    return { proxyUrl: syncEnvUrl, proxyKey, source: 'sync_env' };
+  }
+
+  return { proxyUrl: '', proxyKey, source: 'none' };
+}
+
+function buildIgdbProxyHeaders(proxyKey?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    Accept: 'application/json'
+  };
+  if (proxyKey && proxyKey.trim()) {
+    headers['X-Proxy-Key'] = proxyKey.trim();
+  }
+  return headers;
+}
+
+/**
+ * Construct an IGDB CDN image URL from an `image_id` and IGDB size token.
+ */
+export function buildIgdbImageUrl(imageId?: string | null, size: string = 'cover_big_2x'): string | null {
+  const trimmed = String(imageId || '').trim();
+  if (!trimmed) return null;
+  return `${IGDB_IMAGE_BASE}/t_${size}/${trimmed}.jpg`;
+}
+
+/**
+ * Normalize a raw IGDB v4 game object (and optional time-to-beat record) into MediaSearchResult.
+ */
+export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | null): MediaSearchResult {
+  let releaseDate = '';
+  let year: number | string = 'N/A';
+  if (typeof raw.first_release_date === 'number' && Number.isFinite(raw.first_release_date)) {
+    const dt = new Date(raw.first_release_date * 1000);
+    if (!Number.isNaN(dt.getTime())) {
+      releaseDate = dt.toISOString().slice(0, 10);
+      year = dt.getUTCFullYear();
+    }
+  }
+
+  let communityRating: number | null = null;
+  let communityRatingCount: number | null = null;
+  if (typeof raw.total_rating === 'number' && Number.isFinite(raw.total_rating)) {
+    communityRating = Math.round((raw.total_rating / 10) * 10) / 10;
+    communityRatingCount = typeof raw.total_rating_count === 'number' ? raw.total_rating_count : null;
+  } else if (typeof raw.aggregated_rating === 'number' && Number.isFinite(raw.aggregated_rating)) {
+    communityRating = Math.round((raw.aggregated_rating / 10) * 10) / 10;
+    communityRatingCount = typeof raw.aggregated_rating_count === 'number' ? raw.aggregated_rating_count : null;
+  } else if (typeof raw.rating === 'number' && Number.isFinite(raw.rating)) {
+    communityRating = Math.round((raw.rating / 10) * 10) / 10;
+    communityRatingCount = typeof raw.rating_count === 'number' ? raw.rating_count : null;
+  }
+
+  const posterUrl =
+    buildIgdbImageUrl(raw.cover?.image_id, 'cover_big_2x') ||
+    buildIgdbImageUrl(raw.artworks?.[0]?.image_id, 'cover_big_2x') ||
+    buildIgdbImageUrl(raw.screenshots?.[0]?.image_id, 'screenshot_big');
+
+  const backdropUrl =
+    buildIgdbImageUrl(raw.artworks?.[0]?.image_id, '1080p') ||
+    buildIgdbImageUrl(raw.screenshots?.[0]?.image_id, 'screenshot_big');
+
+  const genres = Array.from(
+    new Set(
+      (raw.genres || [])
+        .map(g => (g?.name || '').trim())
+        .filter(Boolean)
+    )
+  );
+
+  const platforms = Array.from(
+    new Set(
+      (raw.platforms || [])
+        .map(p => (p?.name || p?.abbreviation || '').trim())
+        .filter(Boolean)
+    )
+  );
+
+  const developers = Array.from(
+    new Set(
+      (raw.involved_companies || [])
+        .filter(ic => ic?.developer && ic.company?.name)
+        .map(ic => String(ic.company!.name).trim())
+        .filter(Boolean)
+    )
+  );
+
+  const publishers = Array.from(
+    new Set(
+      (raw.involved_companies || [])
+        .filter(ic => ic?.publisher && ic.company?.name)
+        .map(ic => String(ic.company!.name).trim())
+        .filter(Boolean)
+    )
+  );
+
+  const primaryFranchise = raw.franchises?.[0];
+  const primaryCollection = raw.collections?.[0];
+
+  const ttbSeconds =
+    typeof timeToBeat?.normally === 'number' && timeToBeat.normally > 0
+      ? timeToBeat.normally
+      : typeof timeToBeat?.hastily === 'number' && timeToBeat.hastily > 0
+        ? timeToBeat.hastily
+        : null;
+  const estimatedPlaytimeHours =
+    ttbSeconds != null ? Math.round((ttbSeconds / 3600) * 10) / 10 : null;
+
+  return {
+    externalId: raw.id,
+    igdbId: raw.id,
+    source: 'igdb',
+    type: 'game',
+    title: raw.name || 'Untitled Game',
+    year,
+    releaseDate,
+    overview: raw.summary || raw.storyline || '',
+    rating: null,
+    communityRating,
+    communityRatingCount,
+    posterUrl,
+    backdropUrl,
+    popularity: typeof raw.hypes === 'number' ? raw.hypes : undefined,
+    genres: genres.length > 0 ? genres : undefined,
+    platforms: platforms.length > 0 ? platforms : undefined,
+    developer: developers[0] || undefined,
+    developers: developers.length > 0 ? developers : undefined,
+    publisher: publishers[0] || undefined,
+    publishers: publishers.length > 0 ? publishers : undefined,
+    estimatedPlaytimeHours,
+    gameFranchiseId: primaryFranchise?.id ?? null,
+    gameFranchiseName: primaryFranchise?.name ?? null,
+    gameCollectionId: primaryCollection?.id ?? null,
+    gameCollectionName: primaryCollection?.name ?? null
+  };
+}
+
+async function parseProxyErrorMessage(res: Response, fallbackPrefix: string): Promise<string> {
+  try {
+    const json = (await res.json()) as { error?: string };
+    if (json && typeof json.error === 'string' && json.error.trim()) {
+      return json.error.trim();
+    }
+  } catch {
+    // ignore JSON parse errors
+  }
+  return `${fallbackPrefix} (HTTP ${res.status})`;
+}
+
+/**
+ * Verify connectivity and Twitch secret configuration on the IGDB Cloudflare Worker proxy.
+ */
+export async function testIgdbProxyConnection(
+  overrideUrl?: string,
+  overrideKey?: string
+): Promise<IGDBHealthResponse> {
+  const resolved = await getIgdbProxyConfig();
+  const baseUrl = overrideUrl !== undefined ? normalizeBaseUrl(overrideUrl) || resolved.proxyUrl : resolved.proxyUrl;
+  const proxyKey = overrideKey !== undefined ? String(overrideKey).trim() : resolved.proxyKey;
+
+  if (!baseUrl) {
+    throw new Error('Please enter a Cloudflare Worker URL or configure Cloud Sync first.');
+  }
+
+  const res = await fetch(`${baseUrl}/api/igdb/health`, {
+    method: 'GET',
+    headers: buildIgdbProxyHeaders(proxyKey)
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseProxyErrorMessage(res, 'IGDB proxy health check failed'));
+  }
+
+  return (await res.json()) as IGDBHealthResponse;
+}
+
+/**
+ * Search video games via the configured IGDB Cloudflare Worker proxy.
+ */
+export async function searchIGDBGames(query: string, limit: number = 15): Promise<MediaSearchResult[]> {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+
+  const { proxyUrl, proxyKey } = await getIgdbProxyConfig();
+  if (!proxyUrl) {
+    throw new Error(
+      'IGDB proxy is not configured. Add your Cloudflare Worker URL in Settings -> IGDB Games API (or configure Cloud Sync).'
+    );
+  }
+
+  const safeLimit = Math.min(25, Math.max(1, Math.floor(limit)));
+  const url = `${proxyUrl}/api/igdb/search?q=${encodeURIComponent(trimmed)}&limit=${safeLimit}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: buildIgdbProxyHeaders(proxyKey)
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseProxyErrorMessage(res, 'IGDB search failed'));
+  }
+
+  const data = (await res.json()) as { results?: IGDBGame[] };
+  const rows = Array.isArray(data?.results) ? data.results : [];
+  return rows.map(row => normalizeIGDBGame(row));
+}
+
+/**
+ * Fetch detailed game metadata and time-to-beat estimates from the IGDB proxy.
+ */
+export async function fetchIGDBGameDetails(igdbId: string | number): Promise<FullMediaDetailsResponse> {
+  const { proxyUrl, proxyKey } = await getIgdbProxyConfig();
+  if (!proxyUrl) {
+    throw new Error(
+      'IGDB proxy is not configured. Add your Cloudflare Worker URL in Settings -> IGDB Games API (or configure Cloud Sync).'
+    );
+  }
+
+  const url = `${proxyUrl}/api/igdb/game/${encodeURIComponent(String(igdbId))}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: buildIgdbProxyHeaders(proxyKey)
+  });
+
+  if (!res.ok) {
+    throw new Error(await parseProxyErrorMessage(res, 'IGDB game detail request failed'));
+  }
+
+  const data = (await res.json()) as { game?: IGDBGame; timeToBeat?: IGDBTimeToBeat | null };
+  if (!data?.game) {
+    throw new Error('IGDB returned no game data.');
+  }
+
+  const { status: _ignoredStatus, ...gameFields } = normalizeIGDBGame(data.game, data.timeToBeat ?? null);
+  return {
+    media: {
+      ...gameFields,
+      totalSeasons: 0,
+      totalEpisodes: 1,
+      watchedEpisodesCount: 0
+    },
+    episodes: []
+  };
+}
+
+/**
+ * Fetch an IGDB franchise or collection with its games list.
+ */
+export async function fetchIGDBFranchise(
+  id: string | number,
+  kind: 'franchise' | 'collection' = 'franchise'
+): Promise<IGDBFranchiseDetail | null> {
+  const { proxyUrl, proxyKey } = await getIgdbProxyConfig();
+  if (!proxyUrl) {
+    throw new Error(
+      'IGDB proxy is not configured. Add your Cloudflare Worker URL in Settings -> IGDB Games API (or configure Cloud Sync).'
+    );
+  }
+
+  const url = `${proxyUrl}/api/igdb/${kind}/${encodeURIComponent(String(id))}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: buildIgdbProxyHeaders(proxyKey)
+  });
+
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(await parseProxyErrorMessage(res, `IGDB ${kind} request failed`));
+  }
+
+  const data = (await res.json()) as {
+    franchise?: { id: number; name: string; games?: IGDBGame[] };
+    collection?: { id: number; name: string; games?: IGDBGame[] };
+  };
+  const group = kind === 'franchise' ? data?.franchise : data?.collection;
+  if (!group) return null;
+
+  return {
+    id: group.id,
+    name: group.name,
+    kind,
+    games: Array.isArray(group.games) ? group.games.map(g => normalizeIGDBGame(g)) : []
+  };
+}
 
 /**
  * Retrieve TMDB API key from IndexedDB or Vite env.
@@ -59,7 +404,7 @@ export async function getTmdbApiKey(): Promise<string> {
  * Intelligently queries TMDB + Open Library (default) / Google Books or TVMaze + iTunes + Open Library / Google Books.
  */
 export interface SearchMediaOptions {
-  typeFilter?: 'all' | 'movie' | 'tv' | 'book' | 'audiobook';
+  typeFilter?: 'all' | 'movie' | 'tv' | 'book' | 'audiobook' | 'game';
   bookProvider?: BookSearchProvider;
   audiobookProvider?: AudiobookSearchProvider;
   onPartialResults?: (results: MediaSearchResult[]) => void;
@@ -76,6 +421,11 @@ export async function searchMedia(
   const bookProvider = options.bookProvider || 'openlibrary';
   const audiobookProvider = options.audiobookProvider || 'itunes';
   const apiKey = await getTmdbApiKey();
+
+  // If user explicitly chose 'game', query IGDB via Cloudflare Worker proxy
+  if (typeFilter === 'game') {
+    return await searchIGDBGames(trimmed);
+  }
 
   // If user explicitly chose 'audiobook', query selected audiobook provider (Apple Books/iTunes or Open Library)
   if (typeFilter === 'audiobook') {
@@ -150,6 +500,11 @@ export async function searchMedia(
         : searchOpenLibraryBooks(trimmed, 7000)
   ).catch(() => []);
 
+  const igdbConfig = await getIgdbProxyConfig();
+  const gameSearchPromise = igdbConfig.proxyUrl
+    ? searchIGDBGames(trimmed).catch(() => [])
+    : Promise.resolve<MediaSearchResult[]>([]);
+
   // Dispatch video results as soon as available if streaming callback provided
   if (options.onPartialResults) {
     videoSearchPromise.then(videoResults => {
@@ -159,12 +514,13 @@ export async function searchMedia(
     });
   }
 
-  const [videoResults, bookResults] = await Promise.all([
+  const [videoResults, bookResults, gameResults] = await Promise.all([
     videoSearchPromise,
-    bookSearchPromise
+    bookSearchPromise,
+    gameSearchPromise
   ]);
 
-  return [...videoResults, ...bookResults];
+  return [...videoResults, ...bookResults, ...gameResults];
 }
 
 /**
@@ -1355,6 +1711,74 @@ export async function fetchFullMediaDetails(
 ): Promise<FullMediaDetailsResponse> {
   const apiKey = await getTmdbApiKey();
 
+  if (item.source === 'igdb' || item.type === 'game') {
+    const igdbId = item.igdbId ?? (item.source === 'igdb' ? item.externalId : undefined);
+    if (item.source === 'igdb' && igdbId != null && String(igdbId).trim() !== '') {
+      const igdbConfig = await getIgdbProxyConfig();
+      if (igdbConfig.proxyUrl) {
+        try {
+          const fresh = await fetchIGDBGameDetails(igdbId);
+          return {
+            media: {
+              ...fresh.media,
+              ...item,
+              type: 'game',
+              source: 'igdb',
+              igdbId: fresh.media.igdbId ?? igdbId,
+              externalId: item.externalId ?? igdbId,
+              title: fresh.media.title || item.title,
+              year: fresh.media.year !== 'N/A' ? fresh.media.year : item.year,
+              releaseDate: fresh.media.releaseDate || item.releaseDate,
+              overview: fresh.media.overview || item.overview,
+              posterUrl: fresh.media.posterUrl || item.posterUrl,
+              backdropUrl: fresh.media.backdropUrl || item.backdropUrl,
+              genres: fresh.media.genres?.length ? fresh.media.genres : item.genres,
+              platforms: fresh.media.platforms?.length ? fresh.media.platforms : item.platforms,
+              developer: fresh.media.developer || item.developer,
+              developers: fresh.media.developers?.length ? fresh.media.developers : item.developers,
+              publisher: fresh.media.publisher || item.publisher,
+              publishers: fresh.media.publishers?.length ? fresh.media.publishers : item.publishers,
+              communityRating: fresh.media.communityRating ?? item.communityRating ?? null,
+              communityRatingCount: fresh.media.communityRatingCount ?? item.communityRatingCount ?? null,
+              estimatedPlaytimeHours: fresh.media.estimatedPlaytimeHours ?? item.estimatedPlaytimeHours ?? null,
+              gameFranchiseId: fresh.media.gameFranchiseId ?? item.gameFranchiseId ?? null,
+              gameFranchiseName: fresh.media.gameFranchiseName ?? item.gameFranchiseName ?? null,
+              gameCollectionId: fresh.media.gameCollectionId ?? item.gameCollectionId ?? null,
+              gameCollectionName: fresh.media.gameCollectionName ?? item.gameCollectionName ?? null,
+              selectedPlatform: item.selectedPlatform ?? null,
+              hoursPlayed: item.hoursPlayed ?? 0,
+              completionPercent: item.completionPercent ?? (item.status === 'completed' ? 100 : 0),
+              rating: item.rating ?? null,
+              status: item.status,
+              notes: item.notes,
+              totalSeasons: 0,
+              totalEpisodes: 1,
+              watchedEpisodesCount: item.status === 'completed' ? 1 : (item.watchedEpisodesCount ?? 0)
+            },
+            episodes: []
+          };
+        } catch (err) {
+          console.warn('IGDB detail fetch failed, falling back to local game fields:', err);
+        }
+      }
+    }
+
+    return {
+      media: {
+        ...item,
+        type: 'game',
+        source: item.source || 'igdb',
+        totalSeasons: 0,
+        totalEpisodes: 1,
+        watchedEpisodesCount: item.status === 'completed' ? 1 : (item.watchedEpisodesCount ?? 0),
+        selectedPlatform: item.selectedPlatform ?? null,
+        hoursPlayed: item.hoursPlayed ?? 0,
+        completionPercent: item.completionPercent ?? (item.status === 'completed' ? 100 : 0)
+      },
+      episodes: []
+    };
+  }
+
   if (item.source === 'openlibrary' || item.source === 'googlebooks' || item.type === 'book' || item.bookFormat === 'Audiobook') {
     const totalPages = item.totalPages || 0;
     const currentPage = item.currentPage || 0;
@@ -1663,6 +2087,24 @@ async function fetchTVMazeDetails(
 }
 
 /**
+ * Extract deduplicated trimmed non-empty names from TMDB entity arrays (companies/networks).
+ */
+function extractUniqueNames(list?: Array<{ name?: string }>): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of list) {
+    const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
+/**
  * Fetch TV show details and all episodes for all seasons from TMDB
  */
 async function fetchTMDBTVDetails(
@@ -1731,6 +2173,9 @@ async function fetchTMDBTVDetails(
     ? data.episode_run_time[0]
     : (fallbackItem.runtime || null);
 
+  const tvProductionCompanies = extractUniqueNames(data.production_companies);
+  const tvNetworks = extractUniqueNames(data.networks);
+
   const media: Partial<MediaItem> = {
     ...fallbackItem,
     rating: fallbackItem.rating ?? null,
@@ -1756,7 +2201,13 @@ async function fetchTMDBTVDetails(
     currentEpisode: 0,
     runtime: tvAvgEpisodeRuntime,
     certification: tvCertification || fallbackItem.certification || null,
-    streamingProviders: tvStreamingProviders.length > 0 ? tvStreamingProviders : (fallbackItem.streamingProviders || [])
+    streamingProviders: tvStreamingProviders.length > 0 ? tvStreamingProviders : (fallbackItem.streamingProviders || []),
+    ...(tvProductionCompanies.length > 0
+      ? { productionCompanies: tvProductionCompanies }
+      : (fallbackItem.productionCompanies?.length ? { productionCompanies: fallbackItem.productionCompanies } : {})),
+    ...(tvNetworks.length > 0
+      ? { networks: tvNetworks }
+      : (fallbackItem.networks?.length ? { networks: fallbackItem.networks } : {}))
   };
 
   return { media, episodes: allEpisodes };
@@ -1794,6 +2245,7 @@ async function fetchTMDBMovieDetails(
 
   const { theatricalReleaseDate, digitalReleaseDate, certification } = parseTMDBReleaseDates(rawReleaseDates?.results, effectiveRegion);
   const movieStreamingProviders = parseTMDBWatchProviders(watchResults, effectiveRegion);
+  const movieProductionCompanies = extractUniqueNames(data.production_companies);
 
   const media: Partial<MediaItem> = {
     ...fallbackItem,
@@ -1815,6 +2267,9 @@ async function fetchTMDBMovieDetails(
     tmdbId: movieId,
     collectionId,
     collectionName,
+    ...(movieProductionCompanies.length > 0
+      ? { productionCompanies: movieProductionCompanies }
+      : (fallbackItem.productionCompanies?.length ? { productionCompanies: fallbackItem.productionCompanies } : {})),
     imdbId: (data as { external_ids?: { imdb_id?: string } })?.external_ids?.imdb_id || (data as { imdb_id?: string })?.imdb_id || fallbackItem.imdbId || null,
     totalSeasons: 0,
     totalEpisodes: 1,

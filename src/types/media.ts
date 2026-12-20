@@ -1,7 +1,7 @@
 /**
  * Media types supported by BingeLog.
  */
-export type MediaType = 'movie' | 'tv' | 'book';
+export type MediaType = 'movie' | 'tv' | 'book' | 'game';
 
 /**
  * User rating scale options (Issue #29).
@@ -34,7 +34,7 @@ export type MediaStatus =
 /**
  * Origin source of metadata.
  */
-export type MediaSource = 'tmdb' | 'tvmaze' | 'itunes' | 'openlibrary' | 'googlebooks' | 'custom';
+export type MediaSource = 'tmdb' | 'tvmaze' | 'itunes' | 'openlibrary' | 'googlebooks' | 'igdb' | 'custom';
 
 /**
  * Supported book search providers (Issue #27, #38).
@@ -85,6 +85,19 @@ export interface MediaItem {
   tmdbId?: string | number | null;          // TMDB ID
   tvmazeId?: string | number | null;        // TVMaze ID
   thetvdbId?: string | number | null;       // TheTVDB ID
+  igdbId?: number | string | null;          // IGDB Game ID (Issue #74)
+  platforms?: string[];                     // Available game platforms (e.g. ['PC (Microsoft Windows)', 'PlayStation 5'])
+  selectedPlatform?: string | null;         // User's selected platform for playing
+  developer?: string;                       // Primary game developer
+  developers?: string[];                    // Game developers array
+  publishers?: string[];                    // Game publishers array
+  hoursPlayed?: number;                     // User's hours played
+  estimatedPlaytimeHours?: number | null;   // Estimated normal playthrough hours from IGDB time-to-beat
+  completionPercent?: number;               // User's completion percentage (0 - 100)
+  gameFranchiseId?: number | string | null; // IGDB Franchise ID
+  gameFranchiseName?: string | null;        // IGDB Franchise Name
+  gameCollectionId?: number | string | null;// IGDB Collection / Series ID
+  gameCollectionName?: string | null;       // IGDB Collection / Series Name
   totalSeasons?: number;                    // Total number of seasons
   totalEpisodes: number;                    // Total episode count (1 for movies)
   airedEpisodesCount?: number;              // Count of episodes that have actually aired (Issue #61)
@@ -126,6 +139,11 @@ export interface MediaItem {
   certification?: string | null;            // Content rating certification e.g. 'PG-13', 'TV-MA', 'TV-PG' (Issue #60)
   collectionId?: number | string | null;    // TMDB Collection / Franchise ID (e.g. 10 for Star Wars Collection)
   collectionName?: string | null;           // TMDB Collection Name (e.g. 'Star Wars Collection')
+  productionCompanies?: string[];           // Studio / production companies (e.g. ['Marvel Studios', 'Columbia Pictures'])
+  distributionCompanies?: string[];         // Distribution companies (e.g. ['Sony Pictures Releasing'])
+  networks?: string[];                      // Broadcast/streaming networks (e.g. ['Disney+', 'HBO', 'FX'])
+  basedOn?: string | null;                  // Source IP/work (e.g. 'C.S. Lewis — The Chronicles of Narnia')
+  studioOwner?: string | null;              // Corporate parent owner (e.g. 'Disney', 'Skydance Corporation')
   nextFranchiseMovieTitle?: string | null;  // Next sequel/prequel title in franchise
   nextFranchiseMovieId?: number | string | null; // Next sequel/prequel externalId in franchise
   notes?: string;                           // Personal user review / notes

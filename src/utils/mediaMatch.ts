@@ -12,6 +12,7 @@ export interface MatchableMedia {
   tmdbId?: string | number | null;
   tvmazeId?: string | number | null;
   thetvdbId?: string | number | null;
+  igdbId?: string | number | null;
 }
 
 /**
@@ -102,6 +103,14 @@ export function isMediaMatch(a: MatchableMedia, b: MatchableMedia): boolean {
 
   // 2d. Cross-source TheTVDB ID match
   if (a.thetvdbId && b.thetvdbId && String(a.thetvdbId) === String(b.thetvdbId)) {
+    return true;
+  }
+
+  // 2e. Cross-source IGDB ID match
+  if (a.source === 'igdb' && b.igdbId && String(a.externalId) === String(b.igdbId)) {
+    return true;
+  }
+  if (b.source === 'igdb' && a.igdbId && String(b.externalId) === String(a.igdbId)) {
     return true;
   }
 

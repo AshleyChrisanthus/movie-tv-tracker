@@ -2,7 +2,7 @@ import React, { useState, useEffect, useId, useRef } from 'react';
 import { 
   X, Key, Download, Upload, Folder, FolderCheck, 
   ExternalLink, HardDrive, RefreshCw, FileText, Link2, Unlink,
-  Zap, Archive, Sparkles, Globe, Clock, Star, Calendar, BookOpen, Tv, Play, Cloud, QrCode
+  Zap, Archive, Sparkles, Globe, Clock, Star, Calendar, BookOpen, Tv, Play, Cloud, QrCode, Gamepad2
 } from 'lucide-react';
 import { getSetting, setSetting, clearAllPersonalRatings, getAllMedia } from '../db';
 import { 
@@ -11,13 +11,20 @@ import {
   isFileSystemAccessSupported, linkBackupDirectory, 
   getLinkedDirectoryHandle, unlinkBackupDirectory 
 } from '../services/exportService';
-import { runStreamingSyncQueue, getMediaEligibleForStreamingSync } from '../services/api';
+import {
+  runStreamingSyncQueue,
+  getMediaEligibleForStreamingSync,
+  getIgdbProxyConfig,
+  testIgdbProxyConnection,
+  IGDB_PROXY_URL_SETTING_KEY,
+  IGDB_PROXY_KEY_SETTING_KEY
+} from '../services/api';
 import { 
   getUserTimeZone, setUserTimeZone, getSystemTimeZone, 
   COMMON_TIMEZONES, type TimeZoneOption 
 } from '../utils/timezone';
 import { STREAMING_REGIONS, getBrowserRegion } from '../utils/region';
-import type { BackupMode, ExportFileInfo, RatingScale, BookSearchProvider, RuntimeDisplayFormat } from '../types';
+import type { BackupMode, ExportFileInfo, RatingScale, BookSearchProvider, RuntimeDisplayFormat, IGDBProxyConfig } from '../types';
 import { ModalDialog } from './ModalDialog';
 import { IconButton } from './ui/IconButton';
 import { FormField } from './ui/FormField';
@@ -63,6 +70,14 @@ export default function SettingsModal({
   const [apiKey, setApiKey] = useState<string>('');
   const [isTestingKey, setIsTestingKey] = useState<boolean>(false);
   const [keyStatus, setKeyStatus] = useState<NoticeStatus | null>(null);
+
+  // IGDB Games Proxy (Issue #74)
+  const [igdbProxyUrl, setIgdbProxyUrl] = useState<string>('');
+  const [igdbProxyKey, setIgdbProxyKey] = useState<string>('');
+  const [effectiveIgdbUrl, setEffectiveIgdbUrl] = useState<string>('');
+  const [effectiveIgdbSource, setEffectiveIgdbSource] = useState<IGDBProxyConfig['source']>('none');
+  const [isTestingIgdb, setIsTestingIgdb] = useState<boolean>(false);
+  const [igdbStatus, setIgdbStatus] = useState<NoticeStatus | null>(null);
 
   // Runtime Display Format (Issue #60)
   const [runtimeDisplayFormat, setRuntimeDisplayFormat] = useState<RuntimeDisplayFormat>(
@@ -114,7 +129,7 @@ export default function SettingsModal({
 
   const prevNoticesRef = useRef<(NoticeStatus | null)[]>([]);
   useEffect(() => {
-    const notices = [keyStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice];
+    const notices = [keyStatus, igdbStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice];
     notices.forEach((notice, idx) => {
       if (notice && prevNoticesRef.current[idx] !== notice) {
         announce(notice.message, {
@@ -125,13 +140,19 @@ export default function SettingsModal({
       }
     });
     prevNoticesRef.current = notices;
-  }, [keyStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice, announce]);
+  }, [keyStatus, igdbStatus, ratingNotice, bookSettingNotice, timezoneNotice, regionNotice, exportNotice, importNotice, announce]);
 
   // Load state on modal open
   useEffect(() => {
     if (isOpen) {
       setFsSupported(isFileSystemAccessSupported());
       getSetting<string>('tmdb_api_key', '').then(k => setApiKey(k || ''));
+      getSetting<string>(IGDB_PROXY_URL_SETTING_KEY, '').then(u => setIgdbProxyUrl(u || ''));
+      getSetting<string>(IGDB_PROXY_KEY_SETTING_KEY, '').then(k => setIgdbProxyKey(k || ''));
+      getIgdbProxyConfig().then(cfg => {
+        setEffectiveIgdbUrl(cfg.proxyUrl);
+        setEffectiveIgdbSource(cfg.source);
+      });
       getSetting<BackupMode>('backup_mode', 'compact').then(m => setBackupMode(m || 'compact'));
       getSetting<BookSearchProvider>('default_book_provider', 'openlibrary').then(p => setDefaultBookProvider(p || 'openlibrary'));
       getSetting<string>('google_books_api_key', '').then(k => setGoogleBooksApiKey(k || ''));
@@ -159,6 +180,7 @@ export default function SettingsModal({
       loadExportsList();
     } else {
       setKeyStatus(null);
+      setIgdbStatus(null);
       setExportNotice(null);
       setImportNotice(null);
       setTimezoneNotice(null);
@@ -312,6 +334,57 @@ export default function SettingsModal({
       setKeyStatus({ success: false, message: `Connection error: ${message}` });
     } finally {
       setIsTestingKey(false);
+    }
+  };
+
+  // IGDB Proxy Handlers (Issue #74)
+  const refreshEffectiveIgdbConfig = async () => {
+    const cfg = await getIgdbProxyConfig();
+    setEffectiveIgdbUrl(cfg.proxyUrl);
+    setEffectiveIgdbSource(cfg.source);
+    return cfg;
+  };
+
+  const handleSaveIgdbConfig = async () => {
+    await setSetting(IGDB_PROXY_URL_SETTING_KEY, igdbProxyUrl.trim().replace(/\/+$/, ''));
+    await setSetting(IGDB_PROXY_KEY_SETTING_KEY, igdbProxyKey.trim());
+    const cfg = await refreshEffectiveIgdbConfig();
+    if (cfg.proxyUrl) {
+      setIgdbStatus({
+        success: true,
+        message: `IGDB proxy settings saved! Active Worker URL: ${cfg.proxyUrl}`
+      });
+    } else {
+      setIgdbStatus({
+        success: true,
+        message: 'IGDB override cleared. Configure a Worker URL here or in Cloud Sync to enable game search.'
+      });
+    }
+  };
+
+  const handleTestIgdbConnection = async () => {
+    setIsTestingIgdb(true);
+    setIgdbStatus(null);
+    try {
+      const normalizedOverride = igdbProxyUrl.trim().replace(/\/+$/, '');
+      const trimmedKey = igdbProxyKey.trim();
+      const health = await testIgdbProxyConnection(normalizedOverride, trimmedKey);
+      await setSetting(IGDB_PROXY_URL_SETTING_KEY, normalizedOverride);
+      await setSetting(IGDB_PROXY_KEY_SETTING_KEY, trimmedKey);
+      const cfg = await refreshEffectiveIgdbConfig();
+      const tokenNote = health.tokenSource ? ` (token: ${health.tokenSource})` : '';
+      setIgdbStatus({
+        success: true,
+        message: `IGDB proxy connection verified & saved via ${cfg.proxyUrl}${tokenNote}!`
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setIgdbStatus({
+        success: false,
+        message: `IGDB verification failed: ${message}`
+      });
+    } finally {
+      setIsTestingIgdb(false);
     }
   };
 
@@ -552,6 +625,108 @@ export default function SettingsModal({
                 message={keyStatus.message}
                 onDismiss={() => setKeyStatus(null)}
                 dismissLabel="Dismiss TMDB API status"
+              />
+            )}
+          </div>
+
+          {/* IGDB GAMES API (CLOUDFLARE WORKER) SECTION (Issue #74) */}
+          <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Gamepad2 className="w-4 h-4 text-violet-400" />
+                <h3 className="text-sm font-bold text-[var(--text-primary)]">IGDB Games API (Cloudflare Worker)</h3>
+                <span
+                  className={`text-[11px] px-2 py-0.5 rounded-full border font-medium ${
+                    effectiveIgdbSource === 'settings'
+                      ? 'bg-violet-500/10 text-violet-400 border-violet-500/30'
+                      : effectiveIgdbSource === 'cloud_sync' || effectiveIgdbSource === 'sync_env'
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                        : effectiveIgdbSource === 'env'
+                          ? 'bg-sky-500/10 text-sky-400 border-sky-500/30'
+                          : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border-[var(--border-light)]'
+                  }`}
+                >
+                  {effectiveIgdbSource === 'settings'
+                    ? 'Custom Worker URL'
+                    : effectiveIgdbSource === 'cloud_sync' || effectiveIgdbSource === 'sync_env'
+                      ? 'Auto via Cloud Sync'
+                      : effectiveIgdbSource === 'env'
+                        ? 'Env Configured'
+                        : 'Not Configured'}
+                </span>
+              </div>
+              <a
+                href="https://dev.twitch.tv/console/apps"
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-[var(--accent-text)] hover:brightness-110 flex items-center gap-1 hover:underline font-semibold"
+              >
+                <span>Twitch Dev Console</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+
+            <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+              Your <span className="font-mono text-[var(--text-primary)]">TWITCH_CLIENT_ID</span> and{' '}
+              <span className="font-mono text-[var(--text-primary)]">TWITCH_CLIENT_SECRET</span> live safely as Cloudflare Worker secrets (never stored in the browser).
+              BingeLog automatically reuses your Cloud Sync Worker URL when configured, or you can override it below.
+            </p>
+
+            <div className="space-y-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <FormField label="IGDB Worker URL Override" srOnlyLabel>
+                  {(id) => (
+                    <input
+                      id={id}
+                      type="url"
+                      value={igdbProxyUrl}
+                      onChange={(e) => setIgdbProxyUrl(e.target.value)}
+                      placeholder={
+                        effectiveIgdbUrl && effectiveIgdbSource !== 'settings'
+                          ? `Auto: ${effectiveIgdbUrl}`
+                          : 'https://your-worker.your-subdomain.workers.dev'
+                      }
+                      className="flex-1 px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] font-mono"
+                    />
+                  )}
+                </FormField>
+                <button
+                  type="button"
+                  onClick={handleSaveIgdbConfig}
+                  className="px-3.5 py-2 rounded-xl bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs font-semibold transition-all border border-[var(--border-light)]"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTestIgdbConnection}
+                  disabled={isTestingIgdb}
+                  className="px-3.5 py-2 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all shadow-md shadow-[var(--accent)]/25 active:scale-95 disabled:opacity-50"
+                >
+                  {isTestingIgdb ? 'Testing...' : 'Test Connection'}
+                </button>
+              </div>
+
+              <FormField label="Optional IGDB Proxy Key (X-Proxy-Key)" srOnlyLabel>
+                {(id) => (
+                  <input
+                    id={id}
+                    type="password"
+                    value={igdbProxyKey}
+                    onChange={(e) => setIgdbProxyKey(e.target.value)}
+                    placeholder="Optional X-Proxy-Key (only if IGDB_PROXY_KEY secret is set on Worker)"
+                    className="w-full px-3 py-2 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-xl text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--input-focus)] font-mono"
+                  />
+                )}
+              </FormField>
+            </div>
+
+            {igdbStatus && (
+              <StatusBanner
+                tone={igdbStatus.success ? 'success' : 'error'}
+                message={igdbStatus.message}
+                onDismiss={() => setIgdbStatus(null)}
+                dismissLabel="Dismiss IGDB API status"
               />
             )}
           </div>

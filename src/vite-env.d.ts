@@ -3,6 +3,8 @@
 interface ImportMetaEnv {
   readonly VITE_TMDB_API_KEY?: string;
   readonly VITE_SYNC_WORKER_URL?: string;
+  readonly VITE_IGDB_PROXY_URL?: string;
+  readonly VITE_IGDB_PROXY_KEY?: string;
   readonly VITE_LIVE_PWA_URL?: string;
 }
 

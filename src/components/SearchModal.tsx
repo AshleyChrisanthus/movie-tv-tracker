@@ -13,7 +13,7 @@ import { saveMediaItem, computeAutoStatus, getAllMedia, getSetting, setSetting, 
 import { isEpisodeAired } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { formatAudioDuration, isAudiobookItem } from '../utils/audioDuration';
-import type { MediaItem, MediaSearchResult, MediaStatus, WatchedStatus, BookSearchProvider, AudiobookSearchProvider, BookEdition, FallbackNotice } from '../types';
+import type { MediaItem, MediaSearchResult, MediaStatus, WatchedStatus, BookSearchProvider, AudiobookSearchProvider, GameSearchProvider, BookEdition, FallbackNotice } from '../types';
 import { ModalDialog } from './ModalDialog';
 import { IconButton } from './ui/IconButton';
 
@@ -42,6 +42,7 @@ export default function SearchModal({
   const [searchTypeTab, setSearchTypeTab] = useState<'all' | 'tv' | 'movie' | 'book' | 'audiobook' | 'game'>('all');
   const [bookProvider, setBookProvider] = useState<BookSearchProvider>('openlibrary');
   const [audiobookProvider, setAudiobookProvider] = useState<AudiobookSearchProvider>('itunes');
+  const [gameProvider, setGameProvider] = useState<GameSearchProvider>('igdb');
   const [includeIgdbInAll, setIncludeIgdbInAll] = useState<boolean>(false);
   const [hasIgdbProxy, setHasIgdbProxy] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<string | null>(null);
@@ -65,7 +66,11 @@ export default function SearchModal({
   useEffect(() => {
     if (isOpen) {
       getTmdbApiKey().then(key => setHasTmdbKey(!!key));
-      getIgdbProxyConfig().then(cfg => setHasIgdbProxy(Boolean(cfg.proxyUrl)));
+      getIgdbProxyConfig().then(cfg => {
+        const configured = Boolean(cfg.proxyUrl);
+        setHasIgdbProxy(configured);
+        setGameProvider(configured ? 'igdb' : 'cheapshark');
+      });
       getSetting<boolean>(SEARCH_INCLUDE_IGDB_IN_ALL_SETTING_KEY, false).then(enabled => {
         setIncludeIgdbInAll(Boolean(enabled));
       });
@@ -114,6 +119,7 @@ export default function SearchModal({
           typeFilter: searchTypeTab,
           bookProvider,
           audiobookProvider,
+          gameProvider,
           includeGames: includeIgdbInAll,
           onFallbackNotice: (notice) => {
             setFallbackNotice(notice);
@@ -138,7 +144,7 @@ export default function SearchModal({
     }, 350);
 
     return () => clearTimeout(timeoutId);
-  }, [query, searchTypeTab, bookProvider, audiobookProvider, includeIgdbInAll]);
+  }, [query, searchTypeTab, bookProvider, audiobookProvider, gameProvider, includeIgdbInAll]);
 
   const handleToggleIncludeIgdbInAll = async () => {
     const next = !includeIgdbInAll;
@@ -420,14 +426,23 @@ export default function SearchModal({
         <div className="px-4 py-2 bg-[var(--bg-secondary)] border-b border-[var(--border-light)] flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
           <div className="flex items-center gap-1.5 min-w-0">
             {searchTypeTab === 'game' ? (
-              <>
-                <span className={`w-2 h-2 rounded-full shrink-0 ${hasIgdbProxy ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                <span className="truncate">
-                  {hasIgdbProxy
-                    ? 'IGDB (Games via Cloudflare Worker) Active'
-                    : 'IGDB Worker Not Configured — set Worker URL in Settings'}
-                </span>
-              </>
+              gameProvider === 'cheapshark' ? (
+                <>
+                  <span className="w-2 h-2 rounded-full shrink-0 bg-sky-400" />
+                  <span className="truncate">
+                    CheapShark (Free, No Key • PC-only &amp; minimal metadata) Active
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${hasIgdbProxy ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                  <span className="truncate">
+                    {hasIgdbProxy
+                      ? 'IGDB (All Platforms — rich metadata via Worker) Active'
+                      : 'IGDB Worker Not Configured — switch to CheapShark (PC) or set URL in Settings'}
+                  </span>
+                </>
+              )
             ) : (
               <>
                 <span className={`w-2 h-2 rounded-full shrink-0 ${hasTmdbKey ? 'bg-emerald-400' : 'bg-amber-400'}`} />
@@ -436,9 +451,11 @@ export default function SearchModal({
                     ? 'TMDB (Movies/TV) & Open Library (Books)'
                     : 'TVMaze, iTunes & Open Library (Books)'}
                   {searchTypeTab === 'all'
-                    ? includeIgdbInAll && hasIgdbProxy
-                      ? ' + IGDB (Games) Active'
-                      : ' Active • IGDB off in All'
+                    ? includeIgdbInAll
+                      ? hasIgdbProxy
+                        ? ' + Games (IGDB) Active'
+                        : ' + Games (CheapShark • PC) Active'
+                      : ' Active • Games off in All'
                     : ' Active'}
                 </span>
               </>
@@ -446,19 +463,30 @@ export default function SearchModal({
           </div>
 
           {searchTypeTab === 'game' ? (
-            !hasIgdbProxy && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  if (onOpenSettings) onOpenSettings();
-                }}
-                className="text-[var(--accent-text)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline shrink-0 cursor-pointer"
-              >
-                <Gamepad2 className="w-3 h-3" />
-                <span>Configure IGDB</span>
-              </button>
-            )
+            <div className="flex items-center gap-2 shrink-0">
+              {gameProvider === 'igdb' && !hasIgdbProxy && (
+                <button
+                  type="button"
+                  onClick={() => setGameProvider('cheapshark')}
+                  className="text-sky-400 hover:brightness-110 font-semibold flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <span>Use CheapShark (PC)</span>
+                </button>
+              )}
+              {!hasIgdbProxy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    if (onOpenSettings) onOpenSettings();
+                  }}
+                  className="text-[var(--accent-text)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <Gamepad2 className="w-3 h-3" />
+                  <span>{gameProvider === 'cheapshark' ? 'Setup IGDB' : 'Configure IGDB'}</span>
+                </button>
+              )}
+            </div>
           ) : (
             !hasTmdbKey && (
               <button
@@ -504,7 +532,7 @@ export default function SearchModal({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Opt-in IGDB in All Types switch (Issue #75 — protects IGDB/Worker rate limits) */}
+            {/* Opt-in Include Games in All Types switch (Issue #75 / #78 — protects IGDB/Worker rate limits) */}
             {searchTypeTab === 'all' && (
               <button
                 type="button"
@@ -516,10 +544,13 @@ export default function SearchModal({
                     ? 'bg-violet-500/15 text-violet-300 border-violet-500/40 shadow-sm'
                     : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
                 }`}
-                title="Include IGDB video game results when searching All Types (off by default to save IGDB/Worker rate limits)"
+                title="When ON, All Types search also queries video games (IGDB if configured, otherwise free PC-only CheapShark). Off by default so Movie/TV/Book searches don't use IGDB rate limits."
               >
                 <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>IGDB Games</span>
+                <span>Include Games in All</span>
+                <span className="text-[10px] opacity-75 font-normal">
+                  ({hasIgdbProxy ? 'IGDB' : 'CheapShark • PC'})
+                </span>
                 <span
                   aria-hidden="true"
                   className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
@@ -627,6 +658,36 @@ export default function SearchModal({
               </div>
             )}
 
+            {searchTypeTab === 'game' && (
+              <div className="flex items-center gap-1 text-xs bg-[var(--card-bg)] px-2 py-0.5 rounded-lg border border-[var(--border-light)] flex-wrap">
+                <span className="text-[10px] text-[var(--text-secondary)] font-medium">Source:</span>
+                <button
+                  type="button"
+                  onClick={() => setGameProvider('igdb')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+                    gameProvider === 'igdb'
+                      ? 'bg-violet-600 text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                  title="IGDB via Cloudflare Worker — all platforms, full covers, franchises & playtime"
+                >
+                  IGDB (All Platforms)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGameProvider('cheapshark')}
+                  className={`px-2 py-0.5 rounded text-[10px] font-semibold transition-all cursor-pointer ${
+                    gameProvider === 'cheapshark'
+                      ? 'bg-sky-600 text-white shadow-xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                  title="CheapShark — free, zero API key, no Worker required (PC-only & minimal metadata)"
+                >
+                  CheapShark (Free • PC Only)
+                </button>
+              </div>
+            )}
+
             {isSearchingBooks && (
               <div className="flex items-center gap-1.5 text-[11px] text-[var(--accent-text)] font-medium">
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -636,13 +697,13 @@ export default function SearchModal({
           </div>
         </div>
 
-        {/* Prompt if IGDB-in-All is enabled without a Worker URL */}
+        {/* Helpful note when Include Games in All is enabled without IGDB Worker */}
         {searchTypeTab === 'all' && includeIgdbInAll && !hasIgdbProxy && (
-          <div className="mx-4 mt-2.5 p-2.5 rounded-xl border bg-violet-500/10 border-violet-500/30 text-violet-200 flex items-center justify-between gap-2 text-xs">
+          <div className="mx-4 mt-2.5 p-2.5 rounded-xl border bg-sky-500/10 border-sky-500/30 text-sky-200 flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
-              <Gamepad2 className="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
+              <Gamepad2 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
               <span className="truncate">
-                IGDB proxy URL is not configured yet. Set your Cloudflare Worker URL in Settings to include games.
+                Searching games via free <strong>CheapShark</strong> (PC-only &amp; minimal metadata). Add your IGDB Worker in Settings for console games &amp; rich metadata.
               </span>
             </div>
             {onOpenSettings && (
@@ -652,9 +713,9 @@ export default function SearchModal({
                   onClose();
                   onOpenSettings();
                 }}
-                className="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold shrink-0 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 font-semibold shrink-0 cursor-pointer"
               >
-                Open Settings
+                Setup IGDB
               </button>
             )}
           </div>
@@ -667,18 +728,30 @@ export default function SearchModal({
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="font-bold">Search Error</div>
               <div className="text-[11px] opacity-90 leading-relaxed">{searchError}</div>
-              {onOpenSettings && searchTypeTab === 'game' && !hasIgdbProxy && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenSettings();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] cursor-pointer"
-                >
-                  <Gamepad2 className="w-3 h-3" aria-hidden="true" />
-                  <span>Configure IGDB in Settings</span>
-                </button>
+              {searchTypeTab === 'game' && gameProvider === 'igdb' && (
+                <div className="flex items-center gap-2 flex-wrap pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setGameProvider('cheapshark')}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-600 hover:brightness-110 text-white font-semibold text-[11px] cursor-pointer"
+                  >
+                    <Gamepad2 className="w-3 h-3" aria-hidden="true" />
+                    <span>Search CheapShark (Free • PC Only) instead</span>
+                  </button>
+                  {onOpenSettings && !hasIgdbProxy && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onOpenSettings();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] cursor-pointer"
+                    >
+                      <Gamepad2 className="w-3 h-3" aria-hidden="true" />
+                      <span>Configure IGDB in Settings</span>
+                    </button>
+                  )}
+                </div>
               )}
             </div>
             <button
@@ -742,8 +815,18 @@ export default function SearchModal({
           {!isSearching && !isSearchingBooks && !searchError && results.length === 0 && query.trim().length > 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-center px-4 gap-2">
               <p className="text-[var(--text-secondary)] text-sm">
-                No results found {searchTypeTab === 'game' ? 'on IGDB ' : searchTypeTab === 'book' ? `on ${bookProvider === 'applebooks' ? 'Apple Books (eBooks)' : bookProvider === 'googlebooks' ? 'Google Books' : 'Open Library'} ` : searchTypeTab === 'audiobook' ? `on ${audiobookProvider === 'itunes' ? 'Apple Books / iTunes' : 'Open Library'} ` : ''}for "{query}".
+                No results found {searchTypeTab === 'game' ? `on ${gameProvider === 'cheapshark' ? 'CheapShark (PC-only)' : 'IGDB'} ` : searchTypeTab === 'book' ? `on ${bookProvider === 'applebooks' ? 'Apple Books (eBooks)' : bookProvider === 'googlebooks' ? 'Google Books' : 'Open Library'} ` : searchTypeTab === 'audiobook' ? `on ${audiobookProvider === 'itunes' ? 'Apple Books / iTunes' : 'Open Library'} ` : ''}for "{query}".
               </p>
+              {searchTypeTab === 'game' && gameProvider === 'igdb' && (
+                <button
+                  type="button"
+                  onClick={() => setGameProvider('cheapshark')}
+                  className="mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-500/15 hover:bg-sky-600 text-sky-300 hover:text-white border border-sky-500/30 text-xs font-semibold transition-all shadow-xs active:scale-95 cursor-pointer"
+                >
+                  <Gamepad2 className="w-3.5 h-3.5" />
+                  <span>Search CheapShark (Free • PC Only) instead?</span>
+                </button>
+              )}
               {searchTypeTab === 'book' && bookProvider !== 'openlibrary' && (
                 <button
                   type="button"
@@ -782,7 +865,14 @@ export default function SearchModal({
               <p>Search by title to pull in movies, TV shows, books, and games with metadata automatically.</p>
               {searchTypeTab === 'all' && !includeIgdbInAll && (
                 <p className="text-[11px] opacity-80">
-                  Tip: IGDB game search is off in All Types to save rate limits — use the <strong>Games</strong> tab or toggle <strong>IGDB Games</strong> above.
+                  Tip: <strong>Include Games in All</strong> is off by default so searching Movies, TV, or Books doesn&apos;t hit your IGDB quota. Use the <strong>Games</strong> tab anytime to search games directly.
+                </p>
+              )}
+              {searchTypeTab === 'game' && (
+                <p className="text-[11px] opacity-80">
+                  {gameProvider === 'cheapshark'
+                    ? 'CheapShark is free with no key required, but it is PC-only and has minimal metadata. Switch to IGDB above for consoles, genres & playtime.'
+                    : 'IGDB covers all platforms with vertical box art, franchises & playtime via your Cloudflare Worker. Switch to CheapShark above for free PC-only search.'}
                 </p>
               )}
             </div>
@@ -882,6 +972,14 @@ export default function SearchModal({
                       {isGame && item.source === 'igdb' && (
                         <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-violet-500/10 text-violet-300 border border-violet-500/25">
                           IGDB
+                        </span>
+                      )}
+                      {isGame && item.source === 'cheapshark' && (
+                        <span
+                          className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                          title="Free zero-key PC catalog with minimal metadata"
+                        >
+                          CheapShark • PC Only
                         </span>
                       )}
                       {item.source === 'openlibrary' && searchTypeTab === 'book' && bookProvider === 'googlebooks' && (

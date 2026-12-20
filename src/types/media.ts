@@ -34,7 +34,7 @@ export type MediaStatus =
 /**
  * Origin source of metadata.
  */
-export type MediaSource = 'tmdb' | 'tvmaze' | 'itunes' | 'openlibrary' | 'googlebooks' | 'igdb' | 'custom';
+export type MediaSource = 'tmdb' | 'tvmaze' | 'itunes' | 'openlibrary' | 'googlebooks' | 'igdb' | 'cheapshark' | 'custom';
 
 /**
  * Supported book search providers (Issue #27, #38).
@@ -45,6 +45,11 @@ export type BookSearchProvider = 'openlibrary' | 'googlebooks' | 'applebooks' | 
  * Supported audiobook search providers (Issue #38).
  */
 export type AudiobookSearchProvider = 'itunes' | 'openlibrary';
+
+/**
+ * Supported video game search providers (Issue #78).
+ */
+export type GameSearchProvider = 'igdb' | 'cheapshark';
 
 /**
  * Sub-tab format filter for Books view (Issue #38).

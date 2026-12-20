@@ -53,7 +53,7 @@ export interface MediaSearchResult {
  * Informational notice when provider rate-limits or network failure triggers automatic fallback.
  */
 export interface FallbackNotice {
-  provider: 'googlebooks' | 'itunes';
+  provider: 'googlebooks' | 'itunes' | 'igdb';
   reason: string;
   fallbackTo: string;
 }
@@ -405,5 +405,18 @@ export interface IGDBHealthResponse {
   provider: 'igdb';
   configured: boolean;
   tokenSource?: 'memory' | 'kv' | 'fresh';
+}
+
+/**
+ * Raw CheapShark API v1.0 /games response item (free, zero-key, CORS-enabled, PC-only).
+ */
+export interface CheapSharkGameResult {
+  gameID: string;
+  steamAppID?: string | null;
+  cheapest?: string;
+  cheapestDealID?: string;
+  external: string;
+  internalName?: string;
+  thumb?: string;
 }
 

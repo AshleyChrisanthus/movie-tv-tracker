@@ -39,12 +39,14 @@ import type {
   BookEdition,
   BookSearchProvider,
   AudiobookSearchProvider,
+  GameSearchProvider,
   FallbackNotice,
   IGDBGame,
   IGDBTimeToBeat,
   IGDBFranchiseDetail,
   IGDBProxyConfig,
-  IGDBHealthResponse
+  IGDBHealthResponse,
+  CheapSharkGameResult
 } from '../types';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
@@ -52,6 +54,7 @@ const TMDB_IMAGE_BASE = 'https://image.tmdb.org/t/p';
 const TVMAZE_BASE_URL = 'https://api.tvmaze.com';
 const OPENLIBRARY_BASE_URL = 'https://openlibrary.org';
 const IGDB_IMAGE_BASE = 'https://images.igdb.com/igdb/image/upload';
+const CHEAPSHARK_BASE_URL = 'https://www.cheapshark.com/api/1.0';
 const CLOUD_SYNC_CONFIG_STORAGE_KEY = 'bingelog_sync_config_v1';
 
 export const IGDB_PROXY_URL_SETTING_KEY = 'igdb_proxy_url';
@@ -315,6 +318,50 @@ export async function searchIGDBGames(query: string, limit: number = 15): Promis
 }
 
 /**
+ * Search PC video games via CheapShark API (free, zero-key, native browser CORS, PC-only & minimal metadata).
+ */
+export async function searchCheapSharkGames(
+  query: string,
+  limit: number = 15
+): Promise<MediaSearchResult[]> {
+  const trimmed = String(query || '').trim();
+  if (!trimmed) return [];
+
+  const safeLimit = Math.min(60, Math.max(1, Math.floor(limit)));
+  const url = `${CHEAPSHARK_BASE_URL}/games?title=${encodeURIComponent(trimmed)}&limit=${safeLimit}`;
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: { Accept: 'application/json' }
+  });
+
+  if (!res.ok) {
+    throw new Error(`CheapShark game search failed (HTTP ${res.status})`);
+  }
+
+  const rows = (await res.json()) as CheapSharkGameResult[];
+  if (!Array.isArray(rows)) return [];
+
+  return rows.map(g => ({
+    externalId: g.gameID,
+    source: 'cheapshark' as const,
+    type: 'game' as const,
+    title: g.external || g.internalName || 'Untitled Game',
+    year: 'N/A',
+    releaseDate: '',
+    overview: g.steamAppID
+      ? 'PC game via CheapShark (Steam catalog • minimal metadata)'
+      : 'PC game via CheapShark (PC-only • minimal metadata)',
+    rating: null,
+    communityRating: null,
+    posterUrl: g.thumb || null,
+    backdropUrl: g.steamAppID
+      ? `https://cdn.cloudflare.steamstatic.com/steam/apps/${g.steamAppID}/header.jpg`
+      : (g.thumb || null),
+    platforms: ['PC']
+  }));
+}
+
+/**
  * Fetch detailed game metadata and time-to-beat estimates from the IGDB proxy.
  */
 export async function fetchIGDBGameDetails(igdbId: string | number): Promise<FullMediaDetailsResponse> {
@@ -503,6 +550,7 @@ export interface SearchMediaOptions {
   typeFilter?: 'all' | 'movie' | 'tv' | 'book' | 'audiobook' | 'game';
   bookProvider?: BookSearchProvider;
   audiobookProvider?: AudiobookSearchProvider;
+  gameProvider?: GameSearchProvider;
   includeGames?: boolean;
   onPartialResults?: (results: MediaSearchResult[]) => void;
   onFallbackNotice?: (notice: FallbackNotice) => void;
@@ -519,8 +567,11 @@ export async function searchMedia(
   const audiobookProvider = options.audiobookProvider || 'itunes';
   const apiKey = await getTmdbApiKey();
 
-  // If user explicitly chose 'game', query IGDB via Cloudflare Worker proxy
+  // If user explicitly chose 'game', query selected game provider (IGDB via Worker, or free PC-only CheapShark)
   if (typeFilter === 'game') {
+    if (options.gameProvider === 'cheapshark') {
+      return await searchCheapSharkGames(trimmed);
+    }
     return await searchIGDBGames(trimmed);
   }
 
@@ -597,10 +648,17 @@ export async function searchMedia(
         : searchOpenLibraryBooks(trimmed, 7000)
   ).catch(() => []);
 
-  const igdbConfig = options.includeGames === true ? await getIgdbProxyConfig() : null;
-  const gameSearchPromise = igdbConfig?.proxyUrl
-    ? searchIGDBGames(trimmed).catch(() => [])
-    : Promise.resolve<MediaSearchResult[]>([]);
+  const gameSearchPromise: Promise<MediaSearchResult[]> = (async () => {
+    if (options.includeGames !== true) return [];
+    if (options.gameProvider === 'cheapshark') {
+      return await searchCheapSharkGames(trimmed).catch(() => []);
+    }
+    const igdbConfig = await getIgdbProxyConfig();
+    if (igdbConfig.proxyUrl) {
+      return await searchIGDBGames(trimmed).catch(() => []);
+    }
+    return await searchCheapSharkGames(trimmed).catch(() => []);
+  })();
 
   // Dispatch video results as soon as available if streaming callback provided
   if (options.onPartialResults) {
@@ -1808,7 +1866,7 @@ export async function fetchFullMediaDetails(
 ): Promise<FullMediaDetailsResponse> {
   const apiKey = await getTmdbApiKey();
 
-  if (item.source === 'igdb' || item.type === 'game') {
+  if (item.source === 'igdb' || item.source === 'cheapshark' || item.type === 'game') {
     const igdbId = item.igdbId ?? (item.source === 'igdb' ? item.externalId : undefined);
     if (item.source === 'igdb' && igdbId != null && String(igdbId).trim() !== '') {
       const igdbConfig = await getIgdbProxyConfig();
@@ -1860,15 +1918,17 @@ export async function fetchFullMediaDetails(
       }
     }
 
+    const isCheapShark = item.source === 'cheapshark';
     return {
       media: {
         ...item,
         type: 'game',
         source: item.source || 'igdb',
+        platforms: isCheapShark ? (item.platforms?.length ? item.platforms : ['PC']) : item.platforms,
         totalSeasons: 0,
         totalEpisodes: 1,
         watchedEpisodesCount: item.status === 'completed' ? 1 : (item.watchedEpisodesCount ?? 0),
-        selectedPlatform: item.selectedPlatform ?? null,
+        selectedPlatform: item.selectedPlatform ?? (isCheapShark ? 'PC' : null),
         hoursPlayed: item.hoursPlayed ?? 0,
         completionPercent: item.completionPercent ?? (item.status === 'completed' ? 100 : 0)
       },

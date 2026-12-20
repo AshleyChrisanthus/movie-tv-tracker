@@ -81,21 +81,32 @@ export function shouldShowItemForUpcomingFilter(
 
   const { isUpcoming, releaseDate } = isItemUpcoming(item, now);
   if (!isUpcoming) {
-    // Caught-up TV shows with a known future episode/season drop should respect schedule filters
-    if (item.type === 'tv' && item.status === 'caught_up' && (item.nextAirDate || item.nextAirstamp)) {
-      const nextDropMs = getEpisodeDropTimestamp(
-        item.nextAirDate || undefined,
-        item.nextAirstamp,
-        item.networkTimezone
-      );
-      if (nextDropMs !== null && nextDropMs > now.getTime()) {
-        if (filter === 'hide_all') {
-          return false;
+    // Caught-up TV shows have no unwatched aired episodes and are waiting on future releases,
+    // so they should respect schedule filters whether or not the next drop date is announced yet.
+    if (item.type === 'tv' && item.status === 'caught_up') {
+      if (item.nextAirDate || item.nextAirstamp) {
+        const nextDropMs = getEpisodeDropTimestamp(
+          item.nextAirDate || undefined,
+          item.nextAirstamp,
+          item.networkTimezone
+        );
+        if (nextDropMs !== null) {
+          if (nextDropMs <= now.getTime()) {
+            // Scheduled episode has already dropped (pending background sync) — keep visible
+            return true;
+          }
+          if (filter === 'hide_all') {
+            return false;
+          }
+          if (filter === 'next_n_days') {
+            const windowEnd = now.getTime() + windowDays * 24 * 60 * 60 * 1000;
+            return nextDropMs <= windowEnd;
+          }
         }
-        if (filter === 'next_n_days') {
-          const windowEnd = now.getTime() + windowDays * 24 * 60 * 60 * 1000;
-          return nextDropMs <= windowEnd;
-        }
+      }
+      // Unscheduled / TBA next episode or season (no valid nextAirDate/nextAirstamp)
+      if (filter === 'hide_all' || filter === 'next_n_days') {
+        return false;
       }
     }
     return true;

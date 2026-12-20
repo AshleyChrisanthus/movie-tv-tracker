@@ -154,4 +154,59 @@ describe('Tier 1: Issue #40 3-Tier Upcoming Releases Filter & View Persistence',
     assert.equal(shouldShowItemForUpcomingFilter(stillWatchingNextIn24Days, 'next_n_days', 7, mockNow), true);
     assert.equal(shouldShowItemForUpcomingFilter(stillWatchingNextIn24Days, 'hide_all', 7, mockNow), true);
   });
+
+  it('hides caught_up TV shows with no scheduled or unparseable nextAirDate under next_n_days and hide_all (Issue #73)', () => {
+    const unscheduledCaughtUp = {
+      id: 'tv_fallout',
+      title: 'Fallout',
+      type: 'tv',
+      airStatus: 'Returning Series',
+      releaseDate: '2024-04-10',
+      lastAiredDate: '2026-02-03',
+      watchedEpisodesCount: 16,
+      status: 'caught_up',
+      isPinned: true,
+      nextAirDate: null,
+      nextAirstamp: null,
+      networkTimezone: 'America/New_York'
+    };
+
+    const unparseableCaughtUp = {
+      id: 'tv_tba',
+      title: 'TBA Returning Show',
+      type: 'tv',
+      releaseDate: '2024-01-01',
+      lastAiredDate: '2026-01-01',
+      watchedEpisodesCount: 8,
+      status: 'caught_up',
+      nextAirDate: 'TBA',
+      nextAirstamp: null,
+      networkTimezone: 'America/New_York'
+    };
+
+    const alreadyDroppedPendingSync = {
+      id: 'tv_dropped',
+      title: 'Just Dropped Pending Sync',
+      type: 'tv',
+      releaseDate: '2025-01-01',
+      lastAiredDate: '2026-09-13',
+      watchedEpisodesCount: 9,
+      status: 'caught_up',
+      nextAirDate: '2026-09-20', // 2 days before mockNow (2026-09-22)
+      nextAirstamp: null,
+      networkTimezone: 'America/New_York'
+    };
+
+    assert.equal(shouldShowItemForUpcomingFilter(unscheduledCaughtUp, 'show_all', 7, mockNow), true);
+    assert.equal(shouldShowItemForUpcomingFilter(unscheduledCaughtUp, 'next_n_days', 7, mockNow), false);
+    assert.equal(shouldShowItemForUpcomingFilter(unscheduledCaughtUp, 'next_n_days', 30, mockNow), false);
+    assert.equal(shouldShowItemForUpcomingFilter(unscheduledCaughtUp, 'hide_all', 7, mockNow), false);
+
+    assert.equal(shouldShowItemForUpcomingFilter(unparseableCaughtUp, 'show_all', 7, mockNow), true);
+    assert.equal(shouldShowItemForUpcomingFilter(unparseableCaughtUp, 'next_n_days', 7, mockNow), false);
+    assert.equal(shouldShowItemForUpcomingFilter(unparseableCaughtUp, 'hide_all', 7, mockNow), false);
+
+    assert.equal(shouldShowItemForUpcomingFilter(alreadyDroppedPendingSync, 'next_n_days', 7, mockNow), true);
+    assert.equal(shouldShowItemForUpcomingFilter(alreadyDroppedPendingSync, 'hide_all', 7, mockNow), true);
+  });
 });

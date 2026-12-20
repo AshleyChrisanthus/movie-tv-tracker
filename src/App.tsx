@@ -20,7 +20,7 @@ import MobileFilterSheet from './components/mobile/MobileFilterSheet';
 import MobileUpcomingView from './components/mobile/MobileUpcomingView';
 import { FranchiseCanvasView } from './components/canvas/FranchiseCanvasView';
 import { SkipLink } from './components/ui/SkipLink';
-import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStatus, backfillMissingMediaMetadata, backfillMediaCrossReferences, backfillCommunityRatings, clearAllPersonalRatings, getCustomLists, updateBookProgress, getSetting, setSetting, backfillMovieFranchiseCollections, toggleMediaPinned, unpinAllMedia, healCorruptedTmdbShows, db } from './db';
+import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStatus, backfillMissingMediaMetadata, backfillMediaCrossReferences, backfillCommunityRatings, clearAllPersonalRatings, getCustomLists, updateBookProgress, updateGameProgress, getSetting, setSetting, backfillMovieFranchiseCollections, toggleMediaPinned, unpinAllMedia, healCorruptedTmdbShows, db } from './db';
 import { syncMediaEpisodes, runSyncQueue, getShowsEligibleForSync, fetchTMDBCollection, runStreamingSyncQueue, getMediaEligibleForStreamingSync } from './services/api';
 import { syncManager, formatSyncRelativeTime } from './services/cloudSync';
 import { getNextFranchiseMovie } from './utils/franchise';
@@ -62,6 +62,7 @@ export default function App(): React.JSX.Element {
     () => localStorage.getItem('bingelog_list_filter') || 'all'
   );
   const [librarySearch, setLibrarySearch] = useState<string>('');
+  const [studioFilter, setStudioFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>(
     () => localStorage.getItem('bingelog_sort_by') || 'updated'
   );
@@ -135,7 +136,7 @@ export default function App(): React.JSX.Element {
   // Modals
   const [isSearchOpen, setIsSearchOpen] = useState<boolean>(false);
   const [sharedSearchQuery, setSharedSearchQuery] = useState<string>('');
-  const [sharedSearchType, setSharedSearchType] = useState<'all' | 'tv' | 'movie' | 'book' | 'audiobook'>('all');
+  const [sharedSearchType, setSharedSearchType] = useState<'all' | 'tv' | 'movie' | 'book' | 'audiobook' | 'game'>('all');
   const [isManualOpen, setIsManualOpen] = useState<boolean>(false);
   const [manualEditItem, setManualEditItem] = useState<MediaItem | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
@@ -230,7 +231,18 @@ export default function App(): React.JSX.Element {
     // If a media item is currently open in detail modal, refresh its state too
     if (selectedMedia) {
       const updated = items.find(m => m.id === selectedMedia.id);
-      if (updated) setSelectedMedia(updated);
+      if (updated) {
+        setSelectedMedia({
+          ...updated,
+          collectionId: updated.collectionId ?? selectedMedia.collectionId,
+          collectionName: updated.collectionName ?? selectedMedia.collectionName,
+          productionCompanies: updated.productionCompanies?.length ? updated.productionCompanies : selectedMedia.productionCompanies,
+          distributionCompanies: updated.distributionCompanies?.length ? updated.distributionCompanies : selectedMedia.distributionCompanies,
+          networks: updated.networks?.length ? updated.networks : selectedMedia.networks,
+          basedOn: updated.basedOn ?? selectedMedia.basedOn,
+          studioOwner: updated.studioOwner ?? selectedMedia.studioOwner
+        });
+      }
     }
   };
 
@@ -523,9 +535,11 @@ export default function App(): React.JSX.Element {
     let movie = 0;
     let book = 0;
     let audio = 0;
+    let game = 0;
     for (const item of mediaList) {
       if (item.type === 'tv') tv++;
       else if (item.type === 'movie') movie++;
+      else if (item.type === 'game') game++;
       else if (item.type === 'book') {
         if (isAudiobookItem(item)) audio++;
         else book++;
@@ -536,7 +550,8 @@ export default function App(): React.JSX.Element {
       tv,
       movie,
       book,
-      audio
+      audio,
+      game
     };
   }, [mediaList]);
 
@@ -583,8 +598,31 @@ export default function App(): React.JSX.Element {
   }, [mediaList, upcomingDays, liveTick]);
 
   // Filter and sort items
+  const availableStudios = useMemo<string[]>(() => {
+    const set = new Set<string>();
+    for (const item of mediaList) {
+      if (Array.isArray(item.productionCompanies)) {
+        for (const c of item.productionCompanies) if (c && c.trim()) set.add(c.trim());
+      }
+      if (Array.isArray(item.distributionCompanies)) {
+        for (const c of item.distributionCompanies) if (c && c.trim()) set.add(c.trim());
+      }
+      if (Array.isArray(item.networks)) {
+        for (const n of item.networks) if (n && n.trim()) set.add(n.trim());
+      }
+      if (Array.isArray(item.developers)) {
+        for (const d of item.developers) if (d && d.trim()) set.add(d.trim());
+      }
+      if (Array.isArray(item.publishers)) {
+        for (const p of item.publishers) if (p && p.trim()) set.add(p.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [mediaList]);
+
   const filteredItems = useMemo<MediaItem[]>(() => {
     const now = new Date(liveTick);
+    const activeStudioLower = studioFilter !== 'all' ? studioFilter.trim().toLowerCase() : '';
     return mediaList
       .filter(item => {
         if (statusFilter !== 'all' && item.status !== statusFilter) return false;
@@ -594,6 +632,15 @@ export default function App(): React.JSX.Element {
           if (bookFormatFilter === 'reading' && isAudiobookItem(item)) return false;
         }
         if (listFilter !== 'all' && (!item.lists || !item.lists.includes(listFilter))) return false;
+        if (activeStudioLower) {
+          const matchesStudio =
+            (Array.isArray(item.productionCompanies) && item.productionCompanies.some((c) => c.trim().toLowerCase() === activeStudioLower)) ||
+            (Array.isArray(item.distributionCompanies) && item.distributionCompanies.some((c) => c.trim().toLowerCase() === activeStudioLower)) ||
+            (Array.isArray(item.networks) && item.networks.some((n) => n.trim().toLowerCase() === activeStudioLower)) ||
+            (Array.isArray(item.developers) && item.developers.some((d) => d.trim().toLowerCase() === activeStudioLower)) ||
+            (Array.isArray(item.publishers) && item.publishers.some((p) => p.trim().toLowerCase() === activeStudioLower));
+          if (!matchesStudio) return false;
+        }
         if (!shouldShowItemForUpcomingFilter(item, upcomingFilter, upcomingDays, now)) return false;
         if (librarySearch.trim()) {
           const q = librarySearch.trim().toLowerCase();
@@ -601,7 +648,23 @@ export default function App(): React.JSX.Element {
           const matchGenre = Array.isArray(item.genres) 
             ? item.genres.some(g => g.toLowerCase().includes(q))
             : false;
-          if (!matchTitle && !matchGenre) return false;
+          const matchCollection = item.collectionName?.toLowerCase().includes(q);
+          const matchBasedOn = item.basedOn?.toLowerCase().includes(q);
+          const matchOwner = item.studioOwner?.toLowerCase().includes(q);
+          const matchProd = Array.isArray(item.productionCompanies)
+            ? item.productionCompanies.some(c => c.toLowerCase().includes(q))
+            : false;
+          const matchDist = Array.isArray(item.distributionCompanies)
+            ? item.distributionCompanies.some(c => c.toLowerCase().includes(q))
+            : false;
+          const matchNet = Array.isArray(item.networks)
+            ? item.networks.some(n => n.toLowerCase().includes(q))
+            : false;
+          const matchDev = item.developer?.toLowerCase().includes(q) || (Array.isArray(item.developers) ? item.developers.some(d => d.toLowerCase().includes(q)) : false);
+          const matchPub = Array.isArray(item.publishers) ? item.publishers.some(p => p.toLowerCase().includes(q)) : false;
+          const matchPlatform = item.selectedPlatform?.toLowerCase().includes(q) || (Array.isArray(item.platforms) ? item.platforms.some(p => p.toLowerCase().includes(q)) : false);
+          const matchGameSeries = item.gameFranchiseName?.toLowerCase().includes(q) || item.gameCollectionName?.toLowerCase().includes(q);
+          if (!matchTitle && !matchGenre && !matchCollection && !matchBasedOn && !matchOwner && !matchProd && !matchDist && !matchNet && !matchDev && !matchPub && !matchPlatform && !matchGameSeries) return false;
         }
         return true;
       })
@@ -679,7 +742,7 @@ export default function App(): React.JSX.Element {
         // default 'updated'
         return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
       });
-  }, [mediaList, statusFilter, typeFilter, bookFormatFilter, listFilter, librarySearch, sortBy, upcomingFilter, upcomingDays, liveTick]);
+  }, [mediaList, statusFilter, typeFilter, bookFormatFilter, listFilter, studioFilter, librarySearch, sortBy, upcomingFilter, upcomingDays, liveTick]);
 
   // Total pinned items count across library (Issue #47)
   const totalPinnedCount = useMemo(() => {
@@ -746,6 +809,10 @@ export default function App(): React.JSX.Element {
         const target = total > 0 ? Math.min(current + step, total) : current + step;
         await updateBookProgress(item.id, { currentPage: target, progressMode: 'pages' });
       }
+      await refreshLibrary();
+    } else if (item.type === 'game') {
+      const nextHours = Math.round(((Number(item.hoursPlayed) || 0) + 1) * 10) / 10;
+      await updateGameProgress(item.id, { hoursPlayed: nextHours });
       await refreshLibrary();
     }
   };
@@ -1265,6 +1332,9 @@ export default function App(): React.JSX.Element {
                 showPinnedView={showPinnedView}
                 onTogglePinnedView={handleTogglePinnedView}
                 pinnedCount={totalPinnedCount}
+                studioFilter={studioFilter}
+                onStudioChange={setStudioFilter}
+                availableStudios={availableStudios}
               />
             </div>
 

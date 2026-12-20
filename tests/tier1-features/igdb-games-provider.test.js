@@ -420,4 +420,25 @@ describe('Tier 1: IGDB Cloudflare Worker Proxy & Client API (Issue #74)', () => 
       false
     );
   });
+
+  it('skips IGDB in searchMedia(typeFilter: "all") when includeGames is false/omitted even if configured, and queries IGDB when includeGames is true', async () => {
+    await dbModule.setSetting(apiModule.IGDB_PROXY_URL_SETTING_KEY, 'https://my-worker.workers.dev');
+
+    let seenUrls = [];
+    mockFetch(async (url) => {
+      seenUrls.push(String(url));
+      if (String(url).includes('/api/igdb/search')) {
+        return { ok: true, json: async () => ({ results: [SAMPLE_IGDB_GAME] }) };
+      }
+      return { ok: true, json: async () => [] };
+    });
+
+    await apiModule.searchMedia('dune', { typeFilter: 'all' });
+    assert.ok(!seenUrls.some(u => u.includes('/api/igdb/')), 'Default all-search must NOT hit IGDB even when configured');
+
+    seenUrls = [];
+    const withGames = await apiModule.searchMedia('dune', { typeFilter: 'all', includeGames: true });
+    assert.ok(seenUrls.some(u => u.includes('/api/igdb/search')), 'all-search with includeGames: true MUST hit IGDB');
+    assert.ok(withGames.some(item => item.type === 'game' && item.source === 'igdb'));
+  });
 });

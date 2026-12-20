@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, Tv, Star, Check, Clock, BookOpen, Globe, Headphones, Play, Pin } from 'lucide-react';
+import { Film, Tv, Star, Check, Clock, BookOpen, Globe, Headphones, Play, Pin, Gamepad2 } from 'lucide-react';
 import type { MediaItem, MediaStatus, RatingScale, GridDensity, RuntimeDisplayFormat } from '../types';
 import { getEpisodeCountdown } from '../utils/timezone';
 import { formatRating } from '../utils/rating';
@@ -40,6 +40,15 @@ const AUDIOBOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   dropped: { label: 'Did Not Finish', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
+const GAME_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
+  watching: { label: 'Playing', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Completed', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
+  plan_to_watch: { label: 'Plan to Play', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Dropped', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
+};
+
 export interface MediaCardProps {
   item: MediaItem;
   onClick: (item: MediaItem) => void;
@@ -63,10 +72,13 @@ export default function MediaCard({
 }: MediaCardProps): React.JSX.Element {
   const isTv = item.type === 'tv';
   const isBook = item.type === 'book';
+  const isGame = item.type === 'game';
   const isAudio = isAudiobookItem(item);
-  const statusCfg = isAudio
-    ? (AUDIOBOOK_STATUS_CONFIG[item.status] || AUDIOBOOK_STATUS_CONFIG.plan_to_watch)
-    : (isBook ? BOOK_STATUS_CONFIG[item.status] : STATUS_CONFIG[item.status]) || (isBook ? BOOK_STATUS_CONFIG.plan_to_watch : STATUS_CONFIG.plan_to_watch);
+  const statusCfg = isGame
+    ? (GAME_STATUS_CONFIG[item.status] || GAME_STATUS_CONFIG.plan_to_watch)
+    : isAudio
+      ? (AUDIOBOOK_STATUS_CONFIG[item.status] || AUDIOBOOK_STATUS_CONFIG.plan_to_watch)
+      : (isBook ? BOOK_STATUS_CONFIG[item.status] : STATUS_CONFIG[item.status]) || (isBook ? BOOK_STATUS_CONFIG.plan_to_watch : STATUS_CONFIG.plan_to_watch);
 
   // TV / Book / Audiobook progress calculation
   const isChapters = isBook && item.progressMode === 'chapters';
@@ -85,6 +97,10 @@ export default function MediaCard({
   const currentChapter = item.currentChapter || 0;
   const totalDuration = item.totalDurationSeconds || 0;
   const currentDuration = item.currentDurationSeconds || 0;
+  const hoursPlayed = Number(item.hoursPlayed) || 0;
+  const estimatedHours = Number(item.estimatedPlaytimeHours) || 0;
+  const explicitCompletionPct = Number(item.completionPercent) || 0;
+  const gamePlatformLabel = item.selectedPlatform || item.platforms?.[0] || item.developer || '';
 
   const progressPercent = isTv
     ? (effectiveTvTarget > 0 ? Math.min(100, Math.round((watchedEps / effectiveTvTarget) * 100)) : 0)
@@ -94,6 +110,14 @@ export default function MediaCard({
       : isChapters
       ? (totalChapters > 0 ? Math.min(100, Math.round((currentChapter / totalChapters) * 100)) : 0)
       : (totalPages > 0 ? Math.min(100, Math.round((currentPage / totalPages) * 100)) : 0)
+    : isGame
+    ? explicitCompletionPct > 0
+      ? Math.min(100, Math.round(explicitCompletionPct))
+      : item.status === 'completed'
+      ? 100
+      : estimatedHours > 0 && hoursPlayed > 0
+      ? Math.min(100, Math.round((hoursPlayed / estimatedHours) * 100))
+      : 0
     : 0;
 
   const isCompleted = isTv
@@ -104,6 +128,8 @@ export default function MediaCard({
       : isChapters
       ? (totalChapters > 0 && currentChapter >= totalChapters) || item.status === 'completed'
       : (totalPages > 0 && currentPage >= totalPages) || item.status === 'completed'
+    : isGame
+    ? item.status === 'completed' || explicitCompletionPct >= 100
     : item.status === 'completed';
 
   // Next episode countdown calculation
@@ -113,7 +139,7 @@ export default function MediaCard({
 
   const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
-    if (isTv || isBook) {
+    if (isTv || isBook || isGame) {
       if (onQuickIncrement) onQuickIncrement(item);
     } else {
       if (onQuickToggleMovie) onQuickToggleMovie(item);
@@ -146,22 +172,37 @@ export default function MediaCard({
           {(() => {
             const hasAuthorOrNarrator = isAudio ? Boolean(item.narrator || item.author) : (isBook ? Boolean(item.author) : false);
             const showBookYear = isBook && Boolean(hasAuthorOrNarrator && item.year && item.year !== 'N/A');
+            const showGameYear = isGame && Boolean(gamePlatformLabel && item.year && item.year !== 'N/A');
+            const line2LeftText = isGame
+              ? (gamePlatformLabel || item.year || 'N/A')
+              : isAudio && item.narrator
+                ? `🎙️ ${item.narrator}`
+                : isBook && item.author
+                  ? item.author
+                  : (item.year || 'N/A');
+            const line2Title = isGame
+              ? (gamePlatformLabel || (item.year ? String(item.year) : undefined))
+              : isAudio && item.narrator
+                ? `Narrated by ${item.narrator}`
+                : isBook && item.author
+                  ? item.author
+                  : (item.year ? String(item.year) : undefined);
 
             return (
               <>
                 <div className={`flex items-center justify-between ${density === 'compact' ? 'gap-1 text-[10px]' : 'gap-1.5 text-xs'} text-[var(--text-secondary)]`}>
-                  <span className="truncate max-w-[130px]" title={isAudio && item.narrator ? `Narrated by ${item.narrator}` : (isBook && item.author ? item.author : (item.year ? String(item.year) : undefined))}>
-                    {isAudio && item.narrator ? `🎙️ ${item.narrator}` : (isBook && item.author ? item.author : item.year || 'N/A')}
+                  <span className="truncate max-w-[130px]" title={line2Title}>
+                    {line2LeftText}
                   </span>
                   <span className={`rounded-md font-medium border ${statusCfg.bg} ${density === 'compact' ? 'px-1 py-0 text-[9px]' : 'px-2 py-0.2 text-[10px]'} shrink-0`}>
                     {statusCfg.label}
                   </span>
                 </div>
 
-                {(item.certification || showBookYear || item.rating || item.communityRating) && (
+                {(item.certification || showBookYear || showGameYear || item.rating || item.communityRating) && (
                   <div className={`flex items-center justify-between ${density === 'compact' ? 'mt-0.5 text-[9px]' : 'mt-1 text-[10px]'} gap-1.5`}>
                     <div className="flex items-center gap-1.5">
-                      {showBookYear && (
+                      {(showBookYear || showGameYear) && (
                         <span className="font-medium text-[var(--text-secondary)]">
                           {item.year}
                         </span>
@@ -347,8 +388,44 @@ export default function MediaCard({
           </div>
         )}
 
+        {/* Game Progress Details (Issue #75) */}
+        {isGame && (
+          <div className={`${density === 'compact' ? 'pt-1' : 'pt-2'} border-t border-[var(--border-light)] flex flex-col gap-1`}>
+            <div className={`flex items-center justify-between text-[var(--text-secondary)] font-medium ${
+              density === 'compact' ? 'text-[9px] sm:text-[10px]' : 'text-[11px]'
+            }`}>
+              <span className="flex items-center gap-1 truncate">
+                <Clock className="w-2.5 h-2.5 text-violet-400 shrink-0" />
+                <span className="font-mono text-[var(--text-primary)]">
+                  {estimatedHours > 0 ? `${hoursPlayed}h / ~${estimatedHours}h` : `${hoursPlayed}h played`}
+                </span>
+              </span>
+              <span className="font-mono text-[var(--text-primary)] shrink-0">
+                {progressPercent}%
+              </span>
+            </div>
+
+            {(progressPercent > 0 || hoursPlayed > 0) && (
+              <div className={`w-full bg-[var(--bg-tertiary)] rounded-full overflow-hidden ${density === 'compact' ? 'h-1' : 'h-1.5'}`}>
+                <div
+                  className={`h-full transition-all duration-300 rounded-full ${
+                    isCompleted ? 'bg-emerald-500' : 'bg-gradient-to-r from-violet-500 to-[var(--accent)]'
+                  }`}
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            )}
+
+            {(item.gameFranchiseName || item.gameCollectionName || (item.developer && item.selectedPlatform)) && (
+              <div className={`text-[var(--text-secondary)] truncate ${density === 'compact' ? 'text-[9px]' : 'text-[10px]'}`}>
+                {item.gameFranchiseName || item.gameCollectionName || item.developer}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Movie status hint & Franchise info (Issue #34, #46, #60) */}
-        {!isTv && !isBook && (() => {
+        {!isTv && !isBook && !isGame && (() => {
           const movieStatus = getMovieStreamingStatus(item);
           return (
             <div className={`${density === 'compact' ? 'pt-1' : 'pt-2'} border-t border-[var(--border-light)] flex flex-col gap-1`}>
@@ -432,7 +509,7 @@ export default function MediaCard({
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-secondary)] p-3 text-center">
-            {isTv ? <Tv className="w-8 h-8 mb-1.5 opacity-40" /> : isBook ? <BookOpen className="w-8 h-8 mb-1.5 opacity-40" /> : <Film className="w-8 h-8 mb-1.5 opacity-40" />}
+            {isGame ? <Gamepad2 className="w-8 h-8 mb-1.5 opacity-40 text-violet-400" /> : isTv ? <Tv className="w-8 h-8 mb-1.5 opacity-40" /> : isBook ? <BookOpen className="w-8 h-8 mb-1.5 opacity-40" /> : <Film className="w-8 h-8 mb-1.5 opacity-40" />}
             <span className="text-[11px] font-medium text-[var(--text-secondary)] line-clamp-2">{item.title}</span>
           </div>
         )}
@@ -442,7 +519,9 @@ export default function MediaCard({
           <span className={`flex items-center gap-1 rounded-lg bg-black/65 backdrop-blur-md border border-white/10 font-semibold text-white ${
             density === 'compact' ? 'px-1.5 py-0.5 text-[9px]' : 'px-2 py-0.5 text-[11px]'
           }`}>
-            {isAudio ? (
+            {isGame ? (
+              <Gamepad2 className={density === 'compact' ? 'w-2.5 h-2.5 text-violet-400' : 'w-3 h-3 text-violet-400'} />
+            ) : isAudio ? (
               <Headphones className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
             ) : isTv ? (
               <Tv className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
@@ -451,7 +530,7 @@ export default function MediaCard({
             ) : (
               <Film className={density === 'compact' ? 'w-2.5 h-2.5 text-[var(--accent-text)]' : 'w-3 h-3 text-[var(--accent-text)]'} />
             )}
-            <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
+            <span>{isGame ? 'Game' : isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
           </span>
         </div>
 
@@ -530,7 +609,21 @@ export default function MediaCard({
                 </button>
               )}
 
-              {!isTv && !isBook && !isCompleted && (
+              {isGame && !isCompleted && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={`+1h played for ${item.title}`}
+                  className={`flex items-center justify-center gap-1 min-w-6 min-h-6 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold shadow-lg shadow-[var(--accent)]/30 backdrop-blur-sm transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)] ${
+                    density === 'compact' ? 'px-2 py-1 text-[11px]' : 'px-2.5 py-1.5 text-xs'
+                  }`}
+                  title="Quick log +1 hour played"
+                >
+                  <span>+1h</span>
+                </button>
+              )}
+
+              {!isTv && !isBook && !isGame && !isCompleted && (
                 <button
                   type="button"
                   onClick={handleQuickAction}

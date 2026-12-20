@@ -1,6 +1,6 @@
 export interface ParsedShareTarget {
   query: string;
-  mediaType: 'all' | 'movie' | 'tv' | 'book' | 'audiobook';
+  mediaType: 'all' | 'movie' | 'tv' | 'book' | 'audiobook' | 'game';
   imdbId?: string;
   tmdbId?: number;
   rawUrl?: string;
@@ -20,6 +20,8 @@ const GENERIC_SITE_TITLES = new Set([
   'apple tv',
   'apple books',
   'netflix',
+  'igdb',
+  'steam',
   'bingelog'
 ]);
 
@@ -78,13 +80,13 @@ function parseMediaUrl(urlStr: string): {
   slugTitle?: string;
   imdbId?: string;
   tmdbId?: number;
-  mediaType?: 'movie' | 'tv' | 'book' | 'audiobook';
+  mediaType?: 'movie' | 'tv' | 'book' | 'audiobook' | 'game';
 } {
   const result: {
     slugTitle?: string;
     imdbId?: string;
     tmdbId?: number;
-    mediaType?: 'movie' | 'tv' | 'book' | 'audiobook';
+    mediaType?: 'movie' | 'tv' | 'book' | 'audiobook' | 'game';
   } = {};
 
   // Check for IMDb title ID anywhere in the URL
@@ -157,6 +159,24 @@ function parseMediaUrl(urlStr: string): {
     if (traktMatch) {
       result.mediaType = traktMatch[1].toLowerCase() === 'shows' ? 'tv' : 'movie';
       result.slugTitle = humanizeSlug(traktMatch[2]);
+    }
+  }
+
+  // IGDB: /games/elden-ring
+  if (host === 'igdb.com') {
+    const igdbMatch = pathname.match(/^\/games\/([^/?#]+)/i);
+    if (igdbMatch) {
+      result.mediaType = 'game';
+      result.slugTitle = humanizeSlug(igdbMatch[1]);
+    }
+  }
+
+  // Steam Store: /app/1245620/ELDEN_RING/
+  if (host === 'store.steampowered.com') {
+    const steamMatch = pathname.match(/^\/app\/\d+\/([^/?#]+)/i);
+    if (steamMatch) {
+      result.mediaType = 'game';
+      result.slugTitle = humanizeSlug(steamMatch[1]);
     }
   }
 

@@ -1599,6 +1599,13 @@ export async function updateMediaStatus(id: string, status: MediaStatus): Promis
         watchedEpisodesCount: mode === 'chapters' ? totalChapters : totalPages,
         updatedAt: now
       });
+    } else if (status === 'completed' && media.type === 'game') {
+      await db.media.update(id, {
+        status,
+        completionPercent: 100,
+        watchedEpisodesCount: 1,
+        updatedAt: now
+      });
     } else {
       await db.media.update(id, { status, updatedAt: now });
     }
@@ -2447,6 +2454,54 @@ export async function changeBookEdition(
   if (edition.posterUrl) updates.posterUrl = edition.posterUrl;
   if (edition.editionId) updates.editionId = edition.editionId;
   if (edition.narrator) updates.narrator = edition.narrator;
+
+  await db.media.update(mediaId, updates);
+  notifyLocalMutation();
+  return (await db.media.get(mediaId)) || null;
+}
+
+/**
+ * Update game tracking progress (hours played, completion %, selected platform)
+ * and automatically transition status between Plan to Play / Playing / Completed.
+ */
+export async function updateGameProgress(
+  mediaId: string,
+  progress: {
+    hoursPlayed?: number;
+    completionPercent?: number;
+    selectedPlatform?: string | null;
+    estimatedPlaytimeHours?: number | null;
+  }
+): Promise<MediaItem | null> {
+  const media = await db.media.get(mediaId);
+  if (!media || media.type !== 'game') return null;
+
+  const rawHours = progress.hoursPlayed !== undefined ? Number(progress.hoursPlayed) : Number(media.hoursPlayed || 0);
+  const hoursPlayed = Number.isFinite(rawHours) ? Math.max(0, Math.round(rawHours * 10) / 10) : 0;
+
+  const rawPct =
+    progress.completionPercent !== undefined ? Number(progress.completionPercent) : Number(media.completionPercent || 0);
+  const completionPercent = Number.isFinite(rawPct) ? Math.min(100, Math.max(0, Math.round(rawPct))) : 0;
+
+  const updates: Partial<MediaItem> = {
+    hoursPlayed,
+    completionPercent,
+    updatedAt: new Date().toISOString()
+  };
+
+  if (progress.selectedPlatform !== undefined) {
+    updates.selectedPlatform = progress.selectedPlatform;
+  }
+  if (progress.estimatedPlaytimeHours !== undefined) {
+    updates.estimatedPlaytimeHours = progress.estimatedPlaytimeHours;
+  }
+
+  if (completionPercent >= 100) {
+    updates.status = 'completed';
+    updates.watchedEpisodesCount = 1;
+  } else if (media.status === 'plan_to_watch' && (hoursPlayed > 0 || completionPercent > 0)) {
+    updates.status = 'watching';
+  }
 
   await db.media.update(mediaId, updates);
   notifyLocalMutation();

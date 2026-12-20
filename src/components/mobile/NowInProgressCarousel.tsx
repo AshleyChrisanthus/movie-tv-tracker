@@ -1,5 +1,5 @@
 import React from 'react';
-import { PlayCircle, Clock, Tv, Film, BookOpen, Headphones, Star, Globe, Check } from 'lucide-react';
+import { PlayCircle, Clock, Tv, Film, BookOpen, Headphones, Star, Globe, Check, Gamepad2 } from 'lucide-react';
 import type { MediaItem, RatingScale } from '../../types';
 import { getEpisodeCountdown } from '../../utils/timezone';
 import { formatRating } from '../../utils/rating';
@@ -59,8 +59,9 @@ export default function NowInProgressCarousel({
         {items.map((item) => {
           const isTv = item.type === 'tv';
           const isBook = item.type === 'book';
+          const isGame = item.type === 'game';
           const isAudio = isAudiobookItem(item);
-          const inProgressTag = isAudio ? 'Listening' : isBook ? 'Reading' : 'Watching';
+          const inProgressTag = isGame ? 'Playing' : isAudio ? 'Listening' : isBook ? 'Reading' : 'Watching';
           const isChapters = isBook && item.progressMode === 'chapters';
           const isTimeMode = isBook && (item.progressMode === 'time' || isAudio);
 
@@ -78,6 +79,9 @@ export default function NowInProgressCarousel({
           const currentChapter = item.currentChapter || 0;
           const totalDuration = item.totalDurationSeconds || 0;
           const currentDuration = item.currentDurationSeconds || 0;
+          const hoursPlayed = Number(item.hoursPlayed) || 0;
+          const estimatedHours = Number(item.estimatedPlaytimeHours) || 0;
+          const explicitCompletionPct = Number(item.completionPercent) || 0;
 
           const progressPercent = isTv
             ? (effectiveTvTarget > 0 ? Math.min(100, Math.round((watchedEps / effectiveTvTarget) * 100)) : 0)
@@ -87,6 +91,12 @@ export default function NowInProgressCarousel({
               : isChapters
               ? (totalChapters > 0 ? Math.min(100, Math.round((currentChapter / totalChapters) * 100)) : 0)
               : (totalPages > 0 ? Math.min(100, Math.round((currentPage / totalPages) * 100)) : 0)
+            : isGame
+            ? explicitCompletionPct > 0
+              ? Math.min(100, Math.round(explicitCompletionPct))
+              : estimatedHours > 0 && hoursPlayed > 0
+              ? Math.min(100, Math.round((hoursPlayed / estimatedHours) * 100))
+              : 0
             : 0;
 
           // Next episode countdown
@@ -111,6 +121,9 @@ export default function NowInProgressCarousel({
             subtitle = `Chapter ${currentChapter || 1} • Reading`;
           } else if (isBook) {
             subtitle = `Page ${currentPage} • Reading`;
+          } else if (isGame) {
+            const gameTag = item.selectedPlatform || item.platforms?.[0] || item.developer || item.year;
+            subtitle = gameTag ? `${gameTag} • Playing` : 'Playing';
           } else {
             subtitle = item.year ? `${item.year} • In Progress` : 'In Progress';
           }
@@ -127,11 +140,13 @@ export default function NowInProgressCarousel({
             progressLabel = `${currentChapter} / ${totalChapters} ch`;
           } else if (isBook) {
             progressLabel = `${currentPage} / ${totalPages} p`;
+          } else if (isGame) {
+            progressLabel = estimatedHours > 0 ? `${hoursPlayed}h / ~${estimatedHours}h` : `${hoursPlayed}h played`;
           }
 
           const handleQuickAction = (e: React.MouseEvent) => {
             e.stopPropagation();
-            if (isTv || isBook) {
+            if (isTv || isBook || isGame) {
               onQuickIncrement?.(item);
             } else {
               onQuickToggleMovie?.(item);
@@ -158,7 +173,9 @@ export default function NowInProgressCarousel({
                   />
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[var(--bg-secondary)] to-[var(--bg-tertiary)] text-[var(--text-secondary)]">
-                    {isAudio ? (
+                    {isGame ? (
+                      <Gamepad2 className="w-8 h-8 opacity-40 text-violet-400" />
+                    ) : isAudio ? (
                       <Headphones className="w-8 h-8 opacity-40 text-[var(--accent-text)]" />
                     ) : isTv ? (
                       <Tv className="w-8 h-8 opacity-40 text-[var(--accent-text)]" />
@@ -177,7 +194,9 @@ export default function NowInProgressCarousel({
                 {/* Top-Left Media Type Badge */}
                 <div className="absolute top-2.5 left-2.5 z-10 pointer-events-none">
                   <span className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/65 backdrop-blur-md border border-white/15 text-[10px] font-bold text-white">
-                    {isAudio ? (
+                    {isGame ? (
+                      <Gamepad2 className="w-3 h-3 text-violet-400" />
+                    ) : isAudio ? (
                       <Headphones className="w-3 h-3 text-[var(--accent-text)]" />
                     ) : isTv ? (
                       <Tv className="w-3 h-3 text-[var(--accent-text)]" />
@@ -186,7 +205,7 @@ export default function NowInProgressCarousel({
                     ) : (
                       <Film className="w-3 h-3 text-[var(--accent-text)]" />
                     )}
-                    <span>{isAudio ? 'Audio' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
+                    <span>{isGame ? 'Game' : isAudio ? 'Audio' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
                   </span>
                 </div>
 
@@ -272,7 +291,7 @@ export default function NowInProgressCarousel({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 text-[10px] text-[var(--text-tertiary)] font-medium">
-                        <span>{item.year || (isBook ? 'Book' : 'Media')}</span>
+                        <span>{isGame ? (item.selectedPlatform || item.year || 'Game') : (item.year || (isBook ? 'Book' : 'Media'))}</span>
                       </span>
                     )}
                   </div>
@@ -285,6 +304,8 @@ export default function NowInProgressCarousel({
                       aria-label={
                         isTv
                           ? `+1 Ep for ${item.title}`
+                          : isGame
+                          ? `+1h played for ${item.title}`
                           : isAudio
                           ? `+15m for ${item.title}`
                           : isChapters
@@ -295,11 +316,13 @@ export default function NowInProgressCarousel({
                           ? `Mark ${item.title} as unwatched`
                           : `Mark ${item.title} as watched`
                       }
-                      aria-pressed={!isTv && !isBook ? item.status === 'completed' : undefined}
+                      aria-pressed={!isTv && !isBook && !isGame ? item.status === 'completed' : undefined}
                       className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-xl bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-bold text-xs shadow-md shadow-[var(--accent)]/30 active:scale-95 transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
                       title={
                         isTv
                           ? 'Quick log +1 Episode'
+                          : isGame
+                          ? 'Quick log +1 hour played'
                           : isAudio
                           ? 'Quick log +15 minutes'
                           : isChapters
@@ -311,6 +334,8 @@ export default function NowInProgressCarousel({
                     >
                       {isTv ? (
                         <span>+1 Ep</span>
+                      ) : isGame ? (
+                        <span>+1h</span>
                       ) : isAudio ? (
                         <span>+15m</span>
                       ) : isChapters ? (

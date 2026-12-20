@@ -37,7 +37,7 @@ describe('Tier 1: Semantic Article Cards with Stretched Primary Title Button', (
     assert.ok(!code.includes('role="button"'), 'MediaCard must not use role="button" on a container');
     assert.ok(code.includes('aria-label={item.isPinned ? `Unpin ${item.title} from top` : `Pin ${item.title} to top`}'), 'MediaCard pin button must have contextual aria-label');
     assert.ok(code.includes('aria-pressed={Boolean(item.isPinned)}'), 'MediaCard pin button must expose aria-pressed');
-    assert.ok(code.includes('!isTv && !isBook && !isCompleted'), 'MediaCard hides watched button on completed movies');
+    assert.ok(code.includes('!isTv && !isBook && !isGame && !isCompleted'), 'MediaCard hides watched button on completed movies');
     assert.ok(code.includes('aria-label={`Mark ${item.title} as watched`}'), 'MediaCard movie watched button must expose accessible label');
   });
 
@@ -50,7 +50,7 @@ describe('Tier 1: Semantic Article Cards with Stretched Primary Title Button', (
     assert.ok(!code.includes('role="button"'), 'MediaListView must not use role="button" on a container');
     assert.ok(code.includes('aria-label={item.isPinned ? `Unpin ${item.title} from top` : `Pin ${item.title} to top`}'), 'MediaListView pin button must have contextual aria-label');
     assert.ok(code.includes('aria-pressed={Boolean(item.isPinned)}'), 'MediaListView pin button must expose aria-pressed');
-    assert.ok(code.includes('!isTv && !isBook && !isCompleted'), 'MediaListView hides watched button on completed movies');
+    assert.ok(code.includes('!isTv && !isBook && !isGame && !isCompleted'), 'MediaListView hides watched button on completed movies');
     assert.ok(code.includes('aria-label={`Mark ${item.title} as watched`}'), 'MediaListView movie watched button must expose accessible label');
   });
 
@@ -61,6 +61,6 @@ describe('Tier 1: Semantic Article Cards with Stretched Primary Title Button', (
     assert.ok(code.includes('<MediaPrimaryTrigger'), 'NowInProgressCarousel must render MediaPrimaryTrigger');
     assert.ok(code.includes('<MediaActionSlot'), 'NowInProgressCarousel must render MediaActionSlot');
     assert.ok(!code.includes('role="button"'), 'NowInProgressCarousel must not use role="button" on a container');
-    assert.ok(code.includes('aria-pressed={!isTv && !isBook ? item.status === \'completed\' : undefined}'), 'NowInProgressCarousel movie toggle must expose aria-pressed');
+    assert.ok(code.includes('aria-pressed={!isTv && !isBook && !isGame ? item.status === \'completed\' : undefined}'), 'NowInProgressCarousel movie toggle must expose aria-pressed');
   });
 });

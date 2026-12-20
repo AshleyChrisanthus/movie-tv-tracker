@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useId } from 'react';
-import { X, Film, Tv, Save, AlertCircle, Eye, BookOpen, Headphones, Pin } from 'lucide-react';
+import { X, Film, Tv, Save, AlertCircle, Eye, BookOpen, Headphones, Pin, Gamepad2 } from 'lucide-react';
 import { saveMediaItem, getAllMedia, type EpisodeInput } from '../db';
 import type { MediaItem, MediaType, MediaStatus, RatingScale } from '../types';
 import { normalizeRating, denormalizeRating, RATING_SCALE_CONFIG } from '../utils/rating';
@@ -69,6 +69,13 @@ export default function ManualMediaModal({
   const initialMovieMinutes = item?.runtime ? item.runtime % 60 : '';
   const [movieHours, setMovieHours] = useState<number | string>(initialMovieHours);
   const [movieMinutes, setMovieMinutes] = useState<number | string>(initialMovieMinutes);
+
+  // Game metadata & progress state (Issue #75)
+  const [selectedPlatform, setSelectedPlatform] = useState<string>(item?.selectedPlatform || item?.platforms?.[0] || '');
+  const [developer, setDeveloper] = useState<string>(item?.developer || item?.developers?.[0] || '');
+  const [publisher, setPublisher] = useState<string>(item?.publisher || item?.publishers?.[0] || '');
+  const [hoursPlayed, setHoursPlayed] = useState<number | string>(item?.hoursPlayed ?? 0);
+  const [completionPercent, setCompletionPercent] = useState<number | string>(item?.completionPercent ?? 0);
   
   // Custom episodes generator
   const [seasonCount, setSeasonCount] = useState<number | string>(item?.totalSeasons || 1);
@@ -124,7 +131,20 @@ export default function ManualMediaModal({
             : progressMode === 'time'
               ? Math.round(parsedAudioCurrentSec / 60)
               : parsedCurrentPage)
-        : (item?.watchedEpisodesCount || 0);
+        : type === 'game'
+          ? (status === 'completed' ? 1 : 0)
+          : (item?.watchedEpisodesCount || 0);
+
+      const trimmedPlatform = selectedPlatform.trim();
+      const trimmedDeveloper = developer.trim();
+      const trimmedPublisher = publisher.trim();
+      const parsedHoursPlayed = Math.max(0, Math.round((parseFloat(String(hoursPlayed)) || 0) * 10) / 10);
+      const parsedCompletionPct = status === 'completed'
+        ? 100
+        : Math.min(100, Math.max(0, Math.round(parseFloat(String(completionPercent)) || 0)));
+      const mergedPlatforms = trimmedPlatform
+        ? Array.from(new Set([trimmedPlatform, ...(item?.platforms || [])]))
+        : item?.platforms;
 
       // Generate episodes array if adding new TV series or if none exist
       const generatedEpisodes: EpisodeInput[] = [];
@@ -164,6 +184,14 @@ export default function ManualMediaModal({
         currentChapter: type === 'book' ? parsedCurrentChapter : undefined,
         totalDurationSeconds: type === 'book' && progressMode === 'time' ? parsedAudioTotalSec : undefined,
         currentDurationSeconds: type === 'book' && progressMode === 'time' ? parsedAudioCurrentSec : undefined,
+        selectedPlatform: type === 'game' ? (trimmedPlatform || null) : item?.selectedPlatform,
+        platforms: type === 'game' ? mergedPlatforms : item?.platforms,
+        developer: type === 'game' ? (trimmedDeveloper || undefined) : item?.developer,
+        developers: type === 'game' ? (trimmedDeveloper ? Array.from(new Set([trimmedDeveloper, ...(item?.developers || [])])) : item?.developers) : item?.developers,
+        publisher: type === 'book' ? item?.publisher : (type === 'game' ? (trimmedPublisher || undefined) : item?.publisher),
+        publishers: type === 'game' ? (trimmedPublisher ? Array.from(new Set([trimmedPublisher, ...(item?.publishers || [])])) : item?.publishers) : item?.publishers,
+        hoursPlayed: type === 'game' ? parsedHoursPlayed : item?.hoursPlayed,
+        completionPercent: type === 'game' ? parsedCompletionPct : item?.completionPercent,
         source: item?.source || 'custom',
         externalId: item?.externalId || `custom_${Date.now()}`,
         totalSeasons: type === 'tv' ? sCount : 0,
@@ -197,14 +225,14 @@ export default function ManualMediaModal({
       <div className="p-4 border-b border-[var(--border-light)] bg-[var(--bg-primary)] flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="p-2 rounded-xl bg-[var(--accent-bg)] text-[var(--accent-text)]">
-            {type === 'tv' ? <Tv className="w-5 h-5" aria-hidden="true" /> : type === 'book' ? <BookOpen className="w-5 h-5" aria-hidden="true" /> : <Film className="w-5 h-5" aria-hidden="true" />}
+            {type === 'tv' ? <Tv className="w-5 h-5" aria-hidden="true" /> : type === 'book' ? <BookOpen className="w-5 h-5" aria-hidden="true" /> : type === 'game' ? <Gamepad2 className="w-5 h-5" aria-hidden="true" /> : <Film className="w-5 h-5" aria-hidden="true" />}
           </div>
           <div>
             <h2 id={titleId} className="text-base font-bold text-[var(--text-primary)]">
               {isEditing ? 'Edit Media Details' : 'Add Custom Entry'}
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Manually record books, web series, indie movies, or personal entries
+              Manually record books, games, web series, indie movies, or personal entries
             </p>
           </div>
         </div>
@@ -222,11 +250,11 @@ export default function ManualMediaModal({
         <form onSubmit={handleSubmit} className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
           
           {/* Media Type toggle */}
-          <div className="flex gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <button
               type="button"
               onClick={() => setType('tv')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
+              className={`flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
                 type === 'tv'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
@@ -238,7 +266,7 @@ export default function ManualMediaModal({
             <button
               type="button"
               onClick={() => setType('movie')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
+              className={`flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
                 type === 'movie'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
@@ -250,7 +278,7 @@ export default function ManualMediaModal({
             <button
               type="button"
               onClick={() => setType('book')}
-              className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
+              className={`flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
                 type === 'book'
                   ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
                   : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
@@ -258,6 +286,18 @@ export default function ManualMediaModal({
             >
               <BookOpen className="w-4 h-4" />
               <span>Book</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setType('game')}
+              className={`flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-bold transition-all border ${
+                type === 'game'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] border-[var(--accent)] shadow-md shadow-[var(--accent)]/20'
+                  : 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Gamepad2 className="w-4 h-4" />
+              <span>Game</span>
             </button>
           </div>
 
@@ -335,6 +375,14 @@ export default function ManualMediaModal({
                     <option value="completed" className="bg-[var(--card-bg)]">Read</option>
                     <option value="on_hold" className="bg-[var(--card-bg)]">On Hold</option>
                     <option value="dropped" className="bg-[var(--card-bg)]">Did Not Finish (DNF)</option>
+                  </>
+                ) : type === 'game' ? (
+                  <>
+                    <option value="watching" className="bg-[var(--card-bg)]">Playing</option>
+                    <option value="plan_to_watch" className="bg-[var(--card-bg)]">Plan to Play</option>
+                    <option value="completed" className="bg-[var(--card-bg)]">Completed</option>
+                    <option value="on_hold" className="bg-[var(--card-bg)]">On Hold</option>
+                    <option value="dropped" className="bg-[var(--card-bg)]">Dropped</option>
                   </>
                 ) : (
                   <>
@@ -456,6 +504,74 @@ export default function ManualMediaModal({
                     />
                     <span className="text-xs text-[var(--text-secondary)] font-medium">m</span>
                   </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Game Information & Progress (Issue #75) */}
+          {type === 'game' && (
+            <div className="p-3.5 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3">
+              <span className="text-xs font-bold text-[var(--accent-text)] block">
+                Game Information & Progress
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Platform</label>
+                  <input
+                    type="text"
+                    value={selectedPlatform}
+                    onChange={(e) => setSelectedPlatform(e.target.value)}
+                    placeholder="e.g. PC, PS5, Switch"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Developer</label>
+                  <input
+                    type="text"
+                    value={developer}
+                    onChange={(e) => setDeveloper(e.target.value)}
+                    placeholder="e.g. FromSoftware"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Publisher</label>
+                  <input
+                    type="text"
+                    value={publisher}
+                    onChange={(e) => setPublisher(e.target.value)}
+                    placeholder="e.g. Bandai Namco"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Hours Played</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    value={hoursPlayed}
+                    onChange={(e) => setHoursPlayed(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Completion (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={completionPercent}
+                    onChange={(e) => setCompletionPercent(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--input-focus)]"
+                  />
                 </div>
               </div>
             </div>

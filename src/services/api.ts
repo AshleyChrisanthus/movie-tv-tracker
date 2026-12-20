@@ -56,6 +56,7 @@ const CLOUD_SYNC_CONFIG_STORAGE_KEY = 'bingelog_sync_config_v1';
 
 export const IGDB_PROXY_URL_SETTING_KEY = 'igdb_proxy_url';
 export const IGDB_PROXY_KEY_SETTING_KEY = 'igdb_proxy_key';
+export const SEARCH_INCLUDE_IGDB_IN_ALL_SETTING_KEY = 'search_include_igdb_in_all';
 
 function normalizeBaseUrl(raw?: string | null): string {
   return String(raw || '').trim().replace(/\/+$/, '');
@@ -407,6 +408,7 @@ export interface SearchMediaOptions {
   typeFilter?: 'all' | 'movie' | 'tv' | 'book' | 'audiobook' | 'game';
   bookProvider?: BookSearchProvider;
   audiobookProvider?: AudiobookSearchProvider;
+  includeGames?: boolean;
   onPartialResults?: (results: MediaSearchResult[]) => void;
   onFallbackNotice?: (notice: FallbackNotice) => void;
 }
@@ -500,8 +502,8 @@ export async function searchMedia(
         : searchOpenLibraryBooks(trimmed, 7000)
   ).catch(() => []);
 
-  const igdbConfig = await getIgdbProxyConfig();
-  const gameSearchPromise = igdbConfig.proxyUrl
+  const igdbConfig = options.includeGames === true ? await getIgdbProxyConfig() : null;
+  const gameSearchPromise = igdbConfig?.proxyUrl
     ? searchIGDBGames(trimmed).catch(() => [])
     : Promise.resolve<MediaSearchResult[]>([]);
 

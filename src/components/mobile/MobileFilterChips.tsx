@@ -15,6 +15,7 @@ export interface MobileFilterChipsProps {
     movie: number;
     book: number;
     audio: number;
+    game?: number;
   };
 }
 
@@ -33,9 +34,10 @@ export default function MobileFilterChips({
   const isBookActive = typeFilter === 'book' && bookFormatFilter !== 'audiobook';
   const isTvActive = typeFilter === 'tv';
   const isMovieActive = typeFilter === 'movie';
-  const isAllTypeActive = typeFilter === 'all' || (!isAudioActive && !isBookActive && !isTvActive && !isMovieActive);
+  const isGameActive = typeFilter === 'game';
+  const isAllTypeActive = typeFilter === 'all' || (!isAudioActive && !isBookActive && !isTvActive && !isMovieActive && !isGameActive);
 
-  const handleSelectType = (key: 'all' | 'tv' | 'movie' | 'book' | 'audio') => {
+  const handleSelectType = (key: 'all' | 'tv' | 'movie' | 'book' | 'audio' | 'game') => {
     if (key === 'all') {
       onTypeChange('all');
       onBookFormatChange?.('all');
@@ -49,10 +51,12 @@ export default function MobileFilterChips({
     } else if (key === 'audio') {
       onTypeChange('book');
       onBookFormatChange?.('audiobook');
+    } else if (key === 'game') {
+      onTypeChange('game');
     }
   };
 
-  const statusList = [
+  const defaultStatusList = [
     { key: 'watching', label: 'Watching', dotColor: 'bg-amber-400', borderActive: 'border-amber-400/60 bg-amber-500/15 text-amber-300' },
     { key: 'caught_up', label: 'Caught Up', dotColor: 'bg-emerald-400', borderActive: 'border-emerald-400/60 bg-emerald-500/15 text-emerald-300' },
     { key: 'plan_to_watch', label: 'Plan to Watch', dotColor: 'bg-sky-400', borderActive: 'border-sky-400/60 bg-sky-500/15 text-sky-300' },
@@ -60,6 +64,16 @@ export default function MobileFilterChips({
     { key: 'on_hold', label: 'On Hold', dotColor: 'bg-purple-400', borderActive: 'border-purple-400/60 bg-purple-500/15 text-purple-300' },
     { key: 'dropped', label: 'Dropped', dotColor: 'bg-rose-400', borderActive: 'border-rose-400/60 bg-rose-500/15 text-rose-300' },
   ];
+
+  const gameStatusList = [
+    { key: 'watching', label: 'Playing', dotColor: 'bg-amber-400', borderActive: 'border-amber-400/60 bg-amber-500/15 text-amber-300' },
+    { key: 'plan_to_watch', label: 'Plan to Play', dotColor: 'bg-sky-400', borderActive: 'border-sky-400/60 bg-sky-500/15 text-sky-300' },
+    { key: 'completed', label: 'Completed', dotColor: 'bg-emerald-500', borderActive: 'border-emerald-500/60 bg-emerald-500/15 text-emerald-300' },
+    { key: 'on_hold', label: 'On Hold', dotColor: 'bg-purple-400', borderActive: 'border-purple-400/60 bg-purple-500/15 text-purple-300' },
+    { key: 'dropped', label: 'Dropped', dotColor: 'bg-rose-400', borderActive: 'border-rose-400/60 bg-rose-500/15 text-rose-300' },
+  ];
+
+  const statusList = isGameActive ? gameStatusList : defaultStatusList;
 
   return (
     <div className="md:hidden flex flex-col gap-2 mb-3.5 select-none">
@@ -175,6 +189,28 @@ export default function MobileFilterChips({
               }`}
             >
               {typeCounts.audio}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={isGameActive}
+          onClick={() => handleSelectType('game')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+            isGameActive
+              ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-md shadow-[var(--accent)]/30 ring-1 ring-white/20'
+              : 'bg-[var(--card-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
+          }`}
+        >
+          <span>🎮 Games</span>
+          {typeCounts && typeCounts.game !== undefined && (
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                isGameActive ? 'bg-black/25 text-white' : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {typeCounts.game}
             </span>
           )}
         </button>

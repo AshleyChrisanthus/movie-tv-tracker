@@ -1,7 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, X, Film, Tv, Plus, Check, Loader2, Key, Eye, BookOpen, Star, Globe, ChevronDown, ChevronUp, Headphones, AlertCircle, Pin } from 'lucide-react';
-import { searchMedia, fetchFullMediaDetails, getTmdbApiKey, fetchOpenLibraryEditions, fetchBookEditionByIsbn } from '../services/api';
-import { saveMediaItem, computeAutoStatus, getAllMedia, getSetting, toggleMediaPinned, db } from '../db';
+import { Search, X, Film, Tv, Plus, Check, Loader2, Key, Eye, BookOpen, Star, Globe, ChevronDown, ChevronUp, Headphones, AlertCircle, Pin, Gamepad2 } from 'lucide-react';
+import {
+  searchMedia,
+  fetchFullMediaDetails,
+  getTmdbApiKey,
+  getIgdbProxyConfig,
+  SEARCH_INCLUDE_IGDB_IN_ALL_SETTING_KEY,
+  fetchOpenLibraryEditions,
+  fetchBookEditionByIsbn
+} from '../services/api';
+import { saveMediaItem, computeAutoStatus, getAllMedia, getSetting, setSetting, toggleMediaPinned, db } from '../db';
 import { isEpisodeAired } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { formatAudioDuration, isAudiobookItem } from '../utils/audioDuration';
@@ -16,7 +24,7 @@ export interface SearchModalProps {
   onSelectExisting?: (item: MediaItem) => void;
   onOpenSettings?: () => void;
   initialQuery?: string;
-  initialTypeTab?: 'all' | 'tv' | 'movie' | 'book' | 'audiobook';
+  initialTypeTab?: 'all' | 'tv' | 'movie' | 'book' | 'audiobook' | 'game';
 }
 
 export default function SearchModal({
@@ -31,9 +39,12 @@ export default function SearchModal({
   const [query, setQuery] = useState<string>('');
   const [results, setResults] = useState<MediaSearchResult[]>([]);
   const [existingItems, setExistingItems] = useState<MediaItem[]>([]);
-  const [searchTypeTab, setSearchTypeTab] = useState<'all' | 'tv' | 'movie' | 'book' | 'audiobook'>('all');
+  const [searchTypeTab, setSearchTypeTab] = useState<'all' | 'tv' | 'movie' | 'book' | 'audiobook' | 'game'>('all');
   const [bookProvider, setBookProvider] = useState<BookSearchProvider>('openlibrary');
   const [audiobookProvider, setAudiobookProvider] = useState<AudiobookSearchProvider>('itunes');
+  const [includeIgdbInAll, setIncludeIgdbInAll] = useState<boolean>(false);
+  const [hasIgdbProxy, setHasIgdbProxy] = useState<boolean>(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [fallbackNotice, setFallbackNotice] = useState<FallbackNotice | null>(null);
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [isSearchingBooks, setIsSearchingBooks] = useState<boolean>(false);
@@ -54,6 +65,10 @@ export default function SearchModal({
   useEffect(() => {
     if (isOpen) {
       getTmdbApiKey().then(key => setHasTmdbKey(!!key));
+      getIgdbProxyConfig().then(cfg => setHasIgdbProxy(Boolean(cfg.proxyUrl)));
+      getSetting<boolean>(SEARCH_INCLUDE_IGDB_IN_ALL_SETTING_KEY, false).then(enabled => {
+        setIncludeIgdbInAll(Boolean(enabled));
+      });
       getAllMedia().then(items => setExistingItems(items));
       getSetting<BookSearchProvider>('default_book_provider', 'openlibrary').then(p => {
         if (p) setBookProvider(p);
@@ -70,6 +85,7 @@ export default function SearchModal({
       setResults([]);
       setExpandedWorkId(null);
       setFallbackNotice(null);
+      setSearchError(null);
       setPinOnAdd(false);
     }
   }, [isOpen, initialQuery, initialTypeTab]);
@@ -77,6 +93,7 @@ export default function SearchModal({
   // Debounced search with asynchronous streaming
   useEffect(() => {
     setFallbackNotice(null);
+    setSearchError(null);
     if (!query.trim()) {
       setResults([]);
       setIsSearching(false);
@@ -97,6 +114,7 @@ export default function SearchModal({
           typeFilter: searchTypeTab,
           bookProvider,
           audiobookProvider,
+          includeGames: includeIgdbInAll,
           onFallbackNotice: (notice) => {
             setFallbackNotice(notice);
           },
@@ -111,6 +129,8 @@ export default function SearchModal({
         setResults(res);
       } catch (err) {
         console.error('Search error:', err);
+        setResults([]);
+        setSearchError(err instanceof Error ? err.message : String(err));
       } finally {
         setIsSearching(false);
         setIsSearchingBooks(false);
@@ -118,7 +138,13 @@ export default function SearchModal({
     }, 350);
 
     return () => clearTimeout(timeoutId);
-  }, [query, searchTypeTab, bookProvider, audiobookProvider]);
+  }, [query, searchTypeTab, bookProvider, audiobookProvider, includeIgdbInAll]);
+
+  const handleToggleIncludeIgdbInAll = async () => {
+    const next = !includeIgdbInAll;
+    setIncludeIgdbInAll(next);
+    await setSetting(SEARCH_INCLUDE_IGDB_IN_ALL_SETTING_KEY, next);
+  };
 
   // Toggle nested editions view for an Open Library book (Issue #25)
   const handleToggleEditions = async (item: MediaSearchResult) => {
@@ -272,10 +298,22 @@ export default function SearchModal({
           fullData.media.currentPage = totalPages;
           fullData.media.currentChapter = totalChapters;
           fullData.media.watchedEpisodesCount = progressMode === 'chapters' ? totalChapters : totalPages;
+        } else if (fullData.media.type === 'game') {
+          finalStatus = 'completed';
+          fullData.media.completionPercent = 100;
+          fullData.media.watchedEpisodesCount = 1;
         } else {
           finalStatus = 'completed';
         }
       }
+
+      const defaultSelectedPlatform =
+        fullData.media.type === 'game' &&
+        !fullData.media.selectedPlatform &&
+        Array.isArray(fullData.media.platforms) &&
+        fullData.media.platforms.length === 1
+          ? fullData.media.platforms[0]
+          : fullData.media.selectedPlatform;
 
       const mediaToSave: Partial<MediaItem> = {
         ...fullData.media,
@@ -285,7 +323,13 @@ export default function SearchModal({
         ...(item.publisher ? { publisher: item.publisher } : {}),
         ...(item.isbn ? { isbn: item.isbn } : {}),
         ...(item.totalPages ? { totalPages: item.totalPages } : {}),
-        ...(item.posterUrl ? { posterUrl: item.posterUrl, backdropUrl: item.posterUrl } : {}),
+        ...(defaultSelectedPlatform ? { selectedPlatform: defaultSelectedPlatform } : {}),
+        ...(item.posterUrl
+          ? {
+              posterUrl: item.posterUrl,
+              backdropUrl: item.backdropUrl || fullData.media.backdropUrl || item.posterUrl
+            }
+          : {}),
         ...(pinOnAdd ? { isPinned: true, pinnedAt: new Date().toISOString() } : {}),
         status: finalStatus,
         currentSeason,
@@ -329,7 +373,7 @@ export default function SearchModal({
     <ModalDialog
       isOpen={isOpen}
       onClose={onClose}
-      ariaLabel="Search movies, TV shows, and books"
+      ariaLabel="Search movies, TV shows, books, and games"
       initialFocusRef={inputRef}
       backdropClassName="fixed inset-0 z-50 flex items-start justify-center pt-10 sm:pt-20 px-3 bg-black/65 backdrop-blur-md overflow-y-auto animate-fadeIn"
       panelClassName="relative w-full max-w-2xl bg-[var(--card-bg)] border border-[var(--border-light)] rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
@@ -340,10 +384,10 @@ export default function SearchModal({
         <input
           ref={inputRef}
           type="text"
-          aria-label="Search movies, TV shows, or books"
+          aria-label="Search movies, TV shows, books, or games"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Type a movie or TV show name (e.g. Breaking Bad, Dune)..."
+          placeholder="Type a title (e.g. Breaking Bad, Dune, Elden Ring)..."
           className="flex-1 bg-transparent text-sm sm:text-base text-[var(--text-primary)] placeholder-[var(--text-secondary)]"
         />
         {query && (
@@ -373,28 +417,62 @@ export default function SearchModal({
       </div>
 
         {/* Provider Indicator Banner */}
-        <div className="px-4 py-2 bg-[var(--bg-secondary)] border-b border-[var(--border-light)] flex items-center justify-between text-xs text-[var(--text-secondary)]">
-          <div className="flex items-center gap-1.5">
-            <span className={`w-2 h-2 rounded-full ${hasTmdbKey ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-            <span>
-              {hasTmdbKey
-                ? 'TMDB (Movies/TV) & Open Library (Books) Active'
-                : 'TVMaze, iTunes & Open Library (Books) Active'}
-            </span>
+        <div className="px-4 py-2 bg-[var(--bg-secondary)] border-b border-[var(--border-light)] flex items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {searchTypeTab === 'game' ? (
+              <>
+                <span className={`w-2 h-2 rounded-full shrink-0 ${hasIgdbProxy ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                <span className="truncate">
+                  {hasIgdbProxy
+                    ? 'IGDB (Games via Cloudflare Worker) Active'
+                    : 'IGDB Worker Not Configured — set Worker URL in Settings'}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className={`w-2 h-2 rounded-full shrink-0 ${hasTmdbKey ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                <span className="truncate">
+                  {hasTmdbKey
+                    ? 'TMDB (Movies/TV) & Open Library (Books)'
+                    : 'TVMaze, iTunes & Open Library (Books)'}
+                  {searchTypeTab === 'all'
+                    ? includeIgdbInAll && hasIgdbProxy
+                      ? ' + IGDB (Games) Active'
+                      : ' Active • IGDB off in All'
+                    : ' Active'}
+                </span>
+              </>
+            )}
           </div>
 
-          {!hasTmdbKey && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                if (onOpenSettings) onOpenSettings();
-              }}
-              className="text-[var(--accent-text)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline"
-            >
-              <Key className="w-3 h-3" />
-              <span>Add TMDB Key</span>
-            </button>
+          {searchTypeTab === 'game' ? (
+            !hasIgdbProxy && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onOpenSettings) onOpenSettings();
+                }}
+                className="text-[var(--accent-text)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline shrink-0 cursor-pointer"
+              >
+                <Gamepad2 className="w-3 h-3" />
+                <span>Configure IGDB</span>
+              </button>
+            )
+          ) : (
+            !hasTmdbKey && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (onOpenSettings) onOpenSettings();
+                }}
+                className="text-[var(--accent-text)] hover:brightness-110 font-semibold flex items-center gap-1 hover:underline shrink-0 cursor-pointer"
+              >
+                <Key className="w-3 h-3" />
+                <span>Add TMDB Key</span>
+              </button>
+            )
           )}
         </div>
 
@@ -406,24 +484,57 @@ export default function SearchModal({
               { key: 'tv', label: 'TV Series' },
               { key: 'movie', label: 'Movies' },
               { key: 'book', label: 'Books' },
-              { key: 'audiobook', label: '🎧 Audiobooks' }
+              { key: 'audiobook', label: '🎧 Audiobooks' },
+              { key: 'game', label: 'Games' }
             ].map(tab => (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setSearchTypeTab(tab.key as 'all' | 'tv' | 'movie' | 'book' | 'audiobook')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                onClick={() => setSearchTypeTab(tab.key as 'all' | 'tv' | 'movie' | 'book' | 'audiobook' | 'game')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
                   searchTypeTab === tab.key
                     ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-sm'
                     : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)]'
                 }`}
               >
-                {tab.label}
+                {tab.key === 'game' && <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>{tab.label}</span>
               </button>
             ))}
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Opt-in IGDB in All Types switch (Issue #75 — protects IGDB/Worker rate limits) */}
+            {searchTypeTab === 'all' && (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={includeIgdbInAll}
+                onClick={handleToggleIncludeIgdbInAll}
+                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer border ${
+                  includeIgdbInAll
+                    ? 'bg-violet-500/15 text-violet-300 border-violet-500/40 shadow-sm'
+                    : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
+                }`}
+                title="Include IGDB video game results when searching All Types (off by default to save IGDB/Worker rate limits)"
+              >
+                <Gamepad2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>IGDB Games</span>
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-4 w-7 items-center rounded-full transition-colors ${
+                    includeIgdbInAll ? 'bg-violet-500' : 'bg-[var(--bg-tertiary)] border border-[var(--border-light)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-2.5 w-2.5 transform rounded-full bg-white transition-transform ${
+                      includeIgdbInAll ? 'translate-x-3.5' : 'translate-x-0.5'
+                    }`}
+                  />
+                </span>
+              </button>
+            )}
+
             {/* Pin on Add toggle (Issue #67) */}
             <button
               type="button"
@@ -525,6 +636,62 @@ export default function SearchModal({
           </div>
         </div>
 
+        {/* Prompt if IGDB-in-All is enabled without a Worker URL */}
+        {searchTypeTab === 'all' && includeIgdbInAll && !hasIgdbProxy && (
+          <div className="mx-4 mt-2.5 p-2.5 rounded-xl border bg-violet-500/10 border-violet-500/30 text-violet-200 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <Gamepad2 className="w-4 h-4 text-violet-400 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                IGDB proxy URL is not configured yet. Set your Cloudflare Worker URL in Settings to include games.
+              </span>
+            </div>
+            {onOpenSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenSettings();
+                }}
+                className="px-2.5 py-1 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-semibold shrink-0 cursor-pointer"
+              >
+                Open Settings
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Search Error Banner (e.g. IGDB Worker missing or unreachable) */}
+        {searchError && (
+          <div className="mx-4 mt-2.5 p-3 rounded-xl border bg-rose-500/10 border-rose-500/30 text-rose-200 flex items-start gap-2.5 text-xs animate-fadeIn">
+            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="font-bold">Search Error</div>
+              <div className="text-[11px] opacity-90 leading-relaxed">{searchError}</div>
+              {onOpenSettings && searchTypeTab === 'game' && !hasIgdbProxy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenSettings();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] font-semibold text-[11px] cursor-pointer"
+                >
+                  <Gamepad2 className="w-3 h-3" aria-hidden="true" />
+                  <span>Configure IGDB in Settings</span>
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setSearchError(null)}
+              className="p-1 opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+              title="Dismiss"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         {/* Automatic Fallback Notice Banner */}
         {fallbackNotice && (
           <div className={`mx-4 mt-2.5 p-3 rounded-xl border flex items-start gap-2.5 text-xs animate-fadeIn ${
@@ -572,10 +739,10 @@ export default function SearchModal({
             </div>
           )}
 
-          {!isSearching && !isSearchingBooks && results.length === 0 && query.trim().length > 0 && (
+          {!isSearching && !isSearchingBooks && !searchError && results.length === 0 && query.trim().length > 0 && (
             <div className="flex flex-col items-center justify-center py-12 text-center px-4 gap-2">
               <p className="text-[var(--text-secondary)] text-sm">
-                No results found {searchTypeTab === 'book' ? `on ${bookProvider === 'applebooks' ? 'Apple Books (eBooks)' : bookProvider === 'googlebooks' ? 'Google Books' : 'Open Library'} ` : searchTypeTab === 'audiobook' ? `on ${audiobookProvider === 'itunes' ? 'Apple Books / iTunes' : 'Open Library'} ` : ''}for "{query}".
+                No results found {searchTypeTab === 'game' ? 'on IGDB ' : searchTypeTab === 'book' ? `on ${bookProvider === 'applebooks' ? 'Apple Books (eBooks)' : bookProvider === 'googlebooks' ? 'Google Books' : 'Open Library'} ` : searchTypeTab === 'audiobook' ? `on ${audiobookProvider === 'itunes' ? 'Apple Books / iTunes' : 'Open Library'} ` : ''}for "{query}".
               </p>
               {searchTypeTab === 'book' && bookProvider !== 'openlibrary' && (
                 <button
@@ -611,14 +778,20 @@ export default function SearchModal({
           )}
 
           {results.length === 0 && query.trim().length === 0 && (
-            <div className="text-center py-12 text-[var(--text-secondary)] text-xs">
-              Search by title to pull in movies, TV shows, and books with metadata automatically.
+            <div className="text-center py-12 text-[var(--text-secondary)] text-xs space-y-1">
+              <p>Search by title to pull in movies, TV shows, books, and games with metadata automatically.</p>
+              {searchTypeTab === 'all' && !includeIgdbInAll && (
+                <p className="text-[11px] opacity-80">
+                  Tip: IGDB game search is off in All Types to save rate limits — use the <strong>Games</strong> tab or toggle <strong>IGDB Games</strong> above.
+                </p>
+              )}
             </div>
           )}
 
           {results.map(item => {
             const isTv = item.type === 'tv';
             const isBook = item.type === 'book';
+            const isGame = item.type === 'game';
             const isAudio = (item.type === 'book' || (item as any).type === 'audiobook') &&
               item.bookFormat !== 'E-book' &&
               !String(item.externalId).startsWith('itunes_ebook_') &&
@@ -673,7 +846,7 @@ export default function SearchModal({
                       <img src={item.posterUrl} alt={item.title} className="w-full h-full object-cover" />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-                        {isAudio ? <Headphones className="w-5 h-5" /> : isBook ? <BookOpen className="w-5 h-5" /> : isTv ? <Tv className="w-5 h-5" /> : <Film className="w-5 h-5" />}
+                        {isAudio ? <Headphones className="w-5 h-5" /> : isGame ? <Gamepad2 className="w-5 h-5 text-violet-400" /> : isBook ? <BookOpen className="w-5 h-5" /> : isTv ? <Tv className="w-5 h-5" /> : <Film className="w-5 h-5" />}
                       </div>
                     )}
                   </div>
@@ -687,16 +860,30 @@ export default function SearchModal({
                       <span className="text-xs text-[var(--text-secondary)] font-mono">
                         ({item.year || 'N/A'})
                       </span>
-                      <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-[var(--bg-tertiary)] text-[var(--text-secondary)] flex items-center gap-1">
+                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-semibold flex items-center gap-1 ${
+                        isGame
+                          ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
+                          : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)]'
+                      }`}>
                         {isAudio ? (
                           <>
                             <Headphones className="w-2.5 h-2.5" />
                             <span>{item.bookFormat || 'Audiobook'}</span>
                           </>
+                        ) : isGame ? (
+                          <>
+                            <Gamepad2 className="w-2.5 h-2.5" />
+                            <span>Game</span>
+                          </>
                         ) : (
                           isBook ? 'Book' : isTv ? 'TV' : 'Movie'
                         )}
                       </span>
+                      {isGame && item.source === 'igdb' && (
+                        <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-violet-500/10 text-violet-300 border border-violet-500/25">
+                          IGDB
+                        </span>
+                      )}
                       {item.source === 'openlibrary' && searchTypeTab === 'book' && bookProvider === 'googlebooks' && (
                         <span className="text-[10px] px-1.5 py-0.2 rounded font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">
                           Open Library Fallback
@@ -736,6 +923,29 @@ export default function SearchModal({
                       )}
                     </div>
 
+                    {isGame && (item.developer || (item.platforms && item.platforms.length > 0)) && (
+                      <div className="flex items-center gap-1.5 flex-wrap mb-1">
+                        {item.developer && (
+                          <span className="text-[11px] font-medium text-[var(--text-secondary)] truncate max-w-[180px]">
+                            {item.developer}
+                          </span>
+                        )}
+                        {item.platforms && item.platforms.slice(0, 3).map(platform => (
+                          <span
+                            key={platform}
+                            className="text-[9px] px-1.5 py-0.5 rounded bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border border-[var(--border-light)] truncate max-w-[120px]"
+                          >
+                            {platform}
+                          </span>
+                        ))}
+                        {item.platforms && item.platforms.length > 3 && (
+                          <span className="text-[9px] text-[var(--text-secondary)] font-mono">
+                            +{item.platforms.length - 3}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
                     {item.overview && (
                       <p className="text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
                         {item.overview}
@@ -774,6 +984,13 @@ export default function SearchModal({
                               existingMatch.tmdbId = item.externalId;
                               if (item.imdbId && !existingMatch.imdbId) existingMatch.imdbId = item.imdbId;
                             }
+                            if (item.source === 'igdb' && !existingMatch.igdbId) {
+                              await db.media.update(existingMatch.id, {
+                                igdbId: item.externalId,
+                                updatedAt: new Date().toISOString()
+                              }).catch(() => {});
+                              existingMatch.igdbId = item.externalId;
+                            }
                             if (onSelectExisting) onSelectExisting(existingMatch);
                             onClose();
                           }}
@@ -791,14 +1008,14 @@ export default function SearchModal({
                           onClick={() => handleAddMedia(item, 'watching')}
                           disabled={isAdding}
                           className="px-2.5 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1 shadow-sm"
-                          title={isAudio ? "Add to Currently Listening" : isBook ? "Add as Currently Reading" : "Add directly to Watching"}
+                          title={isGame ? "Add to Currently Playing" : isAudio ? "Add to Currently Listening" : isBook ? "Add as Currently Reading" : "Add directly to Watching"}
                         >
                           {isAdding ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           ) : (
                             <Plus className="w-3.5 h-3.5" />
                           )}
-                          <span className="hidden sm:inline">{isAudio ? 'Listening' : isBook ? 'Reading' : 'Watching'}</span>
+                          <span className="hidden sm:inline">{isGame ? 'Playing' : isAudio ? 'Listening' : isBook ? 'Reading' : 'Watching'}</span>
                         </button>
 
                         <button
@@ -806,9 +1023,9 @@ export default function SearchModal({
                           onClick={() => handleAddMedia(item, 'plan_to_watch')}
                           disabled={isAdding}
                           className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs font-medium border border-[var(--border-light)] transition-all active:scale-95 disabled:opacity-50"
-                          title={isAudio ? "Add to Plan to Listen" : isBook ? "Add to Want to Read" : "Add to Plan to Watch"}
+                          title={isGame ? "Add to Plan to Play" : isAudio ? "Add to Plan to Listen" : isBook ? "Add to Want to Read" : "Add to Plan to Watch"}
                         >
-                          <span className="hidden sm:inline">{isAudio ? 'Plan to Listen' : isBook ? 'Want to Read' : 'Watchlist'}</span>
+                          <span className="hidden sm:inline">{isGame ? 'Plan to Play' : isAudio ? 'Plan to Listen' : isBook ? 'Want to Read' : 'Watchlist'}</span>
                           <span className="sm:hidden">+</span>
                         </button>
 
@@ -817,10 +1034,10 @@ export default function SearchModal({
                           onClick={() => handleAddMedia(item, 'completed')}
                           disabled={isAdding}
                           className="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white border border-emerald-500/40 text-xs font-semibold transition-all active:scale-95 disabled:opacity-50 flex items-center gap-1 shadow-sm"
-                          title={isAudio ? "Add as Listened" : isBook ? "Add as Read" : "Add as Watched (Completed if ended, Caught Up if ongoing)"}
+                          title={isGame ? "Add as Completed" : isAudio ? "Add as Listened" : isBook ? "Add as Read" : "Add as Watched (Completed if ended, Caught Up if ongoing)"}
                         >
                           <Check className="w-3.5 h-3.5" />
-                          <span className="hidden sm:inline">{isAudio ? 'Listened' : isBook ? 'Read' : 'Watched'}</span>
+                          <span className="hidden sm:inline">{isGame ? 'Completed' : isAudio ? 'Listened' : isBook ? 'Read' : 'Watched'}</span>
                         </button>
                       </div>
                     )}

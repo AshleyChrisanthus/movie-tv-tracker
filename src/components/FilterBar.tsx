@@ -19,6 +19,7 @@ import {
   List,
   Calendar,
   Pin,
+  Gamepad2,
   type LucideIcon
 } from 'lucide-react';
 import type { CustomList, ViewMode, GridDensity, GridColumns, UpcomingFilter, BookFormatFilter } from '../types';
@@ -71,6 +72,9 @@ export interface FilterBarProps {
   showPinnedView?: boolean;
   onTogglePinnedView?: () => void;
   pinnedCount?: number;
+  studioFilter?: string;
+  onStudioChange?: (studio: string) => void;
+  availableStudios?: string[];
 }
 
 export default function FilterBar({
@@ -101,11 +105,15 @@ export default function FilterBar({
   upcomingDays = 7,
   showPinnedView = true,
   onTogglePinnedView,
-  pinnedCount = 0
+  pinnedCount = 0,
+  studioFilter = 'all',
+  onStudioChange,
+  availableStudios = []
 }: FilterBarProps): React.JSX.Element {
   const isBookMode = typeFilter === 'book';
   const isTvMode = typeFilter === 'tv';
   const isMovieMode = typeFilter === 'movie';
+  const isGameMode = typeFilter === 'game';
 
   let statusTabs: StatusTab[];
   if (isBookMode) {
@@ -152,6 +160,15 @@ export default function FilterBar({
       { key: 'all', label: 'All Movies', icon: null },
       { key: 'watching', label: 'Watching', icon: Play },
       { key: 'plan_to_watch', label: 'Plan to Watch', icon: Clock },
+      { key: 'completed', label: 'Completed', icon: CheckCircle },
+      { key: 'on_hold', label: 'On Hold', icon: PauseCircle },
+      { key: 'dropped', label: 'Dropped', icon: XCircle },
+    ];
+  } else if (isGameMode) {
+    statusTabs = [
+      { key: 'all', label: 'All Games', icon: null },
+      { key: 'watching', label: 'Playing', icon: Gamepad2 },
+      { key: 'plan_to_watch', label: 'Plan to Play', icon: Clock },
       { key: 'completed', label: 'Completed', icon: CheckCircle },
       { key: 'on_hold', label: 'On Hold', icon: PauseCircle },
       { key: 'dropped', label: 'Dropped', icon: XCircle },
@@ -270,6 +287,19 @@ export default function FilterBar({
             >
               <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Books</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={typeFilter === 'game'}
+              onClick={() => onTypeChange('game')}
+              className={`min-h-6 flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all ${
+                typeFilter === 'game'
+                  ? 'bg-[var(--card-bg)] text-[var(--accent-text)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Gamepad2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Games</span>
             </button>
           </div>
 
@@ -445,6 +475,24 @@ export default function FilterBar({
             <option value="rating" className="bg-[var(--card-bg)]">Highest Rating</option>
             <option value="progress" className="bg-[var(--card-bg)]">Watch Progress</option>
           </SelectField>
+
+          {onStudioChange && availableStudios.length > 0 && (
+            <SelectField
+              label="Filter by studio or network"
+              srOnlyLabel
+              wrapperClassName="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within max-w-[190px]"
+              value={studioFilter}
+              onChange={(e) => onStudioChange(e.target.value)}
+              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer truncate"
+            >
+              <option value="all" className="bg-[var(--card-bg)]">All Studios</option>
+              {availableStudios.map((studio) => (
+                <option key={studio} value={studio} className="bg-[var(--card-bg)]">
+                  {studio}
+                </option>
+              ))}
+            </SelectField>
+          )}
         </div>
       </div>
 

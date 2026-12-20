@@ -1,5 +1,5 @@
 import React from 'react';
-import { Film, Tv, Star, Plus, Check, Clock, BookOpen, Globe, Headphones, Pin } from 'lucide-react';
+import { Film, Tv, Star, Plus, Check, Clock, BookOpen, Globe, Headphones, Pin, Gamepad2 } from 'lucide-react';
 import type { MediaItem, MediaStatus, RatingScale, RuntimeDisplayFormat } from '../types';
 import { getEpisodeCountdown } from '../utils/timezone';
 import { formatRating } from '../utils/rating';
@@ -39,6 +39,15 @@ const AUDIOBOOK_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
   dropped: { label: 'Did Not Finish', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
 };
 
+const GAME_STATUS_CONFIG: Record<MediaStatus, StatusStyle> = {
+  watching: { label: 'Playing', bg: 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]' },
+  caught_up: { label: 'Caught Up', bg: 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]' },
+  completed: { label: 'Completed', bg: 'bg-[var(--badge-emerald-bg)] text-[var(--badge-emerald-text)] border-[var(--badge-emerald-border)]' },
+  plan_to_watch: { label: 'Plan to Play', bg: 'bg-[var(--accent-bg)] text-[var(--accent-text)] border-[var(--accent)]/30' },
+  on_hold: { label: 'On Hold', bg: 'bg-[var(--badge-orange-bg)] text-[var(--badge-orange-text)] border-[var(--badge-orange-border)]' },
+  dropped: { label: 'Dropped', bg: 'bg-[var(--badge-red-bg)] text-[var(--badge-red-text)] border-[var(--badge-red-border)]' },
+};
+
 export interface MediaListViewProps {
   items: MediaItem[];
   onClick: (item: MediaItem) => void;
@@ -63,10 +72,13 @@ export default function MediaListView({
       {items.map(item => {
         const isTv = item.type === 'tv';
         const isBook = item.type === 'book';
+        const isGame = item.type === 'game';
         const isAudio = isAudiobookItem(item);
-        const statusCfg = isAudio
-          ? (AUDIOBOOK_STATUS_CONFIG[item.status] || AUDIOBOOK_STATUS_CONFIG.plan_to_watch)
-          : (isBook ? BOOK_STATUS_CONFIG[item.status] : STATUS_CONFIG[item.status]) || (isBook ? BOOK_STATUS_CONFIG.plan_to_watch : STATUS_CONFIG.plan_to_watch);
+        const statusCfg = isGame
+          ? (GAME_STATUS_CONFIG[item.status] || GAME_STATUS_CONFIG.plan_to_watch)
+          : isAudio
+            ? (AUDIOBOOK_STATUS_CONFIG[item.status] || AUDIOBOOK_STATUS_CONFIG.plan_to_watch)
+            : (isBook ? BOOK_STATUS_CONFIG[item.status] : STATUS_CONFIG[item.status]) || (isBook ? BOOK_STATUS_CONFIG.plan_to_watch : STATUS_CONFIG.plan_to_watch);
 
         const isChapters = isBook && item.progressMode === 'chapters';
         const isTimeMode = isBook && (item.progressMode === 'time' || isAudio);
@@ -84,6 +96,10 @@ export default function MediaListView({
         const currentChapter = item.currentChapter || 0;
         const totalDuration = item.totalDurationSeconds || 0;
         const currentDuration = item.currentDurationSeconds || 0;
+        const hoursPlayed = Number(item.hoursPlayed) || 0;
+        const estimatedHours = Number(item.estimatedPlaytimeHours) || 0;
+        const explicitCompletionPct = Number(item.completionPercent) || 0;
+        const gamePlatformLabel = item.selectedPlatform || item.platforms?.[0] || item.developer || '';
 
         const progressPercent = isTv
           ? (effectiveTvTarget > 0 ? Math.min(100, Math.round((watchedEps / effectiveTvTarget) * 100)) : 0)
@@ -93,6 +109,14 @@ export default function MediaListView({
             : isChapters
             ? (totalChapters > 0 ? Math.min(100, Math.round((currentChapter / totalChapters) * 100)) : 0)
             : (totalPages > 0 ? Math.min(100, Math.round((currentPage / totalPages) * 100)) : 0)
+          : isGame
+          ? explicitCompletionPct > 0
+            ? Math.min(100, Math.round(explicitCompletionPct))
+            : item.status === 'completed'
+            ? 100
+            : estimatedHours > 0 && hoursPlayed > 0
+            ? Math.min(100, Math.round((hoursPlayed / estimatedHours) * 100))
+            : 0
           : 0;
 
         const isCompleted = isTv
@@ -103,6 +127,8 @@ export default function MediaListView({
             : isChapters
             ? (totalChapters > 0 && currentChapter >= totalChapters) || item.status === 'completed'
             : (totalPages > 0 && currentPage >= totalPages) || item.status === 'completed'
+          : isGame
+          ? item.status === 'completed' || explicitCompletionPct >= 100
           : item.status === 'completed';
 
         const countdown = isTv && (item.nextAirDate || item.nextAirstamp)
@@ -111,7 +137,7 @@ export default function MediaListView({
 
         const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
           e.stopPropagation();
-          if (isTv || isBook) {
+          if (isTv || isBook || isGame) {
             if (onQuickIncrement) onQuickIncrement(item);
           } else {
             if (onQuickToggleMovie) onQuickToggleMovie(item);
@@ -137,7 +163,7 @@ export default function MediaListView({
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-                  {isTv ? <Tv className="w-4 h-4 opacity-50" /> : isBook ? <BookOpen className="w-4 h-4 opacity-50" /> : <Film className="w-4 h-4 opacity-50" />}
+                  {isGame ? <Gamepad2 className="w-4 h-4 opacity-50 text-violet-400" /> : isTv ? <Tv className="w-4 h-4 opacity-50" /> : isBook ? <BookOpen className="w-4 h-4 opacity-50" /> : <Film className="w-4 h-4 opacity-50" />}
                 </div>
               )}
             </div>
@@ -155,18 +181,18 @@ export default function MediaListView({
                   {item.title}
                 </MediaPrimaryTrigger>
                 <span className="text-[10px] px-1.5 py-0.5 rounded font-semibold bg-[var(--bg-tertiary)] text-[var(--text-secondary)] shrink-0 flex items-center gap-1">
-                  {isAudio ? <Headphones className="w-2.5 h-2.5 text-[var(--accent-text)]" /> : null}
-                  <span>{isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
+                  {isGame ? <Gamepad2 className="w-2.5 h-2.5 text-violet-400" /> : isAudio ? <Headphones className="w-2.5 h-2.5 text-[var(--accent-text)]" /> : null}
+                  <span>{isGame ? 'Game' : isAudio ? 'Audiobook' : isTv ? 'TV' : isBook ? 'Book' : 'Movie'}</span>
                 </span>
                 <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0">
-                  ({isAudio && item.narrator ? `🎙️ ${item.narrator}` : (isBook && item.author ? item.author : item.year || 'N/A')})
+                  ({isGame ? (gamePlatformLabel ? `${gamePlatformLabel}${item.year && item.year !== 'N/A' ? ` • ${item.year}` : ''}` : item.year || 'N/A') : isAudio && item.narrator ? `🎙️ ${item.narrator}` : (isBook && item.author ? item.author : item.year || 'N/A')})
                 </span>
                 {item.certification && (
                   <span className="text-[9px] px-1 py-0 rounded font-bold border border-[var(--border-light)] text-[var(--text-secondary)] uppercase tracking-wider shrink-0">
                     {item.certification}
                   </span>
                 )}
-                {!isTv && !isBook && item.runtime && item.runtime > 0 && (
+                {!isTv && !isBook && !isGame && item.runtime && item.runtime > 0 && (
                   <span className="text-xs text-[var(--text-secondary)] font-mono shrink-0 flex items-center gap-0.5">
                     <Clock className="w-2.5 h-2.5 text-zinc-400" />
                     <span>{formatRuntime(item.runtime, runtimeDisplayFormat)}</span>
@@ -217,18 +243,26 @@ export default function MediaListView({
                     ) : (
                       `${currentPage} p`
                     )
+                  ) : isGame ? (
+                    estimatedHours > 0
+                      ? `${hoursPlayed}h / ~${estimatedHours}h`
+                      : hoursPlayed > 0
+                        ? `${hoursPlayed}h played`
+                        : item.status === 'completed'
+                          ? 'Completed'
+                          : 'Plan to Play'
                   ) : (
                     item.status === 'completed' ? 'Watched' : 'Watchlist'
                   )}
                 </span>
-                {(isTv || isBook) && (
+                {(isTv || isBook || isGame) && (
                   <span className="font-mono text-[var(--text-primary)] text-[10px]">
                     {progressPercent}%
                   </span>
                 )}
               </div>
 
-              {(isTv || isBook) && (
+              {(isTv || isBook || isGame) && (
                 <div className="w-full h-1.5 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
                   <div
                     className={`h-full transition-all duration-300 rounded-full ${
@@ -236,6 +270,8 @@ export default function MediaListView({
                         ? 'bg-emerald-500'
                         : item.status === 'caught_up'
                         ? 'bg-sky-500'
+                        : isGame
+                        ? 'bg-gradient-to-r from-violet-500 to-[var(--accent)]'
                         : 'bg-gradient-to-r from-[var(--accent)] to-[#30d158]'
                     }`}
                     style={{ width: `${progressPercent}%` }}
@@ -325,7 +361,20 @@ export default function MediaListView({
                 </button>
               )}
 
-              {!isTv && !isBook && !isCompleted && (
+              {isGame && !isCompleted && (
+                <button
+                  type="button"
+                  onClick={handleQuickAction}
+                  aria-label={`+1h played for ${item.title}`}
+                  className="flex items-center justify-center gap-1 min-w-6 min-h-6 px-2.5 py-1 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold transition-all active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--card-bg)]"
+                  title="Quick log +1 hour played"
+                >
+                  <Plus aria-hidden="true" className="w-3 h-3 sm:hidden" />
+                  <span className="hidden sm:inline">+1h</span>
+                </button>
+              )}
+
+              {!isTv && !isBook && !isGame && !isCompleted && (
                 <button
                   type="button"
                   onClick={handleQuickAction}

@@ -40,6 +40,12 @@ export function isItemUpcoming(item: MediaItem, now: Date = new Date()): { isUpc
     return { isUpcoming: false, releaseDate: null };
   }
 
+  // Actively playing games (e.g. Early Access titles with a future 1.0 release date)
+  // should stay visible rather than being hidden by upcoming release filters.
+  if (item.type === 'game' && item.status === 'watching') {
+    return { isUpcoming: false, releaseDate: null };
+  }
+
   // If TV show has already aired episodes in the past, the show itself is not an upcoming release
   if (item.type === 'tv' && item.watchedEpisodesCount && item.watchedEpisodesCount > 0) {
     return { isUpcoming: false, releaseDate: null };

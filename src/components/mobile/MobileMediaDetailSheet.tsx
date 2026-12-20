@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useId } from 'react';
 import {
   ChevronLeft, ChevronDown, Pin, Palette, Network, Share2, Play, PlayCircle,
   Clock, Bell, Check, CheckCircle2, CheckCheck, Globe, ThumbsUp, RefreshCw,
-  Film, Tv, BookOpen, Headphones, Star, X
+  Film, Tv, BookOpen, Headphones, Star, X, Gamepad2
 } from 'lucide-react';
 import { ModalDialog } from '../ModalDialog';
 import { IconButton } from '../ui/IconButton';
@@ -11,9 +11,9 @@ import {
   getEpisodesForMedia, toggleEpisodeWatched, setExactProgress,
   setSeasonWatched, updateMediaStatus, updateMediaRatingAndNotes,
   deleteMediaItem, getMediaById, markEpisodesUpToWatched,
-  updateBookProgress, toggleMediaPinned
+  updateBookProgress, updateGameProgress, toggleMediaPinned
 } from '../../db';
-import { syncMediaEpisodes, syncMovieStreamingDetails } from '../../services/api';
+import { syncMediaEpisodes, syncMovieStreamingDetails, syncGameMetadata } from '../../services/api';
 import { formatEpisodeAirDate, getEpisodeCountdown, isEpisodeAired } from '../../utils/timezone';
 import { useLiveTicker } from '../../hooks/useLiveTicker';
 import { formatRating, normalizeRating, denormalizeRating } from '../../utils/rating';
@@ -48,6 +48,7 @@ export interface MobileMediaDetailSheetProps {
   onSync?: () => Promise<void> | void;
   isSyncing?: boolean;
   onApplyBookProgress?: (options: { currentPage?: number; currentChapter?: number; currentDurationSeconds?: number }) => Promise<void> | void;
+  onApplyGameProgress?: (options: { hoursPlayed?: number; completionPercent?: number; selectedPlatform?: string | null; estimatedPlaytimeHours?: number | null }) => Promise<void> | void;
   onQuickAudioIncrement?: (seconds: number) => Promise<void> | void;
   onRatingCommit?: (valStr: string) => Promise<void> | void;
 }
@@ -87,6 +88,7 @@ function MobileMediaDetailSheetContent({
   onSync: propsOnSync,
   isSyncing: propsIsSyncing,
   onApplyBookProgress: propsOnApplyBookProgress,
+  onApplyGameProgress: propsOnApplyGameProgress,
   onQuickAudioIncrement: propsOnQuickAudioIncrement,
   onRatingCommit: propsOnRatingCommit
 }: MobileMediaDetailSheetProps): React.JSX.Element {
@@ -97,6 +99,7 @@ function MobileMediaDetailSheetContent({
   const isTv = media.type === 'tv';
   const isBook = media.type === 'book';
   const isMovie = media.type === 'movie';
+  const isGame = media.type === 'game';
   const isAudio = isAudiobookItem(media);
   const isChapters = isBook && media.progressMode === 'chapters';
   const isTimeMode = isBook && (media.progressMode === 'time' || isAudio);
@@ -118,6 +121,9 @@ function MobileMediaDetailSheetContent({
   const [customSeasonInput, setCustomSeasonInput] = useState<number>(media.currentSeason || 1);
   const [customEpisodeInput, setCustomEpisodeInput] = useState<number>(media.currentEpisode || 0);
   const [customPageInput, setCustomPageInput] = useState<number>(media.currentPage || 0);
+  const [customGameHours, setCustomGameHours] = useState<number | string>(media.hoursPlayed ?? 0);
+  const [customGamePct, setCustomGamePct] = useState<number | string>(media.completionPercent ?? 0);
+  const [customGamePlatform, setCustomGamePlatform] = useState<string>(media.selectedPlatform || '');
 
   // Load episodes if not provided
   useEffect(() => {
@@ -145,7 +151,10 @@ function MobileMediaDetailSheetContent({
   useEffect(() => {
     setCurrentStatus(media.status || 'plan_to_watch');
     setCurrentPinned(Boolean(media.isPinned));
-  }, [media.status, media.isPinned]);
+    setCustomGameHours(media.hoursPlayed ?? 0);
+    setCustomGamePct(media.completionPercent ?? 0);
+    setCustomGamePlatform(media.selectedPlatform || '');
+  }, [media.status, media.isPinned, media.hoursPlayed, media.completionPercent, media.selectedPlatform]);
 
   const episodes = propsEpisodes !== undefined ? propsEpisodes : internalEpisodes;
   const isSyncing = propsIsSyncing !== undefined ? propsIsSyncing : internalIsSyncing;
@@ -200,6 +209,9 @@ function MobileMediaDetailSheetContent({
   const currentChapter = media.currentChapter || 0;
   const totalDuration = media.totalDurationSeconds || 0;
   const currentDuration = media.currentDurationSeconds || 0;
+  const hoursPlayed = Number(media.hoursPlayed) || 0;
+  const estimatedHours = Number(media.estimatedPlaytimeHours) || 0;
+  const completionPercent = Math.min(100, Math.max(0, Math.round(Number(media.completionPercent) || 0)));
 
   const progressPercent = isTv
     ? (effectiveTvTarget > 0 ? Math.min(100, Math.round((watchedEps / effectiveTvTarget) * 100)) : 0)
@@ -209,6 +221,14 @@ function MobileMediaDetailSheetContent({
       : isChapters
       ? (totalChapters > 0 ? Math.min(100, Math.round((currentChapter / totalChapters) * 100)) : 0)
       : (totalPages > 0 ? Math.min(100, Math.round((currentPage / totalPages) * 100)) : 0)
+    : isGame
+    ? completionPercent > 0
+      ? completionPercent
+      : currentStatus === 'completed'
+      ? 100
+      : estimatedHours > 0 && hoursPlayed > 0
+      ? Math.min(100, Math.round((hoursPlayed / estimatedHours) * 100))
+      : 0
     : isMovie
     ? (currentStatus === 'completed' ? 100 : 0)
     : 0;
@@ -217,13 +237,15 @@ function MobileMediaDetailSheetContent({
   const year = media.year || (media.releaseDate ? media.releaseDate.substring(0, 4) : '');
   const genreStr = Array.isArray(media.genres) && media.genres.length > 0
     ? media.genres.slice(0, 2).join(', ')
-    : (media.genres || (isTv ? 'TV Series' : isBook ? 'Book' : 'Movie'));
+    : (media.genres || (isTv ? 'TV Series' : isBook ? 'Book' : isGame ? 'Game' : 'Movie'));
   const cert = media.certification ? media.certification.trim() : '';
   const seasonRuntimeMinutes = isTv ? calculateSeasonRuntime(episodes, activeSeason, media.runtime) : 0;
   const runtime = isTv
     ? (media.runtime ? `~${media.runtime}m/ep` : (seasonRuntimeMinutes > 0 ? formatRuntime(seasonRuntimeMinutes, runtimeDisplayFormat) : ''))
     : isBook
     ? (isAudio ? (totalDuration > 0 ? formatAudioDuration(totalDuration) : '') : (totalPages && totalPages > 0 ? `${totalPages}p` : ''))
+    : isGame
+    ? (estimatedHours > 0 ? `~${estimatedHours}h` : (hoursPlayed > 0 ? `${hoursPlayed}h` : ''))
     : (media.runtime && media.runtime > 0 ? formatRuntime(media.runtime, runtimeDisplayFormat) : '');
   const remainingRuntimeStr = Boolean(media.remainingRuntimeMinutes && media.remainingRuntimeMinutes > 0 && currentStatus !== 'completed' && currentStatus !== 'caught_up')
     ? `${formatRuntime(media.remainingRuntimeMinutes, runtimeDisplayFormat)} left`
@@ -239,14 +261,22 @@ function MobileMediaDetailSheetContent({
   );
 
   // Status pills definitions
-  const statusOptions: { key: MediaStatus; label: string; dotColor: string }[] = [
-    { key: 'watching', label: 'Watching', dotColor: '#f59e0b' },
-    { key: 'plan_to_watch', label: 'Plan to Watch', dotColor: '#38bdf8' },
-    { key: 'caught_up', label: 'Caught Up', dotColor: '#10b981' },
-    { key: 'completed', label: 'Completed', dotColor: '#22c55e' },
-    { key: 'on_hold', label: 'On Hold', dotColor: '#a855f7' },
-    { key: 'dropped', label: 'Dropped', dotColor: '#f43f5e' },
-  ];
+  const statusOptions: { key: MediaStatus; label: string; dotColor: string }[] = isGame
+    ? [
+        { key: 'watching', label: 'Playing', dotColor: '#f59e0b' },
+        { key: 'plan_to_watch', label: 'Plan to Play', dotColor: '#38bdf8' },
+        { key: 'completed', label: 'Completed', dotColor: '#22c55e' },
+        { key: 'on_hold', label: 'On Hold', dotColor: '#a855f7' },
+        { key: 'dropped', label: 'Dropped', dotColor: '#f43f5e' },
+      ]
+    : [
+        { key: 'watching', label: 'Watching', dotColor: '#f59e0b' },
+        { key: 'plan_to_watch', label: 'Plan to Watch', dotColor: '#38bdf8' },
+        { key: 'caught_up', label: 'Caught Up', dotColor: '#10b981' },
+        { key: 'completed', label: 'Completed', dotColor: '#22c55e' },
+        { key: 'on_hold', label: 'On Hold', dotColor: '#a855f7' },
+        { key: 'dropped', label: 'Dropped', dotColor: '#f43f5e' },
+      ];
 
   // Action handlers
   const handleShare = async () => {
@@ -402,6 +432,15 @@ function MobileMediaDetailSheetContent({
       } finally {
         setInternalIsSyncing(false);
       }
+    } else if (isGame && media.source === 'igdb' && (media.igdbId || media.externalId)) {
+      setInternalIsSyncing(true);
+      try {
+        const { updatedItem } = await syncGameMetadata(media);
+        if (onUpdated) onUpdated();
+        if (onUpdate) onUpdate(updatedItem);
+      } finally {
+        setInternalIsSyncing(false);
+      }
     }
   };
 
@@ -462,6 +501,20 @@ function MobileMediaDetailSheetContent({
         } else {
           const next = Math.min(totalPages, currentPage + 10);
           await updateBookProgress(media.id, { currentPage: next, totalPages, progressMode: 'pages' });
+          const updated = await getMediaById(media.id);
+          if (onUpdated) onUpdated();
+          if (onUpdate && updated) onUpdate(updated);
+        }
+      }
+    } else if (isGame) {
+      if (currentStatus === 'completed' || completionPercent >= 100) {
+        await doStatusChange('watching');
+      } else {
+        const nextHours = Math.round((hoursPlayed + 1) * 10) / 10;
+        if (propsOnApplyGameProgress) {
+          await propsOnApplyGameProgress({ hoursPlayed: nextHours });
+        } else {
+          await updateGameProgress(media.id, { hoursPlayed: nextHours });
           const updated = await getMediaById(media.id);
           if (onUpdated) onUpdated();
           if (onUpdate && updated) onUpdate(updated);
@@ -708,6 +761,8 @@ function MobileMediaDetailSheetContent({
                 ) : (
                   `Page ${currentPage} of ${totalPages}`
                 )
+              ) : isGame ? (
+                media.selectedPlatform || media.platforms?.[0] || media.developer || (currentStatus === 'completed' ? 'Completed' : 'Game')
               ) : (
                 currentStatus === 'completed' ? 'Watched' : 'Not Watched'
               )}
@@ -734,6 +789,10 @@ function MobileMediaDetailSheetContent({
                     : isChapters
                     ? `${currentChapter} / ${totalChapters} chapters read`
                     : `${currentPage} / ${totalPages} pages read`
+                  : isGame
+                  ? estimatedHours > 0
+                    ? `${hoursPlayed}h / ~${estimatedHours}h played`
+                    : `${hoursPlayed}h played`
                   : currentStatus === 'completed'
                   ? '1 / 1 movie watched'
                   : '0 / 1 movie watched'}
@@ -776,6 +835,18 @@ function MobileMediaDetailSheetContent({
                   <>
                     <span>✓+</span>
                     <span>+10 Pages</span>
+                  </>
+                )
+              ) : isGame ? (
+                currentStatus === 'completed' || completionPercent >= 100 ? (
+                  <>
+                    <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+                    <span>Completed</span>
+                  </>
+                ) : (
+                  <>
+                    <Gamepad2 className="w-4 h-4" aria-hidden="true" />
+                    <span>+1h Played</span>
                   </>
                 )
               ) : (
@@ -884,6 +955,87 @@ function MobileMediaDetailSheetContent({
                     Save
                   </button>
                 </div>
+              ) : isGame ? (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="mobile-game-platform" className="text-zinc-400 w-20 shrink-0">Platform:</label>
+                    <select
+                      id="mobile-game-platform"
+                      value={customGamePlatform}
+                      onChange={(e) => setCustomGamePlatform(e.target.value)}
+                      className="flex-1 px-2 py-1 rounded bg-[var(--input-bg)] border border-[var(--input-border)] text-white text-xs"
+                    >
+                      <option value="">Not selected</option>
+                      {Array.from(new Set([...(media.platforms || []), ...(media.selectedPlatform ? [media.selectedPlatform] : [])].filter(Boolean))).map(plat => (
+                        <option key={plat} value={plat}>{plat}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="mobile-game-hours" className="text-zinc-400 w-20 shrink-0">Hours:</label>
+                    <input
+                      id="mobile-game-hours"
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      value={customGameHours}
+                      onChange={(e) => setCustomGameHours(e.target.value)}
+                      className="w-24 px-2 py-1 rounded bg-[var(--input-bg)] border border-[var(--input-border)] text-white text-center font-mono"
+                    />
+                    <label htmlFor="mobile-game-pct" className="text-zinc-400 ml-auto">Done %:</label>
+                    <input
+                      id="mobile-game-pct"
+                      type="number"
+                      min="0"
+                      max="100"
+                      value={customGamePct}
+                      onChange={(e) => setCustomGamePct(e.target.value)}
+                      className="w-16 px-2 py-1 rounded bg-[var(--input-bg)] border border-[var(--input-border)] text-white text-center font-mono"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const payload = {
+                          hoursPlayed: parseFloat(String(customGameHours)) || 0,
+                          completionPercent: parseFloat(String(customGamePct)) || 0,
+                          selectedPlatform: customGamePlatform || null
+                        };
+                        if (propsOnApplyGameProgress) {
+                          await propsOnApplyGameProgress(payload);
+                        } else {
+                          await updateGameProgress(media.id, payload);
+                          const updated = await getMediaById(media.id);
+                          if (onUpdated) onUpdated();
+                          if (onUpdate && updated) onUpdate(updated);
+                        }
+                        setShowBatchActions(false);
+                      }}
+                      className="flex-1 py-1.5 px-3 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] font-bold"
+                    >
+                      Save Progress
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const payload = { completionPercent: 100 };
+                        if (propsOnApplyGameProgress) {
+                          await propsOnApplyGameProgress(payload);
+                        } else {
+                          await updateGameProgress(media.id, payload);
+                          const updated = await getMediaById(media.id);
+                          if (onUpdated) onUpdated();
+                          if (onUpdate && updated) onUpdate(updated);
+                        }
+                        setShowBatchActions(false);
+                      }}
+                      className="py-1.5 px-3 rounded-lg bg-emerald-500/20 text-emerald-400 font-semibold border border-emerald-500/30"
+                    >
+                      100%
+                    </button>
+                  </div>
+                </div>
               ) : null}
             </div>
           )}
@@ -912,6 +1064,36 @@ function MobileMediaDetailSheetContent({
             </div>
           )}
         </div>
+
+        {/* Compact Game Metadata Card */}
+        {isGame && (media.developer || media.publisher || media.gameFranchiseName || media.gameCollectionName || media.releaseDate) && (
+          <div className="mx-4 mb-4 p-3 rounded-2xl bg-[var(--bg-secondary)] border border-[var(--border-light)] text-xs grid grid-cols-2 gap-2">
+            {media.developer && (
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Developer</div>
+                <div className="text-white font-medium truncate">{media.developer}</div>
+              </div>
+            )}
+            {media.publisher && (
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Publisher</div>
+                <div className="text-white font-medium truncate">{media.publisher}</div>
+              </div>
+            )}
+            {media.releaseDate && (
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Release</div>
+                <div className="text-white font-medium">{media.releaseDate}</div>
+              </div>
+            )}
+            {(media.gameFranchiseName || media.gameCollectionName) && (
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Series</div>
+                <div className="text-white font-medium truncate">{media.gameFranchiseName || media.gameCollectionName}</div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 5. "Season Episodes" Horizontal Pill Tabs & Episode Log List (TV Shows) */}
         {isTv && (

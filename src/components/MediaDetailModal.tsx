@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import { 
   X, Star, Film, Tv, ChevronDown, ChevronUp, PlayCircle, Eye, RefreshCw,
   CheckCheck, CheckCircle2, Edit3, Trash2, Folder, Plus, Check, BookOpen, Globe,
-  Network, Sparkles, Percent, Search, Headphones, Volume2, VolumeX, Play, Pause, Clock, Pin
+  Network, Sparkles, Percent, Search, Headphones, Volume2, VolumeX, Play, Pause, Clock, Pin, Gamepad2
 } from 'lucide-react';
 import { ModalDialog } from './ModalDialog';
 import { IconButton } from './ui/IconButton';
@@ -11,10 +11,10 @@ import {
   getEpisodesForMedia, toggleEpisodeWatched, setExactProgress, 
   setSeasonWatched, updateMediaStatus, updateMediaRatingAndNotes, 
   deleteMediaItem, getMediaById, markEpisodesUpToWatched,
-  getCustomLists, toggleMediaList, saveCustomList, updateBookProgress,
+  getCustomLists, toggleMediaList, saveCustomList, updateBookProgress, updateGameProgress,
   changeBookEdition, setSetting, getAllMedia, saveMediaItem, toggleMediaPinned, db
 } from '../db';
-import { syncMediaEpisodes, syncMovieStreamingDetails, fetchTMDBCollection, getTmdbApiKey, fetchOpenLibraryEditions, enrichBookSynopsis, fetchBookEditionByIsbn } from '../services/api';
+import { syncMediaEpisodes, syncMovieStreamingDetails, syncGameMetadata, fetchTMDBCollection, getTmdbApiKey, fetchOpenLibraryEditions, enrichBookSynopsis, fetchBookEditionByIsbn } from '../services/api';
 import { getMovieStreamingStatus } from '../utils/region';
 import { 
   getNextFranchiseMovie, getFranchisePartsWithLibraryStatus, 
@@ -184,6 +184,13 @@ export default function MediaDetailModal({
   const isTv = media?.type === 'tv';
   const isBook = media?.type === 'book';
   const isMovie = media?.type === 'movie';
+  const isGame = media?.type === 'game';
+
+  // Game progress state (Issue #76)
+  const [inputGamePlatform, setInputGamePlatform] = useState<string>(media?.selectedPlatform || '');
+  const [inputGameCustomPlatform, setInputGameCustomPlatform] = useState<string>('');
+  const [inputGameHours, setInputGameHours] = useState<number | string>(media?.hoursPlayed ?? 0);
+  const [inputGameCompletion, setInputGameCompletion] = useState<number | string>(media?.completionPercent ?? 0);
 
   const bookCurrentTotal = bookProgressMode === 'chapters'
     ? (Number(media?.totalChapters) || Number(inputBookTotalChapters) || 0)
@@ -230,8 +237,30 @@ export default function MediaDetailModal({
       setInputPercentage('');
       setIsPlayingSample(false);
       setIsPinned(Boolean(media.isPinned));
+      setInputGamePlatform(media.selectedPlatform || '');
+      setInputGameCustomPlatform('');
+      setInputGameHours(media.hoursPlayed ?? 0);
+      setInputGameCompletion(media.completionPercent ?? 0);
     }
-  }, [media?.id, media?.currentPage, media?.totalPages, media?.currentChapter, media?.totalChapters, media?.currentDurationSeconds, media?.totalDurationSeconds, media?.progressMode, media?.isPinned]);
+  }, [media?.id, media?.currentPage, media?.totalPages, media?.currentChapter, media?.totalChapters, media?.currentDurationSeconds, media?.totalDurationSeconds, media?.progressMode, media?.isPinned, media?.selectedPlatform, media?.hoursPlayed, media?.completionPercent]);
+
+  const handleApplyGameProgress = async (options: {
+    hoursPlayed?: number;
+    completionPercent?: number;
+    selectedPlatform?: string | null;
+    estimatedPlaytimeHours?: number | null;
+  }) => {
+    if (!media || media.type !== 'game') return;
+    const updated = await updateGameProgress(media.id, options);
+    if (updated) {
+      setStatus(updated.status);
+      setInputGameHours(updated.hoursPlayed ?? 0);
+      setInputGameCompletion(updated.completionPercent ?? 0);
+      setInputGamePlatform(updated.selectedPlatform || '');
+      if (onUpdated) onUpdated();
+      if (onUpdate) onUpdate(updated);
+    }
+  };
 
   const handleApplyBookProgress = async (options: {
     currentPage?: number;
@@ -527,6 +556,39 @@ export default function MediaDetailModal({
     }
   };
 
+  // Sync latest IGDB metadata & time-to-beat estimate (Issue #76)
+  const handleSyncGame = async (silent = false) => {
+    if (!isGame || !media || media.source !== 'igdb' || (!media.igdbId && !media.externalId) || isSyncing) return;
+    if (!silent) setIsSyncing(true);
+    setSyncNotice(null);
+
+    try {
+      const { hasUpdates, updatedItem } = await syncGameMetadata(media);
+      if (hasUpdates) {
+        if (onUpdated) onUpdated();
+        if (onUpdate) onUpdate(updatedItem);
+        if (!silent) {
+          setSyncNotice({
+            success: true,
+            message: '✨ Updated IGDB game metadata, platforms, and playtime estimate!'
+          });
+        }
+      } else if (!silent) {
+        setSyncNotice({
+          success: true,
+          message: 'Game metadata is already up to date!'
+        });
+      }
+    } catch (err) {
+      if (!silent) {
+        const message = err instanceof Error ? err.message : String(err);
+        setSyncNotice({ success: false, message: `IGDB sync failed: ${message}` });
+      }
+    } finally {
+      if (!silent) setIsSyncing(false);
+    }
+  };
+
   // Load episodes from IndexedDB while preserving current active season (Issue #13)
   const loadEpisodes = async (targetSeason: number | null = null) => {
     if (!isTv) return;
@@ -603,7 +665,7 @@ export default function MediaDetailModal({
 
   // Sync latest movie streaming availability & release dates (Issue #46)
   const handleSyncMovie = async (silent = false) => {
-    if (isTv || isBook || !media || !media.externalId || isSyncing) return;
+    if (isTv || isBook || isGame || !media || !media.externalId || isSyncing) return;
     if (!silent) setIsSyncing(true);
     setSyncNotice(null);
 
@@ -922,9 +984,10 @@ export default function MediaDetailModal({
           onStatusChange={handleStatusChange}
           onTogglePin={handleTogglePin}
           isPinned={isPinned}
-          onSync={isTv ? () => handleSync(false) : isMovie ? () => handleSyncMovie(false) : undefined}
+          onSync={isTv ? () => handleSync(false) : isMovie ? () => handleSyncMovie(false) : isGame && media.source === 'igdb' ? () => handleSyncGame(false) : undefined}
           isSyncing={isSyncing}
           onApplyBookProgress={handleApplyBookProgress}
+          onApplyGameProgress={handleApplyGameProgress}
           onQuickAudioIncrement={handleQuickAudioIncrement}
           onRatingCommit={handleRatingCommit}
           runtimeDisplayFormat={runtimeDisplayFormat}
@@ -968,15 +1031,18 @@ export default function MediaDetailModal({
                 <img src={media.posterUrl} alt={media.title} className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-600">
-                  {isTv ? <Tv className="w-8 h-8" /> : isBook ? <BookOpen className="w-8 h-8" /> : <Film className="w-8 h-8" />}
+                  {isGame ? <Gamepad2 className="w-8 h-8 text-violet-400" /> : isTv ? <Tv className="w-8 h-8" /> : isBook ? <BookOpen className="w-8 h-8" /> : <Film className="w-8 h-8" />}
                 </div>
               )}
             </div>
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="px-2 py-0.5 rounded-lg bg-[var(--accent)] text-[var(--accent-fg)] text-[11px] font-bold">
-                  {isTv ? 'TV Series' : isBook ? 'Book' : 'Movie'}
+                <span className={`px-2 py-0.5 rounded-lg text-[11px] font-bold flex items-center gap-1 ${
+                  isGame ? 'bg-violet-600 text-white' : 'bg-[var(--accent)] text-[var(--accent-fg)]'
+                }`}>
+                  {isGame && <Gamepad2 className="w-3 h-3" aria-hidden="true" />}
+                  <span>{isGame ? 'Game' : isTv ? 'TV Series' : isBook ? 'Book' : 'Movie'}</span>
                 </span>
                 {media.year && (
                   <span className="text-zinc-300 text-xs font-medium">
@@ -988,11 +1054,36 @@ export default function MediaDetailModal({
                     {media.certification}
                   </span>
                 )}
-                {!isTv && !isBook && media.runtime && media.runtime > 0 && (
+                {!isTv && !isBook && !isGame && media.runtime && media.runtime > 0 && (
                   <span className="inline-flex items-center gap-1 text-zinc-300 text-xs font-medium" title={`Movie runtime: ${formatRuntime(media.runtime, runtimeDisplayFormat)}`}>
                     <Clock className="w-3 h-3 text-sky-400" />
                     <span>{formatRuntime(media.runtime, runtimeDisplayFormat)}</span>
                   </span>
+                )}
+                {isGame && (
+                  <>
+                    {(media.selectedPlatform || media.platforms?.[0]) && (
+                      <span className="px-2 py-0.5 rounded border border-white/20 bg-black/40 text-zinc-200 text-[10px] font-semibold">
+                        {media.selectedPlatform || media.platforms?.[0]}
+                      </span>
+                    )}
+                    {media.developer && (
+                      <span className="text-zinc-300 text-xs font-medium">
+                        by {media.developer}
+                      </span>
+                    )}
+                    {Boolean(media.estimatedPlaytimeHours && media.estimatedPlaytimeHours > 0) && (
+                      <span className="inline-flex items-center gap-1 text-zinc-300 text-xs font-medium" title="IGDB estimated normal playthrough time">
+                        <Clock className="w-3 h-3 text-violet-400" />
+                        <span>~{media.estimatedPlaytimeHours}h est.</span>
+                      </span>
+                    )}
+                    {media.releaseDate && (
+                      <span className="text-zinc-400 text-xs">
+                        • {media.releaseDate}
+                      </span>
+                    )}
+                  </>
                 )}
                 {isTv && (
                   <>
@@ -1182,6 +1273,46 @@ export default function MediaDetailModal({
                   )}
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Studios & Origin Metadata */}
+          {((Array.isArray(media.productionCompanies) && media.productionCompanies.length > 0) ||
+            (Array.isArray(media.distributionCompanies) && media.distributionCompanies.length > 0) ||
+            (Array.isArray(media.networks) && media.networks.length > 0) ||
+            Boolean(media.basedOn) ||
+            Boolean(media.studioOwner)) && (
+            <div className="p-3 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-light)] flex flex-wrap gap-x-4 gap-y-2 text-[11px]">
+              {media.studioOwner && (
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] mr-1.5">Owner:</span>
+                  <span className="font-semibold text-[var(--text-primary)]">{media.studioOwner}</span>
+                </div>
+              )}
+              {Array.isArray(media.productionCompanies) && media.productionCompanies.length > 0 && (
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] mr-1.5">Studio:</span>
+                  <span className="text-[var(--text-secondary)]">{media.productionCompanies.join(', ')}</span>
+                </div>
+              )}
+              {Array.isArray(media.distributionCompanies) && media.distributionCompanies.length > 0 && (
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] mr-1.5">Distributor:</span>
+                  <span className="text-[var(--text-secondary)]">{media.distributionCompanies.join(', ')}</span>
+                </div>
+              )}
+              {Array.isArray(media.networks) && media.networks.length > 0 && (
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] mr-1.5">Network:</span>
+                  <span className="text-[var(--text-secondary)]">{media.networks.join(', ')}</span>
+                </div>
+              )}
+              {media.basedOn && (
+                <div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[var(--text-tertiary)] mr-1.5">Based on:</span>
+                  <span className="text-[var(--badge-purple-text)] font-medium">{media.basedOn}</span>
+                </div>
+              )}
             </div>
           )}
 
@@ -1396,6 +1527,14 @@ export default function MediaDetailModal({
                     <option value="on_hold">On Hold</option>
                     <option value="dropped">Did Not Finish (DNF)</option>
                   </>
+                ) : isGame ? (
+                  <>
+                    <option value="watching">Playing</option>
+                    <option value="plan_to_watch">Plan to Play</option>
+                    <option value="completed">Completed</option>
+                    <option value="on_hold">On Hold</option>
+                    <option value="dropped">Dropped</option>
+                  </>
                 ) : (
                   <>
                     <option value="watching">Watching</option>
@@ -1477,7 +1616,7 @@ export default function MediaDetailModal({
                 </button>
               )}
 
-              {!isTv && !isBook && media.source === 'tmdb' && media.externalId && (
+              {!isTv && !isBook && !isGame && media.source === 'tmdb' && media.externalId && (
                 <button
                   type="button"
                   onClick={() => handleSyncMovie(false)}
@@ -1487,6 +1626,19 @@ export default function MediaDetailModal({
                 >
                   <RefreshCw className={`w-3.5 h-3.5 text-sky-400 ${isSyncing ? 'animate-spin' : ''}`} />
                   <span>{isSyncing ? 'Checking...' : 'Sync Streaming'}</span>
+                </button>
+              )}
+
+              {isGame && media.source === 'igdb' && (media.igdbId || media.externalId) && (
+                <button
+                  type="button"
+                  onClick={() => handleSyncGame(false)}
+                  disabled={isSyncing}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-medium transition-all disabled:opacity-50 cursor-pointer"
+                  title="Refresh IGDB metadata, platforms, and time-to-beat estimate while preserving your progress"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 text-violet-400 ${isSyncing ? 'animate-spin' : ''}`} />
+                  <span>{isSyncing ? 'Syncing...' : 'Sync IGDB'}</span>
                 </button>
               )}
 
@@ -1653,7 +1805,7 @@ export default function MediaDetailModal({
           )}
 
           {/* WHERE TO WATCH & RELEASE TIMELINE (Issue #46) */}
-          {!isBook && (() => {
+          {!isBook && !isGame && (() => {
             const movieStreamingInfo = !isTv ? getMovieStreamingStatus(media) : null;
             const hasProviders = media.streamingProviders && media.streamingProviders.length > 0;
             const hasDates = Boolean(media.theatricalReleaseDate || media.digitalReleaseDate);
@@ -1745,6 +1897,268 @@ export default function MediaDetailModal({
                             </span>
                           ) : null}
                         </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* GAME PROGRESS & DETAILS (Issue #76) */}
+          {isGame && (() => {
+            const gameHours = Number(media.hoursPlayed) || 0;
+            const gameEst = Number(media.estimatedPlaytimeHours) || 0;
+            const gamePct = Math.min(100, Math.max(0, Math.round(Number(media.completionPercent) || 0)));
+            const platformOptions = Array.from(
+              new Set([
+                ...(media.platforms || []),
+                ...(media.selectedPlatform ? [media.selectedPlatform] : [])
+              ].filter(Boolean))
+            );
+            const devs = media.developers?.length ? media.developers.join(', ') : media.developer || '';
+            const pubs = media.publishers?.length ? media.publishers.join(', ') : media.publisher || '';
+
+            return (
+              <div className="space-y-4 pt-2 border-t border-[var(--border-light)]">
+                <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-4">
+                  {/* Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Gamepad2 className="w-4 h-4 text-violet-400" aria-hidden="true" />
+                      <h3 className="text-sm font-bold text-[var(--text-primary)]">Game Progress</h3>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-mono">
+                      <span className="text-[var(--text-secondary)]">
+                        {gameEst > 0 ? `${gameHours}h / ~${gameEst}h` : `${gameHours}h played`}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-400 border border-violet-500/30 font-bold">
+                        {gamePct}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Slim Progress Bar */}
+                  <div className="w-full h-2 bg-[var(--bg-tertiary)] rounded-full overflow-hidden">
+                    <div
+                      className={`h-full transition-all duration-300 rounded-full ${
+                        status === 'completed' || gamePct >= 100
+                          ? 'bg-emerald-500'
+                          : 'bg-gradient-to-r from-violet-500 to-[var(--accent)]'
+                      }`}
+                      style={{ width: `${gamePct}%` }}
+                    />
+                  </div>
+
+                  {/* Platform Selector */}
+                  <div className="space-y-2">
+                    <label htmlFor="detail-game-platform-select" className="block text-xs font-semibold text-[var(--text-secondary)]">
+                      Selected Platform
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        id="detail-game-platform-select"
+                        value={inputGamePlatform}
+                        onChange={(e) => {
+                          const nextPlat = e.target.value;
+                          setInputGamePlatform(nextPlat);
+                          handleApplyGameProgress({ selectedPlatform: nextPlat || null });
+                        }}
+                        className="flex-1 px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] focus:border-[var(--accent)] cursor-pointer"
+                      >
+                        <option value="">Not selected</option>
+                        {platformOptions.map(plat => (
+                          <option key={plat} value={plat}>{plat}</option>
+                        ))}
+                      </select>
+                      <div className="flex gap-1.5 sm:w-56">
+                        <input
+                          type="text"
+                          aria-label="Custom game platform"
+                          value={inputGameCustomPlatform}
+                          onChange={(e) => setInputGameCustomPlatform(e.target.value)}
+                          placeholder="Custom platform..."
+                          className="flex-1 min-w-0 px-2.5 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs text-[var(--text-primary)] placeholder-[var(--text-secondary)] focus:border-[var(--accent)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const custom = inputGameCustomPlatform.trim();
+                            if (!custom) return;
+                            const nextPlatforms = Array.from(new Set([...(media.platforms || []), custom]));
+                            await db.media.update(media.id, { platforms: nextPlatforms, selectedPlatform: custom, updatedAt: new Date().toISOString() });
+                            setInputGamePlatform(custom);
+                            setInputGameCustomPlatform('');
+                            if (onUpdated) onUpdated();
+                            if (onUpdate) {
+                              const refreshed = await getMediaById(media.id);
+                              if (refreshed) onUpdate(refreshed);
+                            }
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-light)] cursor-pointer"
+                        >
+                          Set
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Hours Played Controls */}
+                  <div className="space-y-2 pt-2 border-t border-[var(--border-light)]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="detail-game-hours-input" className="text-xs font-semibold text-[var(--text-secondary)]">
+                        Hours Played
+                      </label>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {[-1, 0.5, 1, 2].map(delta => (
+                          <button
+                            key={delta}
+                            type="button"
+                            onClick={() => handleApplyGameProgress({ hoursPlayed: Math.max(0, Math.round((gameHours + delta) * 10) / 10) })}
+                            className="px-2.5 py-1 rounded-lg bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-[11px] font-mono font-semibold cursor-pointer active:scale-95"
+                          >
+                            {delta > 0 ? `+${delta}h` : `${delta}h`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="detail-game-hours-input"
+                        type="number"
+                        min="0"
+                        step="0.5"
+                        value={inputGameHours}
+                        onChange={(e) => setInputGameHours(e.target.value)}
+                        className="w-28 px-3 py-1.5 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs font-mono text-[var(--text-primary)] focus:border-[var(--accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleApplyGameProgress({ hoursPlayed: parseFloat(String(inputGameHours)) || 0 })}
+                        className="px-3 py-1.5 rounded-lg bg-[var(--accent)] hover:brightness-110 text-[var(--accent-fg)] text-xs font-bold cursor-pointer"
+                      >
+                        Save Hours
+                      </button>
+                      {gameEst > 0 && (
+                        <span className="text-[11px] text-[var(--text-secondary)] ml-auto">
+                          Estimated: ~{gameEst}h
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Completion Percentage Controls */}
+                  <div className="space-y-2 pt-2 border-t border-[var(--border-light)]">
+                    <div className="flex items-center justify-between gap-2">
+                      <label htmlFor="detail-game-completion-range" className="text-xs font-semibold text-[var(--text-secondary)]">
+                        Completion Percentage
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyGameProgress({ completionPercent: 100 })}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-[11px] font-semibold cursor-pointer"
+                      >
+                        <Check className="w-3 h-3" aria-hidden="true" />
+                        <span>Mark Completed (100%)</span>
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <input
+                        id="detail-game-completion-range"
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="5"
+                        value={Math.min(100, Math.max(0, Number(inputGameCompletion) || 0))}
+                        onChange={(e) => setInputGameCompletion(Number(e.target.value))}
+                        onMouseUp={() => handleApplyGameProgress({ completionPercent: Number(inputGameCompletion) || 0 })}
+                        onTouchEnd={() => handleApplyGameProgress({ completionPercent: Number(inputGameCompletion) || 0 })}
+                        onKeyUp={(e) => {
+                          if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+                            handleApplyGameProgress({ completionPercent: Number(inputGameCompletion) || 0 });
+                          }
+                        }}
+                        className="flex-1 accent-violet-500 cursor-pointer"
+                      />
+                      <input
+                        type="number"
+                        aria-label="Completion percentage"
+                        min="0"
+                        max="100"
+                        step="1"
+                        value={inputGameCompletion}
+                        onChange={(e) => setInputGameCompletion(e.target.value)}
+                        className="w-16 px-2 py-1 bg-[var(--input-bg)] border border-[var(--input-border)] rounded-lg text-xs font-mono text-center text-[var(--text-primary)] focus:border-[var(--accent)]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleApplyGameProgress({ completionPercent: parseFloat(String(inputGameCompletion)) || 0 })}
+                        className="px-2.5 py-1 rounded-lg bg-[var(--bg-tertiary)] hover:bg-[var(--bg-hover)] text-[var(--text-primary)] border border-[var(--border-light)] text-xs font-semibold cursor-pointer"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Game Details Grid */}
+                {(devs || pubs || media.releaseDate || media.gameFranchiseName || media.gameCollectionName || (media.platforms && media.platforms.length > 0)) && (
+                  <div className="p-4 bg-[var(--bg-primary)] rounded-xl border border-[var(--border-light)] space-y-3 text-xs">
+                    <h4 className="font-bold text-[var(--text-primary)] text-xs uppercase tracking-wider">Game Details</h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {devs && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Developer</div>
+                          <div className="text-[var(--text-primary)] font-medium mt-0.5">{devs}</div>
+                        </div>
+                      )}
+                      {pubs && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Publisher</div>
+                          <div className="text-[var(--text-primary)] font-medium mt-0.5">{pubs}</div>
+                        </div>
+                      )}
+                      {media.releaseDate && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Release Date</div>
+                          <div className="text-[var(--text-primary)] font-medium mt-0.5">{media.releaseDate}</div>
+                        </div>
+                      )}
+                      {(media.gameFranchiseName || media.gameCollectionName) && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Franchise / Series</div>
+                          <div className="text-[var(--text-primary)] font-medium mt-0.5">
+                            {media.gameFranchiseName || media.gameCollectionName}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                    {media.platforms && media.platforms.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-[var(--border-light)]">
+                        <div className="text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">Available Platforms</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {media.platforms.map(plat => {
+                            const isSelected = inputGamePlatform === plat;
+                            return (
+                              <button
+                                key={plat}
+                                type="button"
+                                aria-pressed={isSelected}
+                                onClick={() => {
+                                  setInputGamePlatform(plat);
+                                  handleApplyGameProgress({ selectedPlatform: plat });
+                                }}
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-violet-500/20 text-violet-400 border-violet-500/40'
+                                    : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
+                                }`}
+                              >
+                                {plat}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </div>

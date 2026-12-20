@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Calendar, Clock, Sparkles, Film, Tv, BookOpen, Star, Plus, Flame, ChevronRight } from 'lucide-react';
+import { Calendar, Clock, Sparkles, Film, Tv, BookOpen, Star, Plus, Flame, ChevronRight, Gamepad2 } from 'lucide-react';
 import type { MediaItem, UpcomingFilter, RatingScale } from '../../types';
 import { getEpisodeCountdown, formatEpisodeAirDate, formatHumanCountdown } from '../../utils/timezone';
 import { useLiveTicker } from '../../hooks/useLiveTicker';
@@ -26,7 +26,7 @@ interface ParsedUpcomingItem {
   isTodayOrTomorrow: boolean;
   isThisWeek: boolean;
   subtitle: string;
-  badgeType: 'tv' | 'movie' | 'book';
+  badgeType: 'tv' | 'movie' | 'book' | 'game';
 }
 
 export default function MobileUpcomingView({
@@ -131,6 +131,14 @@ export default function MobileUpcomingView({
           const diff = relDate.getTime() - nowMs;
           countdownText = formatHumanCountdown(diff, { capitalize: true });
         }
+      } else if (item.type === 'game' && item.status !== 'watching') {
+        const relDate = getItemReleaseDate(item);
+        if (relDate && relDate.getTime() > nowMs) {
+          targetDate = relDate;
+          subtitle = item.selectedPlatform ? `Game Release • ${item.selectedPlatform}` : 'Game Release';
+          const diff = relDate.getTime() - nowMs;
+          countdownText = formatHumanCountdown(diff, { capitalize: true });
+        }
       }
 
       if (targetDate) {
@@ -162,7 +170,7 @@ export default function MobileUpcomingView({
           isTodayOrTomorrow,
           isThisWeek,
           subtitle,
-          badgeType: item.type as 'tv' | 'movie' | 'book'
+          badgeType: item.type as 'tv' | 'movie' | 'book' | 'game'
         });
       }
     }
@@ -334,7 +342,7 @@ export default function MobileUpcomingView({
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-                            {p.badgeType === 'tv' ? <Tv className="w-5 h-5" /> : <Film className="w-5 h-5" />}
+                            {p.badgeType === 'tv' ? <Tv className="w-5 h-5" /> : p.badgeType === 'game' ? <Gamepad2 className="w-5 h-5 text-violet-400" /> : <Film className="w-5 h-5" />}
                           </div>
                         )}
                         <span className="absolute top-1 left-1 px-1 py-0.5 rounded text-[8px] font-bold bg-black/70 backdrop-blur-sm text-white uppercase">
@@ -417,7 +425,7 @@ export default function MobileUpcomingView({
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-                            {p.badgeType === 'tv' ? <Tv className="w-4 h-4" /> : <Film className="w-4 h-4" />}
+                            {p.badgeType === 'tv' ? <Tv className="w-4 h-4" /> : p.badgeType === 'game' ? <Gamepad2 className="w-4 h-4 text-violet-400" /> : <Film className="w-4 h-4" />}
                           </div>
                         )}
                       </div>
@@ -492,7 +500,7 @@ export default function MobileUpcomingView({
                           />
                         ) : (
                           <div className="w-full h-full flex items-center justify-center text-[var(--text-secondary)]">
-                            {p.badgeType === 'tv' ? <Tv className="w-4 h-4" /> : <Film className="w-4 h-4" />}
+                            {p.badgeType === 'tv' ? <Tv className="w-4 h-4" /> : p.badgeType === 'game' ? <Gamepad2 className="w-4 h-4 text-violet-400" /> : <Film className="w-4 h-4" />}
                           </div>
                         )}
                       </div>

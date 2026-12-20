@@ -393,6 +393,101 @@ export async function fetchIGDBFranchise(
 }
 
 /**
+ * Sync latest IGDB metadata and time-to-beat estimate for a saved game while
+ * strictly preserving all user-owned tracking fields (status, selectedPlatform,
+ * hoursPlayed, completionPercent, rating, notes, lists, isPinned, pinnedAt).
+ */
+export async function syncGameMetadata(
+  mediaItem: MediaItem
+): Promise<{ hasUpdates: boolean; updatedItem: MediaItem }> {
+  if (!mediaItem || mediaItem.type !== 'game') {
+    throw new Error('syncGameMetadata can only be called on game items.');
+  }
+
+  const igdbId = mediaItem.igdbId ?? (mediaItem.source === 'igdb' ? mediaItem.externalId : null);
+  if (igdbId == null || String(igdbId).trim() === '') {
+    throw new Error('This game does not have an IGDB ID linked.');
+  }
+
+  const fresh = await fetchIGDBGameDetails(igdbId);
+  const f = fresh.media;
+
+  const mergedPlatforms =
+    f.platforms && f.platforms.length > 0 ? f.platforms : mediaItem.platforms;
+  const mergedGenres =
+    f.genres && f.genres.length > 0 ? f.genres : mediaItem.genres;
+  const mergedDevelopers =
+    f.developers && f.developers.length > 0 ? f.developers : mediaItem.developers;
+  const mergedPublishers =
+    f.publishers && f.publishers.length > 0 ? f.publishers : mediaItem.publishers;
+
+  const merged: MediaItem = {
+    ...mediaItem,
+    igdbId: f.igdbId ?? igdbId,
+    title: f.title || mediaItem.title,
+    year: f.year && f.year !== 'N/A' ? f.year : mediaItem.year,
+    releaseDate: f.releaseDate || mediaItem.releaseDate,
+    overview: f.overview || mediaItem.overview,
+    posterUrl: f.posterUrl || mediaItem.posterUrl,
+    backdropUrl: f.backdropUrl || mediaItem.backdropUrl,
+    genres: mergedGenres,
+    platforms: mergedPlatforms,
+    developer: f.developer || mediaItem.developer,
+    developers: mergedDevelopers,
+    publisher: f.publisher || mediaItem.publisher,
+    publishers: mergedPublishers,
+    communityRating: f.communityRating ?? mediaItem.communityRating ?? null,
+    communityRatingCount: f.communityRatingCount ?? mediaItem.communityRatingCount ?? null,
+    estimatedPlaytimeHours: f.estimatedPlaytimeHours ?? mediaItem.estimatedPlaytimeHours ?? null,
+    gameFranchiseId: f.gameFranchiseId ?? mediaItem.gameFranchiseId ?? null,
+    gameFranchiseName: f.gameFranchiseName ?? mediaItem.gameFranchiseName ?? null,
+    gameCollectionId: f.gameCollectionId ?? mediaItem.gameCollectionId ?? null,
+    gameCollectionName: f.gameCollectionName ?? mediaItem.gameCollectionName ?? null,
+    // Strictly preserve user fields
+    status: mediaItem.status,
+    selectedPlatform: mediaItem.selectedPlatform ?? null,
+    hoursPlayed: mediaItem.hoursPlayed ?? 0,
+    completionPercent: mediaItem.completionPercent ?? 0,
+    rating: mediaItem.rating ?? null,
+    notes: mediaItem.notes,
+    lists: mediaItem.lists,
+    isPinned: mediaItem.isPinned,
+    pinnedAt: mediaItem.pinnedAt,
+    lastSyncedAt: new Date().toISOString()
+  };
+
+  const arraysEqual = (a?: string[], b?: string[]) =>
+    JSON.stringify(a || []) === JSON.stringify(b || []);
+
+  const hasUpdates =
+    merged.title !== mediaItem.title ||
+    merged.year !== mediaItem.year ||
+    merged.releaseDate !== mediaItem.releaseDate ||
+    merged.overview !== mediaItem.overview ||
+    merged.posterUrl !== mediaItem.posterUrl ||
+    merged.backdropUrl !== mediaItem.backdropUrl ||
+    merged.communityRating !== (mediaItem.communityRating ?? null) ||
+    merged.communityRatingCount !== (mediaItem.communityRatingCount ?? null) ||
+    merged.estimatedPlaytimeHours !== (mediaItem.estimatedPlaytimeHours ?? null) ||
+    merged.developer !== mediaItem.developer ||
+    merged.publisher !== mediaItem.publisher ||
+    merged.gameFranchiseName !== (mediaItem.gameFranchiseName ?? null) ||
+    merged.gameCollectionName !== (mediaItem.gameCollectionName ?? null) ||
+    !arraysEqual(merged.genres, mediaItem.genres) ||
+    !arraysEqual(merged.platforms, mediaItem.platforms) ||
+    !arraysEqual(merged.developers, mediaItem.developers) ||
+    !arraysEqual(merged.publishers, mediaItem.publishers);
+
+  if (hasUpdates) {
+    const saved = await saveMediaItem(merged, []);
+    return { hasUpdates: true, updatedItem: saved };
+  }
+
+  await touchMediaSyncedAt(mediaItem.id);
+  return { hasUpdates: false, updatedItem: merged };
+}
+
+/**
  * Retrieve TMDB API key from IndexedDB or Vite env.
  */
 export async function getTmdbApiKey(): Promise<string> {

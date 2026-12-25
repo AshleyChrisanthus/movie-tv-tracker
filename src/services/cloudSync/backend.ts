@@ -1,13 +1,28 @@
 import type { EncryptedVaultEnvelope, SyncConfig } from './types';
+import { deriveVaultAuthToken } from './crypto';
+
+function parseRevisionNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+  }
+  return null;
+}
 
 export type CloudLockerGetResult =
-  | { status: 'not_modified'; etag: string | null }
-  | { status: 'not_found'; envelope: null; etag: null }
-  | { status: 'ok'; envelope: EncryptedVaultEnvelope; etag: string | null };
+  | { status: 'not_modified'; etag: string | null; revision?: number | null }
+  | { status: 'not_found'; envelope: null; etag: null; revision?: number | null }
+  | { status: 'ok'; envelope: EncryptedVaultEnvelope; etag: string | null; revision?: number | null };
 
 export interface CloudLockerPutResult {
   success: boolean;
   etag: string | null;
+  revision?: number | null;
 }
 
 export interface CloudLockerAdapter {
@@ -19,7 +34,8 @@ export interface CloudLockerAdapter {
   ): Promise<CloudLockerGetResult>;
   putWithResult?(
     vaultId: string,
-    envelope: EncryptedVaultEnvelope
+    envelope: EncryptedVaultEnvelope,
+    options?: { ifMatch?: string | null }
   ): Promise<CloudLockerPutResult>;
 }
 
@@ -143,22 +159,31 @@ export class RestfulApiRelayLocker implements CloudLockerAdapter {
 export class CustomWorkerLocker implements CloudLockerAdapter {
   private endpoint: string;
   private authHeader?: string;
+  private secretKey?: string;
+  private cachedDerivedToken?: string;
 
-  constructor(endpoint: string, authHeader?: string) {
+  constructor(endpoint: string, authHeader?: string, secretKey?: string) {
     this.endpoint = endpoint.replace(/\/+$/, '');
     this.authHeader = authHeader;
+    this.secretKey = secretKey;
   }
 
-  private getHeaders(extra?: Record<string, string>): HeadersInit {
+  private async getHeaders(extra?: Record<string, string>): Promise<HeadersInit> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       'X-App-Client': 'BingeLog-E2EE-v1',
       ...extra
     };
-    if (this.authHeader) {
-      headers['Authorization'] = this.authHeader.startsWith('Bearer ')
-        ? this.authHeader
-        : `Bearer ${this.authHeader}`;
+    const customAuth = this.authHeader?.trim();
+    if (customAuth) {
+      headers['Authorization'] = /^Bearer\s+/i.test(customAuth)
+        ? customAuth
+        : `Bearer ${customAuth}`;
+    } else if (this.secretKey?.trim()) {
+      if (!this.cachedDerivedToken) {
+        this.cachedDerivedToken = await deriveVaultAuthToken(this.secretKey.trim());
+      }
+      headers['Authorization'] = `Bearer ${this.cachedDerivedToken}`;
     }
     return headers;
   }
@@ -176,26 +201,36 @@ export class CustomWorkerLocker implements CloudLockerAdapter {
     const extraHeaders = options.ifNoneMatch ? { 'If-None-Match': options.ifNoneMatch } : undefined;
 
     try {
+      const headers = await this.getHeaders(extraHeaders);
       const res = await fetch(url, {
         method: 'GET',
-        headers: this.getHeaders(extraHeaders),
+        headers,
         signal: controller.signal
       });
 
       const etag = res.headers?.get?.('ETag') || null;
+      const headerRevision = parseRevisionNumber(res.headers?.get?.('X-Vault-Version'));
 
       if (res.status === 304) {
-        return { status: 'not_modified', etag: etag || options.ifNoneMatch || null };
+        return {
+          status: 'not_modified',
+          etag: etag || options.ifNoneMatch || null,
+          revision: headerRevision
+        };
       }
       if (res.status === 404) {
-        return { status: 'not_found', envelope: null, etag: null };
+        return { status: 'not_found', envelope: null, etag: null, revision: null };
       }
       if (!res.ok) {
         throw new Error(`Cloud locker returned HTTP ${res.status}: ${res.statusText}`);
       }
 
       const data = (await res.json()) as EncryptedVaultEnvelope;
-      return { status: 'ok', envelope: data, etag };
+      const revision = parseRevisionNumber(data?.revision) ?? headerRevision;
+      if (revision !== null && data && typeof data === 'object' && data.revision === undefined) {
+        data.revision = revision;
+      }
+      return { status: 'ok', envelope: data, etag, revision };
     } catch (err: unknown) {
       if (err instanceof Error && err.name === 'AbortError') {
         throw new Error('Cloud sync request timed out (10s)');
@@ -213,7 +248,8 @@ export class CustomWorkerLocker implements CloudLockerAdapter {
 
   async putWithResult(
     vaultId: string,
-    envelope: EncryptedVaultEnvelope
+    envelope: EncryptedVaultEnvelope,
+    options?: { ifMatch?: string | null }
   ): Promise<CloudLockerPutResult> {
     if (!this.endpoint) {
       throw new Error('Cloud sync endpoint is not configured. Open Cloud Sync settings and enter your Cloudflare Worker URL.');
@@ -221,11 +257,13 @@ export class CustomWorkerLocker implements CloudLockerAdapter {
     const url = `${this.endpoint}/api/vault/${encodeURIComponent(vaultId)}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
+    const extraHeaders = options?.ifMatch ? { 'If-Match': options.ifMatch } : undefined;
 
     try {
+      const headers = await this.getHeaders(extraHeaders);
       const res = await fetch(url, {
         method: 'PUT',
-        headers: this.getHeaders(),
+        headers,
         body: JSON.stringify(envelope),
         signal: controller.signal
       });
@@ -235,16 +273,24 @@ export class CustomWorkerLocker implements CloudLockerAdapter {
       }
 
       let etag: string | null = res.headers?.get?.('ETag') || null;
-      if (!etag && typeof res.json === 'function') {
+      let revision: number | null = parseRevisionNumber(res.headers?.get?.('X-Vault-Version'));
+      if ((!etag || revision === null) && typeof res.json === 'function') {
         try {
-          const body = (await res.json()) as { etag?: string };
-          if (body?.etag) etag = body.etag;
+          const body = (await res.json()) as {
+            etag?: string;
+            version?: number;
+            revision?: number;
+          };
+          if (!etag && body?.etag) etag = body.etag;
+          if (revision === null) {
+            revision = parseRevisionNumber(body?.version) ?? parseRevisionNumber(body?.revision);
+          }
         } catch {
           // ignore non-JSON or empty body
         }
       }
 
-      return { success: true, etag };
+      return { success: true, etag, revision };
     } catch (err: unknown) {
       if (err instanceof Error && err.name === 'AbortError') {
         throw new Error('Cloud sync upload timed out (10s)');
@@ -351,5 +397,5 @@ export function createLockerAdapter(config: SyncConfig): CloudLockerAdapter {
   }
 
   const endpoint = config.customEndpoint || DEFAULT_CLOUDFLARE_WORKER_URL;
-  return new CustomWorkerLocker(endpoint, config.customAuthHeader);
+  return new CustomWorkerLocker(endpoint, config.customAuthHeader, config.secretKey);
 }

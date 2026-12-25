@@ -14,6 +14,7 @@ export interface SyncConfig {
   autoSync: boolean;
   lastSyncedAt?: string;
   lastSyncedEtag?: string | null;
+  lastSyncedRevision?: number | null;
   hasPendingLocalChanges?: boolean;
   deviceId: string;
 }
@@ -25,6 +26,8 @@ export interface EncryptedVaultEnvelope {
   ciphertext: string;  // Base64 AES-GCM ciphertext
   updatedAt: string;   // ISO 8601 timestamp
   deviceId: string;    // Originating device identifier
+  revision?: number;
+  expectedRevision?: number;
 }
 
 export type SyncTombstoneType = 'media' | 'list' | 'canvas' | 'canvas_folder';

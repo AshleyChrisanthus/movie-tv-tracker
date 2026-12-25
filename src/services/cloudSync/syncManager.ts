@@ -79,6 +79,36 @@ const LOCAL_ONLY_SETTINGS_KEYS = new Set([
   'personal_ratings_cleared_v1'
 ]);
 
+function extractEnvelopeRevision(
+  revision?: number | null,
+  envelope?: EncryptedVaultEnvelope | null
+): number | null {
+  if (typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0) {
+    return revision;
+  }
+  const envRev = envelope?.revision;
+  if (typeof envRev === 'number' && Number.isSafeInteger(envRev) && envRev >= 0) {
+    return envRev;
+  }
+  return null;
+}
+
+function isValidPairingEndpoint(rawEndpoint: string): boolean {
+  try {
+    const parsed = new URL(rawEndpoint);
+    if (parsed.protocol === 'https:') return true;
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export class SyncManager {
   private config: SyncConfig | null = null;
   private status: SyncStatus = {
@@ -466,6 +496,7 @@ export class SyncManager {
       deviceId,
       lastSyncedAt: nowIso,
       lastSyncedEtag: null,
+      lastSyncedRevision: null,
       hasPendingLocalChanges: false
     };
 
@@ -476,8 +507,9 @@ export class SyncManager {
         const adapter = createLockerAdapter(newConfig);
         if (typeof adapter.putWithResult === 'function') {
           const putRes = await adapter.putWithResult(vaultId, initialEnvelope);
-          if (putRes.etag) {
-            newConfig.lastSyncedEtag = putRes.etag;
+          if (putRes.etag !== null || (putRes.revision !== null && putRes.revision !== undefined)) {
+            newConfig.lastSyncedEtag = putRes.etag ?? null;
+            newConfig.lastSyncedRevision = putRes.revision ?? null;
             this.saveConfig(newConfig);
           }
         } else {
@@ -525,6 +557,7 @@ export class SyncManager {
       autoSync: true,
       deviceId: this.getDeviceId(),
       lastSyncedEtag: null,
+      lastSyncedRevision: null,
       hasPendingLocalChanges: true
     };
 
@@ -616,16 +649,22 @@ export class SyncManager {
 
   /**
    * Checks if current page was opened with pairing hash `#sync=v1:<vaultId>:<secretKey>...`
-   * Scrubs URL hash immediately via history.replaceState, joins the vault, and runs syncNow().
+   * Scrubs URL hash immediately via history.replaceState, validates the endpoint,
+   * asks the user for explicit confirmation, then joins the vault and runs syncNow().
    */
-  async checkUrlPairing(): Promise<boolean> {
+  async checkUrlPairing(options?: {
+    confirmPairing?: (details: {
+      vaultId: string;
+      provider: SyncProviderType;
+      customEndpoint?: string;
+    }) => boolean | Promise<boolean>;
+  }): Promise<boolean> {
     try {
       if (typeof window === 'undefined' || !window.location) return false;
       const hash = window.location.hash;
       if (!hash || !hash.includes('sync=v1:')) return false;
 
       const parsed = this.parsePairingInput(hash);
-      if (!parsed) return false;
 
       // Scrub hash from URL address bar immediately for zero-knowledge privacy
       try {
@@ -643,6 +682,41 @@ export class SyncManager {
         }
       }
 
+      if (!parsed) return false;
+
+      if (
+        parsed.provider === 'custom' &&
+        parsed.customEndpoint &&
+        !isValidPairingEndpoint(parsed.customEndpoint)
+      ) {
+        console.warn('[CloudSync] Rejected pairing link with invalid endpoint URL.');
+        return false;
+      }
+
+      let confirmed = false;
+      if (typeof options?.confirmPairing === 'function') {
+        confirmed = Boolean(
+          await options.confirmPairing({
+            vaultId: parsed.vaultId,
+            provider: parsed.provider,
+            customEndpoint: parsed.customEndpoint
+          })
+        );
+      } else if (typeof window.confirm === 'function') {
+        const endpointLabel =
+          parsed.provider === 'custom'
+            ? parsed.customEndpoint || 'Default Worker'
+            : parsed.provider;
+        const replaceNote = this.isConfigured()
+          ? '\n\nWarning: This will replace your currently connected sync vault.'
+          : '';
+        confirmed = window.confirm(
+          `Pair this device with BingeLog E2EE Cloud Sync?\n\nVault ID: ${parsed.vaultId}\nEndpoint: ${endpointLabel}${replaceNote}\n\nOnly confirm if you opened your own pairing link.`
+        );
+      }
+
+      if (!confirmed) return false;
+
       this.joinVault(
         parsed.vaultId,
         parsed.secretKey,
@@ -658,8 +732,14 @@ export class SyncManager {
     }
   }
 
-  checkUrlHashForPairing(): Promise<boolean> {
-    return this.checkUrlPairing();
+  checkUrlHashForPairing(options?: {
+    confirmPairing?: (details: {
+      vaultId: string;
+      provider: SyncProviderType;
+      customEndpoint?: string;
+    }) => boolean | Promise<boolean>;
+  }): Promise<boolean> {
+    return this.checkUrlPairing(options);
   }
 
   // ── Explicit Directional Cloud Controls (Issue #54) ─────────
@@ -688,6 +768,14 @@ export class SyncManager {
 
     try {
       const adapter = createLockerAdapter(this.config);
+      let remoteRevision: number | null = null;
+      if (typeof adapter.getConditional === 'function') {
+        const preflight = await adapter.getConditional(this.config.vaultId);
+        if (preflight.status === 'ok') {
+          remoteRevision = extractEnvelopeRevision(preflight.revision, preflight.envelope);
+        }
+      }
+
       const nowIso = new Date().toISOString();
 
       if (options.forceOverwrite) {
@@ -722,11 +810,16 @@ export class SyncManager {
         this.config.secretKey,
         this.config.deviceId
       );
+      if (remoteRevision !== null) {
+        encryptedEnvelope.expectedRevision = remoteRevision;
+      }
 
       let uploadedEtag: string | null = null;
+      let uploadedRevision: number | null = null;
       if (typeof adapter.putWithResult === 'function') {
         const putRes = await adapter.putWithResult(this.config.vaultId, encryptedEnvelope);
         uploadedEtag = putRes.etag;
+        uploadedRevision = putRes.revision ?? null;
       } else {
         await adapter.put(this.config.vaultId, encryptedEnvelope);
       }
@@ -734,6 +827,7 @@ export class SyncManager {
       const now = new Date();
       this.config.lastSyncedAt = now.toISOString();
       this.config.lastSyncedEtag = uploadedEtag ?? null;
+      this.config.lastSyncedRevision = uploadedRevision ?? null;
       this.config.hasPendingLocalChanges = false;
       this.saveConfig(this.config);
       this.setStatus('synced', now, undefined, payload.media.length);
@@ -783,14 +877,17 @@ export class SyncManager {
       const adapter = createLockerAdapter(this.config);
       let remoteEnvelope: EncryptedVaultEnvelope | null = null;
       let remoteEtag: string | null = null;
+      let remoteRevision: number | null = null;
       if (typeof adapter.getConditional === 'function') {
         const getRes = await adapter.getConditional(this.config.vaultId);
         if (getRes.status === 'ok') {
           remoteEnvelope = getRes.envelope;
           remoteEtag = getRes.etag;
+          remoteRevision = extractEnvelopeRevision(getRes.revision, getRes.envelope);
         }
       } else {
         remoteEnvelope = await adapter.get(this.config.vaultId);
+        remoteRevision = extractEnvelopeRevision(null, remoteEnvelope);
       }
 
       if (!remoteEnvelope) {
@@ -883,6 +980,7 @@ export class SyncManager {
       const now = new Date();
       this.config.lastSyncedAt = now.toISOString();
       this.config.lastSyncedEtag = remoteEtag ?? null;
+      this.config.lastSyncedRevision = remoteRevision ?? null;
       this.config.hasPendingLocalChanges = false;
       this.saveConfig(this.config);
       this.setStatus('synced', now, undefined, remotePayload.media ? remotePayload.media.length : 0);
@@ -930,6 +1028,7 @@ export class SyncManager {
 
       let remoteEnvelope: EncryptedVaultEnvelope | null = null;
       let remoteEtag: string | null = null;
+      let remoteRevision: number | null = null;
 
       if (typeof adapter.getConditional === 'function') {
         const getRes = await adapter.getConditional(
@@ -940,6 +1039,7 @@ export class SyncManager {
           const now = new Date();
           this.config.lastSyncedAt = now.toISOString();
           this.config.lastSyncedEtag = getRes.etag || this.config.lastSyncedEtag || null;
+          this.config.lastSyncedRevision = getRes.revision ?? this.config.lastSyncedRevision ?? null;
           this.config.hasPendingLocalChanges = false;
           this.saveConfig(this.config);
           this.setStatus('synced', now);
@@ -948,9 +1048,11 @@ export class SyncManager {
         if (getRes.status === 'ok') {
           remoteEnvelope = getRes.envelope;
           remoteEtag = getRes.etag;
+          remoteRevision = extractEnvelopeRevision(getRes.revision, getRes.envelope);
         }
       } else {
         remoteEnvelope = await adapter.get(this.config.vaultId);
+        remoteRevision = extractEnvelopeRevision(null, remoteEnvelope);
       }
 
       let remotePayload: DecryptedSyncPayload | null = null;
@@ -1100,6 +1202,7 @@ export class SyncManager {
         const now = new Date();
         this.config.lastSyncedAt = now.toISOString();
         this.config.lastSyncedEtag = remoteEtag ?? this.config.lastSyncedEtag ?? null;
+        this.config.lastSyncedRevision = remoteRevision ?? this.config.lastSyncedRevision ?? null;
         this.config.hasPendingLocalChanges = false;
         this.saveConfig(this.config);
         this.setStatus('synced', now, undefined, mergedMedia.length);
@@ -1125,11 +1228,16 @@ export class SyncManager {
         this.config.secretKey,
         this.config.deviceId
       );
+      if (remoteRevision !== null) {
+        encryptedEnvelope.expectedRevision = remoteRevision;
+      }
 
       let uploadedEtag: string | null = null;
+      let uploadedRevision: number | null = null;
       if (typeof adapter.putWithResult === 'function') {
         const putRes = await adapter.putWithResult(this.config.vaultId, encryptedEnvelope);
         uploadedEtag = putRes.etag;
+        uploadedRevision = putRes.revision ?? null;
       } else {
         await adapter.put(this.config.vaultId, encryptedEnvelope);
       }
@@ -1137,6 +1245,7 @@ export class SyncManager {
       const now = new Date();
       this.config.lastSyncedAt = now.toISOString();
       this.config.lastSyncedEtag = uploadedEtag ?? null;
+      this.config.lastSyncedRevision = uploadedRevision ?? null;
       this.config.hasPendingLocalChanges = false;
       this.saveConfig(this.config);
       this.setStatus('synced', now, undefined, mergedMedia.length);

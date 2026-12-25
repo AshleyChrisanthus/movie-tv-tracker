@@ -12,7 +12,7 @@
     "lint": "oxlint",
     "test": "node tests/run-all.js",
     "preview": "vite preview",
-    "deploy:herenow": "npm run build && node scripts/publish-here-now.js"
+    "deploy:herenow": "npm run build && node --use-system-ca scripts/publish-here-now.js"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

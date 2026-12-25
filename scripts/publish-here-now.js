@@ -7,8 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { updateCacheBusting } from './cache-bust.js';
 import { generatePwaIcons } from './generate-pwa-icons.js';
 
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -209,6 +207,12 @@ export async function publishHereNow(targetSlugArg) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === __filename;
 if (isMain) {
   publishHereNow(process.argv[2]).catch(err => {
+    const details = `${err?.code || ''} ${err?.message || ''} ${err?.cause?.code || ''} ${err?.cause?.message || ''}`;
+    if (/UNABLE_TO_VERIFY_LEAF_SIGNATURE|SELF_SIGNED_CERT_IN_CHAIN|CERT_|certificate/i.test(details)) {
+      console.error(
+        '[here.now] TLS certificate verification failed. Run with the system CA store: node --use-system-ca scripts/publish-here-now.js (or npm run deploy:herenow).'
+      );
+    }
     console.error(err);
     process.exit(1);
   });

@@ -248,9 +248,22 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
         globalThis.window.location.hash = '';
       }
     };
+    const prevConfirm = globalThis.window.confirm;
+    let confirmPrompt = null;
+    globalThis.window.confirm = (msg) => {
+      confirmPrompt = msg;
+      return true;
+    };
 
-    const paired = await sync.syncManager.checkUrlPairing();
-    assert.equal(paired, true, 'Mobile PWA should detect and consume #sync=v1:... hash');
+    let paired = false;
+    try {
+      paired = await sync.syncManager.checkUrlPairing();
+    } finally {
+      globalThis.window.confirm = prevConfirm;
+    }
+    assert.equal(paired, true, 'Mobile PWA should detect and consume #sync=v1:... hash after user confirmation');
+    assert.ok(confirmPrompt && confirmPrompt.includes(desktopConfig.vaultId), 'Confirmation prompt must display Vault ID');
+    assert.ok(confirmPrompt.includes('https://worker.example.com'), 'Confirmation prompt must display target endpoint');
     assert.equal(replacedUrl, '/', 'URL hash must be scrubbed immediately via history.replaceState');
     assert.equal(globalThis.window.location.hash, '');
 
@@ -335,5 +348,338 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
         }),
       /Cloud sync endpoint is not configured/
     );
+  });
+
+  it('scrubs #sync=v1:... hash and refuses auto-pairing when cancelled, unavailable, or endpoint is invalid', async () => {
+    const sync = await getCloudSyncModule();
+    const vaultId = sync.generateVaultId();
+    const secretKey = await sync.generateSecretKey();
+    const prevConfirm = globalThis.window.confirm;
+    const prevHistory = globalThis.window.history;
+    const prevLocation = globalThis.window.location;
+
+    try {
+      let replacedUrl = null;
+      globalThis.window.location = {
+        protocol: 'https:',
+        hostname: 'bingelog.example.com',
+        origin: 'https://bingelog.example.com',
+        pathname: '/',
+        search: '',
+        hash: `#sync=v1:${vaultId}:${secretKey}:custom:${encodeURIComponent('https://worker.example.com')}`
+      };
+      globalThis.window.history = {
+        replaceState: (_state, _title, url) => {
+          replacedUrl = url;
+          globalThis.window.location.hash = '';
+        }
+      };
+
+      // 1. User cancels confirmation
+      let promptCalls = 0;
+      globalThis.window.confirm = () => {
+        promptCalls++;
+        return false;
+      };
+      const cancelled = await sync.syncManager.checkUrlPairing();
+      assert.equal(cancelled, false);
+      assert.equal(promptCalls, 1);
+      assert.equal(replacedUrl, '/');
+      assert.equal(globalThis.window.location.hash, '');
+      assert.equal(sync.syncManager.isConfigured(), false);
+
+      // 2. confirm unavailable -> fails closed
+      globalThis.window.location.hash = `#sync=v1:${vaultId}:${secretKey}:custom:${encodeURIComponent('https://worker.example.com')}`;
+      globalThis.window.confirm = undefined;
+      const failClosed = await sync.syncManager.checkUrlPairing();
+      assert.equal(failClosed, false);
+      assert.equal(globalThis.window.location.hash, '');
+      assert.equal(sync.syncManager.isConfigured(), false);
+
+      // 3. Invalid non-HTTPS remote endpoint -> rejected without prompting
+      let invalidPrompted = false;
+      globalThis.window.location.hash = `#sync=v1:${vaultId}:${secretKey}:custom:${encodeURIComponent('http://evil.example.com')}`;
+      globalThis.window.confirm = () => {
+        invalidPrompted = true;
+        return true;
+      };
+      const rejectedEndpoint = await sync.syncManager.checkUrlPairing();
+      assert.equal(rejectedEndpoint, false);
+      assert.equal(invalidPrompted, false);
+      assert.equal(globalThis.window.location.hash, '');
+      assert.equal(sync.syncManager.isConfigured(), false);
+    } finally {
+      globalThis.window.confirm = prevConfirm;
+      globalThis.window.history = prevHistory;
+      globalThis.window.location = prevLocation;
+    }
+  });
+
+  it('derives deterministic HKDF-SHA256 bearer auth tokens matching the shared contract', async () => {
+    const sync = await getCloudSyncModule();
+    const secretKey = await sync.generateSecretKey();
+    const otherKey = await sync.generateSecretKey();
+
+    const token1 = await sync.deriveVaultAuthToken(secretKey);
+    const token2 = await sync.deriveVaultAuthToken(secretKey);
+    const otherToken = await sync.deriveVaultAuthToken(otherKey);
+
+    // Independent Web Crypto derivation using exact shared contract
+    const rawBytes = sync.base64UrlToBytes(secretKey);
+    const enc = new TextEncoder();
+    const hkdfKey = await crypto.subtle.importKey('raw', rawBytes, { name: 'HKDF' }, false, ['deriveBits']);
+    const expectedBits = await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: enc.encode('app-directory-sync-auth-salt-v1'),
+        info: enc.encode('app-directory-sync-auth-v1')
+      },
+      hkdfKey,
+      256
+    );
+    const expectedToken = sync.bytesToBase64Url(new Uint8Array(expectedBits));
+
+    assert.equal(token1, expectedToken);
+    assert.equal(token1, token2);
+    assert.notEqual(token1, secretKey);
+    assert.notEqual(token1, otherToken);
+    assert.equal(token1.length, 43);
+  });
+
+  it('sends derived HKDF bearer token on CustomWorkerLocker GET/PUT, respects customAuthHeader override, and keeps ETag/304', async () => {
+    const sync = await getCloudSyncModule();
+    const secretKey = await sync.generateSecretKey();
+    const expectedDerived = await sync.deriveVaultAuthToken(secretKey);
+    const requests = [];
+
+    mockFetch(async (url, init) => {
+      const headers = new Headers(init?.headers || {});
+      requests.push({
+        method: init?.method || 'GET',
+        url,
+        auth: headers.get('Authorization'),
+        ifNoneMatch: headers.get('If-None-Match'),
+        ifMatch: headers.get('If-Match')
+      });
+
+      if (headers.get('If-None-Match') === '"etag-v1"') {
+        return new Response(null, {
+          status: 304,
+          headers: { ETag: '"etag-v1"', 'X-Vault-Version': '1' }
+        });
+      }
+      if ((init?.method || 'GET') === 'GET') {
+        return new Response(
+          JSON.stringify({ v: 1, iv: 'aXY=', ciphertext: 'Y3Q=', updatedAt: '2026-12-25T00:00:00Z', deviceId: 'd1', revision: 1 }),
+          { status: 200, headers: { 'Content-Type': 'application/json', ETag: '"etag-v1"', 'X-Vault-Version': '1' } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ success: true, etag: '"etag-v2"', version: 2 }),
+        { status: 200, headers: { 'Content-Type': 'application/json', ETag: '"etag-v2"', 'X-Vault-Version': '2' } }
+      );
+    });
+
+    const adapter = sync.createLockerAdapter({
+      enabled: true,
+      vaultId: 'v12345678901234567890123456789012',
+      secretKey,
+      provider: 'custom',
+      customEndpoint: 'https://worker.example.com',
+      autoSync: true,
+      deviceId: 'dev_1'
+    });
+
+    const okRes = await adapter.getConditional('v12345678901234567890123456789012');
+    assert.equal(okRes.status, 'ok');
+    assert.equal(okRes.etag, '"etag-v1"');
+    assert.equal(okRes.revision, 1);
+    assert.equal(requests[0].auth, `Bearer ${expectedDerived}`);
+
+    const notModRes = await adapter.getConditional('v12345678901234567890123456789012', {
+      ifNoneMatch: '"etag-v1"'
+    });
+    assert.equal(notModRes.status, 'not_modified');
+    assert.equal(notModRes.etag, '"etag-v1"');
+    assert.equal(notModRes.revision, 1);
+    assert.equal(requests[1].auth, `Bearer ${expectedDerived}`);
+    assert.equal(requests[1].ifNoneMatch, '"etag-v1"');
+
+    const putRes = await adapter.putWithResult(
+      'v12345678901234567890123456789012',
+      { v: 1, iv: 'aXY=', ciphertext: 'Y3Q=', updatedAt: '2026-12-25T00:00:00Z', deviceId: 'd1', expectedRevision: 1 },
+      { ifMatch: '"etag-v1"' }
+    );
+    assert.equal(putRes.success, true);
+    assert.equal(putRes.etag, '"etag-v2"');
+    assert.equal(putRes.revision, 2);
+    assert.equal(requests[2].auth, `Bearer ${expectedDerived}`);
+    assert.equal(requests[2].ifMatch, '"etag-v1"');
+
+    // Custom auth header override (raw & Bearer-prefixed)
+    const rawOverride = new sync.CustomWorkerLocker('https://worker.example.com', 'raw-custom-token', secretKey);
+    await rawOverride.getConditional('v12345678901234567890123456789012');
+    assert.equal(requests[3].auth, 'Bearer raw-custom-token');
+
+    const bearerOverride = new sync.CustomWorkerLocker('https://worker.example.com', 'Bearer already-prefixed', secretKey);
+    await bearerOverride.putWithResult('v12345678901234567890123456789012', {
+      v: 1,
+      iv: 'aXY=',
+      ciphertext: 'Y3Q=',
+      updatedAt: '2026-12-25T00:00:00Z',
+      deviceId: 'd1'
+    });
+    assert.equal(requests[4].auth, 'Bearer already-prefixed');
+  });
+
+  it('syncs end-to-end against a hardened worker enforcing HKDF Bearer auth, 304, and expectedRevision 409 concurrency', async () => {
+    const dbMod = await getDbModule();
+    const sync = await getCloudSyncModule();
+
+    const vaults = new Map();
+    const sha256Hex = async (text) => {
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+    };
+
+    const seenPuts = [];
+    let lastGetStatus = 0;
+
+    mockFetch(async (url, init) => {
+      const method = init?.method || 'GET';
+      const headers = new Headers(init?.headers || {});
+      const auth = headers.get('Authorization') || '';
+      const tokenMatch = auth.match(/^Bearer\s+(\S+)$/i);
+      if (!tokenMatch) {
+        return new Response(JSON.stringify({ error: 'Missing bearer token' }), { status: 401 });
+      }
+      const presentedHash = await sha256Hex(tokenMatch[1]);
+      const vaultId = new URL(url).pathname.split('/').pop();
+
+      if (method === 'GET') {
+        const entry = vaults.get(vaultId);
+        if (!entry) {
+          lastGetStatus = 404;
+          return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+        }
+        if (entry.authHash !== presentedHash) {
+          lastGetStatus = 403;
+          return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 });
+        }
+        const ifNoneMatch = headers.get('If-None-Match');
+        if (ifNoneMatch && ifNoneMatch === entry.etag) {
+          lastGetStatus = 304;
+          return new Response(null, {
+            status: 304,
+            headers: { ETag: entry.etag, 'X-Vault-Version': String(entry.version) }
+          });
+        }
+        lastGetStatus = 200;
+        const parsed = JSON.parse(entry.raw);
+        return new Response(JSON.stringify({ ...parsed, revision: entry.version }), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            ETag: entry.etag,
+            'X-Vault-Version': String(entry.version)
+          }
+        });
+      }
+
+      if (method === 'PUT') {
+        const body = JSON.parse(String(init?.body || '{}'));
+        seenPuts.push({ expectedRevision: body.expectedRevision });
+        const existing = vaults.get(vaultId);
+        let nextVersion = 1;
+        if (existing) {
+          if (existing.authHash !== presentedHash) {
+            return new Response(JSON.stringify({ error: 'Forbidden' }), { status: 403 });
+          }
+          if (body.expectedRevision !== existing.version) {
+            return new Response(
+              JSON.stringify({ error: 'Version conflict', currentVersion: existing.version }),
+              {
+                status: 409,
+                headers: {
+                  'Content-Type': 'application/json',
+                  ETag: existing.etag,
+                  'X-Vault-Version': String(existing.version)
+                }
+              }
+            );
+          }
+          nextVersion = existing.version + 1;
+        }
+        const { expectedRevision: _er, revision: _r, ...cleanEnv } = body;
+        const raw = JSON.stringify(cleanEnv);
+        const etag = `"${await sha256Hex(raw)}"`;
+        vaults.set(vaultId, { raw, etag, version: nextVersion, authHash: presentedHash });
+        return new Response(
+          JSON.stringify({ success: true, version: nextVersion, etag }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              ETag: etag,
+              'X-Vault-Version': String(nextVersion)
+            }
+          }
+        );
+      }
+
+      return new Response(null, { status: 405 });
+    });
+
+    await dbMod.saveMediaItem({
+      id: 'hard_m1',
+      title: 'Arrival',
+      type: 'movie',
+      source: 'tmdb',
+      externalId: 329865,
+      tmdbId: 329865,
+      status: 'completed'
+    });
+
+    // 1. Initial vault creation (no expectedRevision -> v1)
+    const cfg = await sync.syncManager.createNewVault({
+      provider: 'custom',
+      customEndpoint: 'https://worker.example.com'
+    });
+    assert.equal(cfg.lastSyncedRevision, 1);
+    assert.equal(seenPuts[0].expectedRevision, undefined);
+
+    // 2. Clean syncNow -> 304 Not Modified, keeps revision 1
+    await sync.syncManager.syncNow();
+    assert.equal(lastGetStatus, 304);
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 1);
+    assert.equal(seenPuts.length, 1);
+
+    // 3. Dirty syncNow -> sends expectedRevision: 1 -> bumps to v2
+    await dbMod.updateMediaRatingAndNotes('hard_m1', 9, 'Great');
+    await sync.syncManager.syncNow();
+    assert.equal(seenPuts[1].expectedRevision, 1);
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 2);
+
+    // 4. Simulate another device updating the vault to v3, then force pushToCloud
+    const currentEntry = vaults.get(cfg.vaultId);
+    vaults.set(cfg.vaultId, { ...currentEntry, version: 3, etag: '"concurrent-v3"' });
+    const pushed = await sync.syncManager.pushToCloud({ forceOverwrite: true });
+    assert.equal(pushed, true);
+    assert.equal(seenPuts[2].expectedRevision, 3, 'pushToCloud must preflight revision to avoid 409');
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 4);
+
+    // 5. Force pullFromCloud tracks v4, clean sync gets 304, subsequent dirty sync sends expectedRevision: 4 -> v5
+    const pulled = await sync.syncManager.pullFromCloud({ forceOverwrite: true });
+    assert.equal(pulled, true);
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 4);
+
+    await sync.syncManager.syncNow();
+    assert.equal(lastGetStatus, 304);
+
+    await dbMod.updateMediaRatingAndNotes('hard_m1', 10, 'Perfect');
+    await sync.syncManager.syncNow();
+    assert.equal(seenPuts[3].expectedRevision, 4);
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 5);
   });
 });

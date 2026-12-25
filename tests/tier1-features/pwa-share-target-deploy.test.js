@@ -215,4 +215,20 @@ describe('Issue #48: PWA Manifest, Icons, Share Target, Offline Service Worker &
       assert.ok(Buffer.isBuffer(fileBuffers[expectedPath]));
     }
   });
+
+  it('should enforce strict TLS in scripts/publish-here-now.js and pass --use-system-ca in deploy:herenow', () => {
+    const publishScript = fs.readFileSync(path.join(rootDir, 'scripts', 'publish-here-now.js'), 'utf8');
+    assert.equal(
+      publishScript.includes('NODE_TLS_REJECT_UNAUTHORIZED'),
+      false,
+      'scripts/publish-here-now.js must not disable TLS certificate verification'
+    );
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    assert.match(
+      pkg.scripts['deploy:herenow'],
+      /node\s+--use-system-ca\s+scripts\/publish-here-now\.js/,
+      'deploy:herenow script must invoke node --use-system-ca scripts/publish-here-now.js'
+    );
+  });
 });

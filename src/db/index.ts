@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import { isEpisodeAired } from '../utils/timezone';
+import { createEpisodeAirChecker, type EpisodeAirCheckContext } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { calculateSeriesRuntimes } from '../utils/duration';
 import { recordSyncTombstone, notifyLocalMutation } from '../services/cloudSync/merger';
@@ -154,7 +154,9 @@ export async function saveMediaItem(
       }
     }
 
+    const isTv = (mediaItem.type || existingMedia?.type) === 'tv';
     const networkTz = mediaItem.networkTimezone || existingMedia?.networkTimezone || 'America/New_York';
+    const airChecker = storedEpisodes.length > 0 && isTv ? createEpisodeAirChecker(storedEpisodes, networkTz) : null;
     let nextAirDate: string | null = null;
     let nextAirstamp: string | null = null;
     let nextEpisodeSeason: number | null = null;
@@ -163,10 +165,10 @@ export async function saveMediaItem(
 
     // Determine default status if not set
     let status: MediaStatus = mediaItem.status || existingMedia?.status || 'plan_to_watch';
-    if (storedEpisodes.length > 0 && (mediaItem.type === 'tv' || existingMedia?.type === 'tv')) {
-      status = computeAutoStatus(status, storedEpisodes, mediaItem.airStatus || existingMedia?.airStatus, 'tv', networkTz);
+    if (storedEpisodes.length > 0 && isTv && airChecker) {
+      status = computeAutoStatus(status, storedEpisodes, mediaItem.airStatus || existingMedia?.airStatus, 'tv', networkTz, airChecker);
 
-      const airedEpisodes = storedEpisodes.filter(e => isEpisodeAired(e, networkTz, undefined, storedEpisodes) && (e.airDate || e.airstamp));
+      const airedEpisodes = storedEpisodes.filter(e => airChecker(e) && (e.airDate || e.airstamp));
       if (airedEpisodes.length > 0) {
         airedEpisodes.sort((a, b) => {
           const dateA = a.airDate || (a.airstamp ? a.airstamp.slice(0, 10) : '');
@@ -177,7 +179,7 @@ export async function saveMediaItem(
         lastAiredDate = airedEpisodes[0].airDate || (airedEpisodes[0].airstamp ? airedEpisodes[0].airstamp.slice(0, 10) : null);
       }
 
-      const nextInfo = getNextUnairedEpisodeInfo(storedEpisodes, networkTz);
+      const nextInfo = getNextUnairedEpisodeInfo(storedEpisodes, networkTz, airChecker);
       nextAirDate = nextInfo.nextAirDate;
       nextAirstamp = nextInfo.nextAirstamp;
       nextEpisodeSeason = nextInfo.nextEpisodeSeason;
@@ -225,10 +227,9 @@ export async function saveMediaItem(
       }
     }
 
-    const isTv = (mediaItem.type || existingMedia?.type) === 'tv';
     const airedEpisodesCount = isTv
-      ? (storedEpisodes && storedEpisodes.length > 0
-          ? storedEpisodes.filter(e => isEpisodeAired(e, networkTz, undefined, storedEpisodes)).length
+      ? (storedEpisodes && storedEpisodes.length > 0 && airChecker
+          ? storedEpisodes.filter(e => airChecker(e)).length
           : (mediaItem.airedEpisodesCount ?? existingMedia?.airedEpisodesCount ?? totalEpisodes))
       : undefined;
 
@@ -241,7 +242,8 @@ export async function saveMediaItem(
         watchedEpisodesCount,
         airedEpisodesCount
       },
-      storedEpisodes
+      storedEpisodes,
+      airChecker || undefined
     );
 
     const resolvedIsPinned =
@@ -410,11 +412,16 @@ export async function getEpisodesForMedia(mediaId: string): Promise<EpisodeItem[
     .then(eps => eps.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber));
 }
 
-function getNextUnairedEpisodeInfo(episodes: EpisodeItem[], networkTz?: string) {
+function getNextUnairedEpisodeInfo(
+  episodes: EpisodeItem[],
+  networkTz?: string,
+  isAiredFn?: (ep: EpisodeAirCheckContext) => boolean
+) {
+  const isAired = isAiredFn || createEpisodeAirChecker(episodes, networkTz);
   const unaired = episodes
     .slice()
     .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)
-    .filter(e => !isEpisodeAired(e, networkTz, undefined, episodes));
+    .filter(e => !isAired(e));
   const nextUnaired = unaired.find(e => e.airDate || e.airstamp) || unaired[0];
 
   return {
@@ -433,7 +440,8 @@ export function computeAutoStatus(
   episodes: Array<Pick<EpisodeItem, 'isWatched'> & Partial<EpisodeItem>>,
   airStatus?: SeriesAirStatus,
   mediaType: MediaType = 'tv',
-  networkTz?: string
+  networkTz?: string,
+  isAiredFn?: (ep: EpisodeAirCheckContext) => boolean
 ): MediaStatus {
   if (mediaType !== 'tv') {
     return currentStatus;
@@ -458,8 +466,9 @@ export function computeAutoStatus(
   const isOngoing = airStatus === 'Returning Series' || airStatus === 'Running' || airStatus === 'In Production';
 
   // An episode has aired if it has past release timestamp or airDate
-  const airedEpisodes = episodes.filter(e => isEpisodeAired(e, networkTz, undefined, episodes));
-  const futureEpisodes = episodes.filter(e => !isEpisodeAired(e, networkTz, undefined, episodes));
+  const isAired = isAiredFn || createEpisodeAirChecker(episodes, networkTz);
+  const airedEpisodes = episodes.filter(e => isAired(e));
+  const futureEpisodes = episodes.filter(e => !isAired(e));
   const unwatchedAiredEpisodes = airedEpisodes.filter(e => e.isWatched !== 1);
 
   // 1. If all known episodes are watched:
@@ -518,12 +527,14 @@ export async function toggleEpisodeWatched(
 
     const media = await db.media.get(mediaId);
     if (media) {
-      const status = computeAutoStatus(media.status, allEps, media.airStatus, media.type, media.networkTimezone);
-      const nextInfo = getNextUnairedEpisodeInfo(allEps, media.networkTimezone);
-      const airedEpisodesCount = allEps.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, allEps)).length;
+      const airChecker = createEpisodeAirChecker(allEps, media.networkTimezone);
+      const status = computeAutoStatus(media.status, allEps, media.airStatus, media.type, media.networkTimezone, airChecker);
+      const nextInfo = getNextUnairedEpisodeInfo(allEps, media.networkTimezone, airChecker);
+      const airedEpisodesCount = allEps.filter(e => airChecker(e)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, status },
-        allEps
+        allEps,
+        airChecker
       );
 
       await db.media.update(mediaId, {
@@ -559,32 +570,39 @@ export async function setExactProgress(
     const episodes = await db.episodes.where('mediaId').equals(mediaId).toArray();
     const now = new Date().toISOString();
 
-    if (markPreviousAsWatched && episodes.length > 0) {
-      for (const ep of episodes) {
-        const isPastOrEqual =
-          ep.seasonNumber < targetSeason ||
-          (ep.seasonNumber === targetSeason && ep.episodeNumber <= targetEpisode);
+    const updatedEpisodes: EpisodeItem[] =
+      markPreviousAsWatched && episodes.length > 0
+        ? episodes.map(ep => {
+            const isPastOrEqual =
+              ep.seasonNumber < targetSeason ||
+              (ep.seasonNumber === targetSeason && ep.episodeNumber <= targetEpisode);
 
-        await db.episodes.update(ep.id, {
-          isWatched: (isPastOrEqual ? 1 : 0) as WatchedStatus,
-          watchedAt: isPastOrEqual ? (ep.watchedAt || now) : null,
-          updatedAt: now
-        });
-      }
+            return {
+              ...ep,
+              isWatched: (isPastOrEqual ? 1 : 0) as WatchedStatus,
+              watchedAt: isPastOrEqual ? (ep.watchedAt || now) : null,
+              updatedAt: now
+            };
+          })
+        : episodes;
+
+    if (markPreviousAsWatched && updatedEpisodes.length > 0) {
+      await db.episodes.bulkPut(updatedEpisodes);
     }
 
-    const updatedEpisodes = await db.episodes.where('mediaId').equals(mediaId).toArray();
     const watchedCount = updatedEpisodes.filter(e => e.isWatched === 1).length;
     const totalCount = updatedEpisodes.length;
 
     const media = await db.media.get(mediaId);
     if (media) {
-      const status = computeAutoStatus(media.status, updatedEpisodes, media.airStatus, media.type, media.networkTimezone);
-      const nextInfo = getNextUnairedEpisodeInfo(updatedEpisodes, media.networkTimezone);
-      const airedEpisodesCount = updatedEpisodes.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, updatedEpisodes)).length;
+      const airChecker = createEpisodeAirChecker(updatedEpisodes, media.networkTimezone);
+      const status = computeAutoStatus(media.status, updatedEpisodes, media.airStatus, media.type, media.networkTimezone, airChecker);
+      const nextInfo = getNextUnairedEpisodeInfo(updatedEpisodes, media.networkTimezone, airChecker);
+      const airedEpisodesCount = updatedEpisodes.filter(e => airChecker(e)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, currentSeason: targetSeason, currentEpisode: targetEpisode, status },
-        updatedEpisodes
+        updatedEpisodes,
+        airChecker
       );
 
       await db.media.update(mediaId, {
@@ -616,32 +634,42 @@ export async function markEpisodesUpToWatched(
     const episodes = await db.episodes.where('mediaId').equals(mediaId).toArray();
     const now = new Date().toISOString();
 
-    for (const ep of episodes) {
+    const toUpdate: EpisodeItem[] = [];
+    const updatedEpisodes: EpisodeItem[] = episodes.map(ep => {
       const isPastOrEqual =
         ep.seasonNumber < targetSeason ||
         (ep.seasonNumber === targetSeason && ep.episodeNumber <= targetEpisode);
 
       if (isPastOrEqual && ep.isWatched !== 1) {
-        await db.episodes.update(ep.id, {
-          isWatched: 1,
+        const nextEp: EpisodeItem = {
+          ...ep,
+          isWatched: 1 as WatchedStatus,
           watchedAt: now,
           updatedAt: now
-        });
+        };
+        toUpdate.push(nextEp);
+        return nextEp;
       }
+      return ep;
+    });
+
+    if (toUpdate.length > 0) {
+      await db.episodes.bulkPut(toUpdate);
     }
 
-    const updatedEpisodes = await db.episodes.where('mediaId').equals(mediaId).toArray();
     const watchedCount = updatedEpisodes.filter(e => e.isWatched === 1).length;
     const totalCount = updatedEpisodes.length;
 
     const media = await db.media.get(mediaId);
     if (media) {
-      const status = computeAutoStatus(media.status, updatedEpisodes, media.airStatus, media.type, media.networkTimezone);
-      const nextInfo = getNextUnairedEpisodeInfo(updatedEpisodes, media.networkTimezone);
-      const airedEpisodesCount = updatedEpisodes.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, updatedEpisodes)).length;
+      const airChecker = createEpisodeAirChecker(updatedEpisodes, media.networkTimezone);
+      const status = computeAutoStatus(media.status, updatedEpisodes, media.airStatus, media.type, media.networkTimezone, airChecker);
+      const nextInfo = getNextUnairedEpisodeInfo(updatedEpisodes, media.networkTimezone, airChecker);
+      const airedEpisodesCount = updatedEpisodes.filter(e => airChecker(e)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, currentSeason: targetSeason, currentEpisode: targetEpisode, status },
-        updatedEpisodes
+        updatedEpisodes,
+        airChecker
       );
 
       await db.media.update(mediaId, {
@@ -669,19 +697,22 @@ export async function setSeasonWatched(
   isWatched: boolean
 ): Promise<void> {
   return await db.transaction('rw', db.media, db.episodes, async () => {
+    const targetSeason = Number(seasonNumber);
     const episodes = await db.episodes
-      .where('mediaId')
-      .equals(mediaId)
-      .filter(ep => ep.seasonNumber === seasonNumber)
+      .where('[mediaId+seasonNumber]')
+      .equals([mediaId, targetSeason])
       .toArray();
 
     const now = new Date().toISOString();
-    for (const ep of episodes) {
-      await db.episodes.update(ep.id, {
-        isWatched: (isWatched ? 1 : 0) as WatchedStatus,
-        watchedAt: isWatched ? (ep.watchedAt || now) : null,
-        updatedAt: now
-      });
+    const updatedSeasonEps: EpisodeItem[] = episodes.map(ep => ({
+      ...ep,
+      isWatched: (isWatched ? 1 : 0) as WatchedStatus,
+      watchedAt: isWatched ? (ep.watchedAt || now) : null,
+      updatedAt: now
+    }));
+
+    if (updatedSeasonEps.length > 0) {
+      await db.episodes.bulkPut(updatedSeasonEps);
     }
 
     const allEps = await db.episodes.where('mediaId').equals(mediaId).toArray();
@@ -697,12 +728,14 @@ export async function setSeasonWatched(
 
     const media = await db.media.get(mediaId);
     if (media) {
-      const status = computeAutoStatus(media.status, allEps, media.airStatus, media.type, media.networkTimezone);
-      const nextInfo = getNextUnairedEpisodeInfo(allEps, media.networkTimezone);
-      const airedEpisodesCount = allEps.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, allEps)).length;
+      const airChecker = createEpisodeAirChecker(allEps, media.networkTimezone);
+      const status = computeAutoStatus(media.status, allEps, media.airStatus, media.type, media.networkTimezone, airChecker);
+      const nextInfo = getNextUnairedEpisodeInfo(allEps, media.networkTimezone, airChecker);
+      const airedEpisodesCount = allEps.filter(e => airChecker(e)).length;
       const runtimes = calculateSeriesRuntimes(
         { ...media, watchedEpisodesCount: watchedCount, totalEpisodes: totalCount, airedEpisodesCount, currentSeason, currentEpisode, status },
-        allEps
+        allEps,
+        airChecker
       );
 
       await db.media.update(mediaId, {
@@ -732,10 +765,11 @@ export async function backfillMissingMediaMetadata(): Promise<number> {
     const episodes = await db.episodes.where('mediaId').equals(show.id).toArray();
     if (episodes.length === 0) continue;
 
-    const nextInfo = getNextUnairedEpisodeInfo(episodes, show.networkTimezone);
-    const newStatus = computeAutoStatus(show.status, episodes, show.airStatus, 'tv', show.networkTimezone);
+    const airChecker = createEpisodeAirChecker(episodes, show.networkTimezone);
+    const nextInfo = getNextUnairedEpisodeInfo(episodes, show.networkTimezone, airChecker);
+    const newStatus = computeAutoStatus(show.status, episodes, show.airStatus, 'tv', show.networkTimezone, airChecker);
 
-    const allAiredEpisodes = episodes.filter(e => isEpisodeAired(e, show.networkTimezone, undefined, episodes));
+    const allAiredEpisodes = episodes.filter(e => airChecker(e));
     const airedEpisodes = allAiredEpisodes.filter(e => e.airDate || e.airstamp);
     const airedCount = allAiredEpisodes.length;
     let computedLastAired: string | null = null;
@@ -749,7 +783,7 @@ export async function backfillMissingMediaMetadata(): Promise<number> {
       computedLastAired = airedEpisodes[0].airDate || (airedEpisodes[0].airstamp ? airedEpisodes[0].airstamp.slice(0, 10) : null);
     }
 
-    const runtimes = calculateSeriesRuntimes({ ...show, status: newStatus, airedEpisodesCount: airedCount }, episodes);
+    const runtimes = calculateSeriesRuntimes({ ...show, status: newStatus, airedEpisodesCount: airedCount }, episodes, airChecker);
     const hasRuntimeChange =
       show.remainingRuntimeMinutes !== runtimes.remainingMinutes ||
       show.totalRuntimeMinutes !== runtimes.totalMinutes;
@@ -1434,11 +1468,12 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
         continue;
       }
 
+      const authAirChecker = createEpisodeAirChecker(authEpisodes, show.networkTimezone);
       const authKeys = new Set(authEpisodes.map(e => `${e.seasonNumber}_${e.episodeNumber}`));
       const existingKeys = new Set(existingEpisodes.map(e => `${e.seasonNumber}_${e.episodeNumber}`));
       const phantomEpisodes = existingEpisodes.filter(e => !authKeys.has(`${e.seasonNumber}_${e.episodeNumber}`));
       const missingAiredEpisodes = authEpisodes.filter(
-        e => !existingKeys.has(`${e.seasonNumber}_${e.episodeNumber}`) && isEpisodeAired(e, show.networkTimezone, undefined, authEpisodes)
+        e => !existingKeys.has(`${e.seasonNumber}_${e.episodeNumber}`) && authAirChecker(e)
       );
 
       const needsHeal = phantomEpisodes.length > 0 || hasCollidingTvmazeId || missingAiredEpisodes.length > 0;
@@ -1580,8 +1615,15 @@ export async function updateMediaStatus(id: string, status: MediaStatus): Promis
     // If marked completed and it's a TV show, mark all episodes watched
     if (status === 'completed' && media.type === 'tv') {
       const episodes = await db.episodes.where('mediaId').equals(id).toArray();
-      for (const ep of episodes) {
-        await db.episodes.update(ep.id, { isWatched: 1, watchedAt: ep.watchedAt || now, updatedAt: now });
+      if (episodes.length > 0) {
+        await db.episodes.bulkPut(
+          episodes.map(ep => ({
+            ...ep,
+            isWatched: 1 as WatchedStatus,
+            watchedAt: ep.watchedAt || now,
+            updatedAt: now
+          }))
+        );
       }
       await db.media.update(id, {
         status,
@@ -1639,20 +1681,29 @@ export async function updateMediaRatingAndNotes(
  */
 export async function exportAllData(options: { mode?: BackupMode } = {}): Promise<BackupFile> {
   const mode: BackupMode = options?.mode || 'compact';
-  const media = await db.media.toArray();
-  const rawEpisodes = await db.episodes.toArray();
-  const settings = await db.settings.toArray();
-  const canvases = await db.canvases.toArray();
-  const collections = await db.collections.toArray();
 
-  const customMediaIds = new Set(media.filter(m => m.source === 'custom').map(m => m.id));
+  return await db.transaction('r', db.media, db.episodes, db.settings, db.canvases, db.collections, async () => {
+    const [media, settings, canvases, collections] = await Promise.all([
+      db.media.toArray(),
+      db.settings.toArray(),
+      db.canvases.toArray(),
+      db.collections.toArray()
+    ]);
 
-  let episodes: EpisodeItem[] | CompactEpisodeItem[] = rawEpisodes;
-  if (mode === 'minimal') {
-    // Only include watched episodes or custom episodes (so custom user items are never lost)
-    episodes = rawEpisodes
-      .filter(ep => ep.isWatched === 1 || customMediaIds.has(ep.mediaId))
-      .map((ep): CompactEpisodeItem => ({
+    if (mode === 'minimal') {
+      const customMediaIds = media.filter(m => m.source === 'custom').map(m => m.id);
+      const [watchedEpisodes, customEpisodes] = await Promise.all([
+        db.episodes.where('isWatched').equals(1).toArray(),
+        customMediaIds.length > 0
+          ? db.episodes.where('mediaId').anyOf(customMediaIds).toArray()
+          : Promise.resolve([] as EpisodeItem[])
+      ]);
+
+      const episodeMap = new Map<string, EpisodeItem>();
+      for (const ep of watchedEpisodes) episodeMap.set(ep.id, ep);
+      for (const ep of customEpisodes) episodeMap.set(ep.id, ep);
+
+      const episodes: CompactEpisodeItem[] = Array.from(episodeMap.values()).map((ep): CompactEpisodeItem => ({
         id: ep.id,
         mediaId: ep.mediaId,
         seasonNumber: ep.seasonNumber,
@@ -1664,60 +1715,65 @@ export async function exportAllData(options: { mode?: BackupMode } = {}): Promis
         watchedAt: ep.watchedAt
       }));
 
-    return {
-      app: 'BingeLog',
-      version: 1,
-      backupMode: 'minimal',
-      exportedAt: new Date().toISOString(),
-      totalMedia: media.length,
-      totalEpisodes: episodes.length,
-      media,
-      episodes,
-      settings,
-      canvases,
-      collections
-    };
-  } else if (mode === 'compact') {
-    episodes = rawEpisodes.map((ep): CompactEpisodeItem => ({
-      id: ep.id,
-      mediaId: ep.mediaId,
-      seasonNumber: ep.seasonNumber,
-      episodeNumber: ep.episodeNumber,
-      title: ep.title,
-      airDate: ep.airDate,
-      runtime: ep.runtime,
-      isWatched: ep.isWatched,
-      watchedAt: ep.watchedAt
-    }));
+      return {
+        app: 'BingeLog',
+        version: 1,
+        backupMode: 'minimal',
+        exportedAt: new Date().toISOString(),
+        totalMedia: media.length,
+        totalEpisodes: episodes.length,
+        media,
+        episodes,
+        settings,
+        canvases,
+        collections
+      };
+    }
+
+    const rawEpisodes = await db.episodes.toArray();
+
+    if (mode === 'compact') {
+      const episodes: CompactEpisodeItem[] = rawEpisodes.map((ep): CompactEpisodeItem => ({
+        id: ep.id,
+        mediaId: ep.mediaId,
+        seasonNumber: ep.seasonNumber,
+        episodeNumber: ep.episodeNumber,
+        title: ep.title,
+        airDate: ep.airDate,
+        runtime: ep.runtime,
+        isWatched: ep.isWatched,
+        watchedAt: ep.watchedAt
+      }));
+
+      return {
+        app: 'BingeLog',
+        version: 1,
+        backupMode: 'compact',
+        exportedAt: new Date().toISOString(),
+        totalMedia: media.length,
+        totalEpisodes: episodes.length,
+        media,
+        episodes,
+        settings,
+        canvases,
+        collections
+      };
+    }
 
     return {
       app: 'BingeLog',
       version: 1,
-      backupMode: 'compact',
+      backupMode: 'full',
       exportedAt: new Date().toISOString(),
       totalMedia: media.length,
-      totalEpisodes: episodes.length,
+      totalEpisodes: rawEpisodes.length,
       media,
-      episodes,
+      episodes: rawEpisodes,
       settings,
       canvases,
       collections
     };
-  }
-
-  return {
-    app: 'BingeLog',
-    version: 1,
-    backupMode: 'full',
-    exportedAt: new Date().toISOString(),
-    totalMedia: media.length,
-    totalEpisodes: rawEpisodes.length,
-    media,
-    episodes: rawEpisodes,
-    settings,
-    canvases,
-    collections
-  };
+  });
 }
 
 /**

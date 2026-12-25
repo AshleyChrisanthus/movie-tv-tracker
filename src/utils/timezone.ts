@@ -41,15 +41,36 @@ export const COMMON_TIMEZONES: TimeZoneOption[] = [
   { value: 'Asia/Dubai', label: 'Dubai (GST)', region: 'Asia' }
 ];
 
+const MAX_FORMATTER_CACHE_SIZE = 64;
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+let cachedSystemTimeZone: string | null = null;
+
+function getCachedFormatter(key: string, create: () => Intl.DateTimeFormat): Intl.DateTimeFormat {
+  const existing = formatterCache.get(key);
+  if (existing) return existing;
+
+  const created = create();
+  if (formatterCache.size >= MAX_FORMATTER_CACHE_SIZE) {
+    const oldestKey = formatterCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      formatterCache.delete(oldestKey);
+    }
+  }
+  formatterCache.set(key, created);
+  return created;
+}
+
 /**
  * Get the system detected browser timezone.
  */
 export function getSystemTimeZone(): string {
+  if (cachedSystemTimeZone) return cachedSystemTimeZone;
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    cachedSystemTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   } catch {
-    return 'UTC';
+    cachedSystemTimeZone = 'UTC';
   }
+  return cachedSystemTimeZone;
 }
 
 /**
@@ -100,16 +121,20 @@ export function getEpisodeDropTimestamp(
 
   try {
     const testDate = new Date(approxUtcDrop);
-    const originFormatter = new Intl.DateTimeFormat('en-US', {
-      timeZone: networkTz,
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric',
-      second: 'numeric',
-      hour12: false
-    });
+    const originFormatter = getCachedFormatter(
+      `drop:${networkTz}`,
+      () =>
+        new Intl.DateTimeFormat('en-US', {
+          timeZone: networkTz,
+          year: 'numeric',
+          month: 'numeric',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: 'numeric',
+          second: 'numeric',
+          hour12: false
+        })
+    );
 
     const parts = originFormatter.formatToParts(testDate);
     const originHour = Number(parts.find(p => p.type === 'hour')?.value || 20);
@@ -125,6 +150,103 @@ export interface EpisodeAirCheckContext {
   episodeNumber?: number;
   airDate?: string;
   airstamp?: string | null;
+}
+
+/**
+ * Build a single-pass O(E) air-date checker for a show's episode list so
+ * undated (TBA) episodes can be checked in O(1) instead of rescanning all episodes.
+ */
+export function createEpisodeAirChecker(
+  episodes: EpisodeAirCheckContext[] = [],
+  networkTz: string = 'America/New_York',
+  nowTime?: number | Date
+): (episode: EpisodeAirCheckContext) => boolean {
+  const now = typeof nowTime === 'number'
+    ? nowTime
+    : nowTime instanceof Date
+    ? nowTime.getTime()
+    : Date.now();
+
+  let maxAiredTuple: { season: number; ep: number } | null = null;
+  let minFutureTuple: { season: number; ep: number } | null = null;
+  let maxAiredSeason: number | null = null;
+  const seasonFlags = new Map<number, { hasFuture: boolean; hasAired: boolean }>();
+
+  if (episodes && episodes.length > 0) {
+    for (const other of episodes) {
+      if (other.seasonNumber === undefined || other.episodeNumber === undefined) continue;
+      const otherDrop = getEpisodeDropTimestamp(other.airDate, other.airstamp, networkTz);
+      if (otherDrop === null) continue;
+
+      const s = Number(other.seasonNumber);
+      const e = Number(other.episodeNumber);
+      let flags = seasonFlags.get(s);
+      if (!flags) {
+        flags = { hasFuture: false, hasAired: false };
+        seasonFlags.set(s, flags);
+      }
+
+      if (otherDrop <= now) {
+        flags.hasAired = true;
+        if (maxAiredSeason === null || s > maxAiredSeason) {
+          maxAiredSeason = s;
+        }
+        if (
+          maxAiredTuple === null ||
+          s > maxAiredTuple.season ||
+          (s === maxAiredTuple.season && e > maxAiredTuple.ep)
+        ) {
+          maxAiredTuple = { season: s, ep: e };
+        }
+      } else {
+        flags.hasFuture = true;
+        if (
+          minFutureTuple === null ||
+          s < minFutureTuple.season ||
+          (s === minFutureTuple.season && e < minFutureTuple.ep)
+        ) {
+          minFutureTuple = { season: s, ep: e };
+        }
+      }
+    }
+  }
+
+  return (episode: EpisodeAirCheckContext): boolean => {
+    const dropTimestamp = getEpisodeDropTimestamp(episode.airDate, episode.airstamp, networkTz);
+    if (dropTimestamp !== null) {
+      return now >= dropTimestamp;
+    }
+
+    if (
+      episodes &&
+      episodes.length > 0 &&
+      episode.seasonNumber !== undefined &&
+      episode.episodeNumber !== undefined
+    ) {
+      const epSeason = Number(episode.seasonNumber);
+      const epNum = Number(episode.episodeNumber);
+
+      const hasStrictlyLaterAired =
+        maxAiredTuple !== null &&
+        (maxAiredTuple.season > epSeason ||
+          (maxAiredTuple.season === epSeason && maxAiredTuple.ep > epNum));
+      const hasEarlierFuture =
+        minFutureTuple !== null &&
+        (minFutureTuple.season < epSeason ||
+          (minFutureTuple.season === epSeason && minFutureTuple.ep < epNum));
+      const sameSeasonFlags = seasonFlags.get(epSeason);
+      const hasSameSeasonFuture = sameSeasonFlags?.hasFuture === true;
+      const hasSameOrLaterAired =
+        sameSeasonFlags?.hasAired === true ||
+        (maxAiredSeason !== null && maxAiredSeason > epSeason);
+
+      if (hasStrictlyLaterAired) return true;
+      if (hasEarlierFuture) return false;
+      if (hasSameSeasonFuture && !hasSameOrLaterAired) return false;
+    }
+
+    return true; // Assume aired if no valid air date is recorded
+  };
 }
 
 /**
@@ -149,49 +271,8 @@ export function isEpisodeAired(
     return now >= dropTimestamp;
   }
 
-  if (
-    allEpisodes &&
-    allEpisodes.length > 0 &&
-    episode.seasonNumber !== undefined &&
-    episode.episodeNumber !== undefined
-  ) {
-    const epSeason = Number(episode.seasonNumber);
-    const epNum = Number(episode.episodeNumber);
-
-    let hasEarlierFuture = false;
-    let hasSameSeasonFuture = false;
-    let hasSameOrLaterAired = false;
-    let hasStrictlyLaterAired = false;
-
-    for (const other of allEpisodes) {
-      if (other.seasonNumber === undefined || other.episodeNumber === undefined) continue;
-      const otherSeason = Number(other.seasonNumber);
-      const otherNum = Number(other.episodeNumber);
-      if (otherSeason === epSeason && otherNum === epNum) continue;
-
-      const otherDrop = getEpisodeDropTimestamp(other.airDate, other.airstamp, networkTz);
-      if (otherDrop === null) continue;
-
-      const isStrictlyLater = otherSeason > epSeason || (otherSeason === epSeason && otherNum > epNum);
-      const isStrictlyEarlier = otherSeason < epSeason || (otherSeason === epSeason && otherNum < epNum);
-
-      if (isStrictlyLater && otherDrop <= now) {
-        hasStrictlyLaterAired = true;
-      } else if (isStrictlyEarlier && otherDrop > now) {
-        hasEarlierFuture = true;
-      }
-
-      if (otherSeason === epSeason) {
-        if (otherDrop > now) hasSameSeasonFuture = true;
-        else hasSameOrLaterAired = true;
-      } else if (otherSeason > epSeason && otherDrop <= now) {
-        hasSameOrLaterAired = true;
-      }
-    }
-
-    if (hasStrictlyLaterAired) return true;
-    if (hasEarlierFuture) return false;
-    if (hasSameSeasonFuture && !hasSameOrLaterAired) return false;
+  if (allEpisodes && allEpisodes.length > 0) {
+    return createEpisodeAirChecker(allEpisodes, networkTz, now)(episode);
   }
 
   return true; // Assume aired if no valid air date is recorded
@@ -212,16 +293,21 @@ export function formatEpisodeAirDate(
     const d = new Date(airstamp);
     if (!Number.isNaN(d.getTime())) {
       try {
-        return new Intl.DateTimeFormat('en-US', {
-          timeZone: tz,
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-          hour: 'numeric',
-          minute: '2-digit',
-          timeZoneName: 'short'
-        }).format(d);
+        const formatter = getCachedFormatter(
+          `fmt-ts:${tz}`,
+          () =>
+            new Intl.DateTimeFormat('en-US', {
+              timeZone: tz,
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+              timeZoneName: 'short'
+            })
+        );
+        return formatter.format(d);
       } catch {
         return d.toLocaleString();
       }
@@ -233,13 +319,18 @@ export function formatEpisodeAirDate(
       const [year, month, day] = airDate.split('-').map(Number);
       if (year && month && day) {
         const utcGuess = Date.UTC(year, month - 1, day, 20, 0, 0);
-        return new Intl.DateTimeFormat('en-US', {
-          timeZone: tz,
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric'
-        }).format(new Date(utcGuess));
+        const formatter = getCachedFormatter(
+          `fmt-date:${tz}`,
+          () =>
+            new Intl.DateTimeFormat('en-US', {
+              timeZone: tz,
+              weekday: 'short',
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric'
+            })
+        );
+        return formatter.format(new Date(utcGuess));
       }
     } catch {
       return airDate;

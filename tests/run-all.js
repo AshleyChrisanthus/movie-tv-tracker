@@ -51,6 +51,7 @@ const testFiles = [
   'path:/tier1-features/games-core-library.test.js',
   'path:/tier1-features/games-detail-and-upcoming.test.js',
   'path:/tier1-features/games-franchise-canvas.test.js',
+  'path:/tier1-features/perf-batch1.test.js',
 
   // Tier 2: Boundary & Corner Cases
   'path:/tier2-boundary/empty-and-edge-items.test.js',

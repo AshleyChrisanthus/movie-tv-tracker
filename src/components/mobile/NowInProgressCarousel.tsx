@@ -1,7 +1,7 @@
 import React from 'react';
-import { PlayCircle, Clock, Tv, Film, BookOpen, Headphones, Star, Globe, Check, Gamepad2 } from 'lucide-react';
+import { PlayCircle, Tv, Film, BookOpen, Headphones, Star, Globe, Check, Gamepad2 } from 'lucide-react';
 import type { MediaItem, RatingScale } from '../../types';
-import { getEpisodeCountdown } from '../../utils/timezone';
+import EpisodeCountdownBadge from '../EpisodeCountdownBadge';
 import { formatRating } from '../../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../../utils/audioDuration';
 import { isSeasonActivelyAiring } from '../../utils/duration';
@@ -16,7 +16,7 @@ export interface NowInProgressCarouselProps {
   onSeeAllWatching?: () => void;
 }
 
-export default function NowInProgressCarousel({
+function NowInProgressCarousel({
   items,
   onClick,
   onQuickIncrement,
@@ -99,10 +99,8 @@ export default function NowInProgressCarousel({
               : 0
             : 0;
 
-          // Next episode countdown
-          const countdown = isTv && (item.nextAirDate || item.nextAirstamp)
-            ? getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone)
-            : null;
+          // Next episode countdown badge is isolated inside EpisodeCountdownBadge
+          const hasAirInfo = isTv && Boolean(item.nextAirDate || item.nextAirstamp);
 
           const formattedPersonal = formatRating(item.rating, ratingScale);
           const formattedCommunity = formatRating(item.communityRating, ratingScale);
@@ -225,15 +223,16 @@ export default function NowInProgressCarousel({
 
                 {/* Bottom-Left Countdown or Watching Badge */}
                 <div className="absolute bottom-2 left-2.5 right-2.5 z-10 pointer-events-none">
-                  {countdown && !countdown.isAired ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/85 backdrop-blur-md text-white text-[10px] font-semibold max-w-full truncate shadow-sm">
-                      <Clock className="w-2.5 h-2.5 shrink-0" />
-                      <span className="truncate">
-                        {item.nextEpisodeSeason && item.nextEpisodeNumber
-                          ? `S${item.nextEpisodeSeason} E${item.nextEpisodeNumber} in ${countdown.label}`
-                          : `Drops in ${countdown.label}`}
-                      </span>
-                    </span>
+                  {hasAirInfo ? (
+                    <EpisodeCountdownBadge
+                      nextAirDate={item.nextAirDate}
+                      nextAirstamp={item.nextAirstamp}
+                      networkTimezone={item.networkTimezone}
+                      nextEpisodeSeason={item.nextEpisodeSeason}
+                      nextEpisodeNumber={item.nextEpisodeNumber}
+                      variant="carousel"
+                      fallbackTag={inProgressTag}
+                    />
                   ) : (
                     <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-amber-500/80 backdrop-blur-md text-white text-[10px] font-bold tracking-wide shadow-sm">
                       <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
@@ -359,3 +358,5 @@ export default function NowInProgressCarousel({
     </section>
   );
 }
+
+export default React.memo(NowInProgressCarousel);

@@ -1,12 +1,16 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_WEATHER,
+  WEATHER_CACHE_TTL_MS,
   calculateSolarTimeOfDay,
   fetchLiveWeather,
+  getMsUntilNextMinute,
   getSkyPolarity,
+  isWeatherCacheFresh,
   loadCachedWeather,
   loadResponsiveUiConfig,
   reverseGeocodeLocation,
+  saveCachedWeather,
   saveResponsiveUiConfig,
 } from './atmosphereService';
 import type { ResponsiveUiConfig, SavedLocation, TimeOfDay, WeatherCondition } from './types';
@@ -199,11 +203,17 @@ export const ResponsiveUiProvider: React.FC<ResponsiveUiProviderProps> = ({
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
         navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 10000 });
       });
-      const loc = await reverseGeocodeLocation(
-        pos.coords.latitude,
-        pos.coords.longitude,
-        'Local'
-      );
+      const [loc, liveWeather] = await Promise.all([
+        reverseGeocodeLocation(pos.coords.latitude, pos.coords.longitude, 'Local'),
+        fetchLiveWeather(pos.coords.latitude, pos.coords.longitude, 'Local'),
+      ]);
+      const resolvedWeather: WeatherCondition = {
+        ...liveWeather,
+        city: loc.name || liveWeather.city,
+        fetchedAt: Date.now(),
+      };
+      saveCachedWeather(resolvedWeather);
+      setWeather(resolvedWeather);
       const updated: ResponsiveUiConfig = {
         ...configRef.current,
         locationMode: 'once',
@@ -213,7 +223,6 @@ export const ResponsiveUiProvider: React.FC<ResponsiveUiProviderProps> = ({
       setConfig(updated);
       saveResponsiveUiConfig(updated);
       setLocationError(null);
-      await refreshWeatherForConfig(updated);
     } catch (err) {
       const geoErr = err as { code?: number } | null;
       switch (geoErr?.code) {
@@ -273,22 +282,41 @@ export const ResponsiveUiProvider: React.FC<ResponsiveUiProviderProps> = ({
     }
     const initialRefresh = setTimeout(() => {
       setTickNow(new Date());
-      void refreshWeatherForConfig(configRef.current);
+      const activeCfg = configRef.current;
+      const cached = loadCachedWeather();
+      const expectedCity =
+        activeCfg.locationMode === 'manual'
+          ? activeCfg.manualLocation?.name
+          : activeCfg.locationMode === 'once'
+            ? activeCfg.detectedLocation?.name
+            : undefined;
+      const matchesExpectedCity = !expectedCity || cached?.city === expectedCity;
+      if (isWeatherCacheFresh(cached, Date.now(), WEATHER_CACHE_TTL_MS) && matchesExpectedCity) {
+        if (cached) setWeather(cached);
+        return;
+      }
+      void refreshWeatherForConfig(activeCfg);
     }, 0);
 
-    let clockTimer: ReturnType<typeof setInterval> | null = null;
+    let clockTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearClockTimer = () => {
+      if (clockTimer !== null) {
+        clearTimeout(clockTimer);
+        clockTimer = null;
+      }
+    };
     const startClockTimer = () => {
-      if (clockTimer) clearInterval(clockTimer);
+      clearClockTimer();
       if (typeof document !== 'undefined' && document.hidden) return;
-      clockTimer = setInterval(() => setTickNow(new Date()), 60_000);
+      clockTimer = setTimeout(() => {
+        setTickNow(new Date());
+        startClockTimer();
+      }, getMsUntilNextMinute());
     };
 
     const handleVisibilityOrFocus = () => {
       if (typeof document !== 'undefined' && document.hidden) {
-        if (clockTimer) {
-          clearInterval(clockTimer);
-          clockTimer = null;
-        }
+        clearClockTimer();
         return;
       }
       setTickNow(new Date());
@@ -300,7 +328,7 @@ export const ResponsiveUiProvider: React.FC<ResponsiveUiProviderProps> = ({
       if (typeof document === 'undefined' || !document.hidden) {
         void refreshWeatherForConfig(configRef.current);
       }
-    }, 15 * 60_000);
+    }, WEATHER_CACHE_TTL_MS);
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityOrFocus);
@@ -311,7 +339,7 @@ export const ResponsiveUiProvider: React.FC<ResponsiveUiProviderProps> = ({
 
     return () => {
       clearTimeout(initialRefresh);
-      if (clockTimer) clearInterval(clockTimer);
+      clearClockTimer();
       clearInterval(weatherTimer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityOrFocus);

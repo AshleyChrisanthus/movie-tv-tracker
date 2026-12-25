@@ -1,7 +1,7 @@
 import React from 'react';
 import { Film, Tv, Star, Plus, Check, Clock, BookOpen, Globe, Headphones, Pin, Gamepad2 } from 'lucide-react';
 import type { MediaItem, MediaStatus, RatingScale, RuntimeDisplayFormat } from '../types';
-import { getEpisodeCountdown } from '../utils/timezone';
+import EpisodeCountdownBadge from './EpisodeCountdownBadge';
 import { formatRating } from '../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../utils/audioDuration';
 import { formatRuntime, isSeasonActivelyAiring } from '../utils/duration';
@@ -58,7 +58,7 @@ export interface MediaListViewProps {
   runtimeDisplayFormat?: RuntimeDisplayFormat;
 }
 
-export default function MediaListView({
+function MediaListView({
   items,
   onClick,
   onQuickIncrement,
@@ -131,9 +131,7 @@ export default function MediaListView({
           ? item.status === 'completed' || explicitCompletionPct >= 100
           : item.status === 'completed';
 
-        const countdown = isTv && (item.nextAirDate || item.nextAirstamp)
-          ? getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone)
-          : null;
+        const hasAirInfo = isTv && Boolean(item.nextAirDate || item.nextAirstamp);
 
         const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
           e.stopPropagation();
@@ -206,11 +204,13 @@ export default function MediaListView({
                   {statusCfg.label}
                 </span>
 
-                {countdown && !countdown.isAired && (
-                  <span className="flex items-center gap-1 text-[10px] text-[var(--badge-sky-text)] font-medium truncate">
-                    <Clock className="w-2.5 h-2.5" />
-                    <span>Next: {countdown.label}</span>
-                  </span>
+                {hasAirInfo && (
+                  <EpisodeCountdownBadge
+                    nextAirDate={item.nextAirDate}
+                    nextAirstamp={item.nextAirstamp}
+                    networkTimezone={item.networkTimezone}
+                    variant="list"
+                  />
                 )}
 
                 {item.lists && item.lists.length > 0 && (
@@ -393,3 +393,5 @@ export default function MediaListView({
     </div>
   );
 }
+
+export default React.memo(MediaListView);

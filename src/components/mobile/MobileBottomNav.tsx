@@ -1,5 +1,9 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Film, Network, Plus, Calendar, Settings } from 'lucide-react';
+import type { MediaItem } from '../../types';
+import { getEpisodeCountdown } from '../../utils/timezone';
+import { isItemUpcoming } from '../../utils/upcoming';
+import { useLiveTicker } from '../../hooks/useLiveTicker';
 
 export interface MobileBottomNavProps {
   currentTab: 'library' | 'canvas' | 'upcoming';
@@ -9,6 +13,8 @@ export interface MobileBottomNavProps {
   isUpcomingActive?: boolean;
   onToggleUpcoming?: () => void;
   upcomingCount?: number;
+  items?: MediaItem[];
+  upcomingDays?: number;
   onOpenSettings: () => void;
 }
 
@@ -19,8 +25,53 @@ export default function MobileBottomNav({
   isUpcomingActive = false,
   onToggleUpcoming,
   upcomingCount = 0,
+  items,
+  upcomingDays = 7,
   onOpenSettings
 }: MobileBottomNavProps): React.JSX.Element {
+  const liveTick = useLiveTicker(items !== undefined);
+
+  const computedUpcomingCount = useMemo(() => {
+    if (!items) return upcomingCount;
+    const now = new Date(liveTick);
+    const nowMs = now.getTime();
+    const maxMs = upcomingDays * 24 * 60 * 60 * 1000;
+
+    return items.filter(item => {
+      if (item.status === 'completed') return false;
+
+      // 1. Airing TV episodes
+      if (item.type === 'tv' && (item.nextAirDate || item.nextAirstamp)) {
+        const cd = getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone, nowMs);
+        if (!cd.isAired) {
+          let dropTime: number | null = null;
+          if (item.nextAirstamp) {
+            const t = new Date(item.nextAirstamp).getTime();
+            if (!isNaN(t)) dropTime = t;
+          }
+          if (dropTime === null && item.nextAirDate) {
+            const [y, m, d] = item.nextAirDate.split('-').map(Number);
+            if (y && m && d) dropTime = Date.UTC(y, m - 1, d, 20, 0, 0);
+          }
+          if (dropTime !== null) {
+            const diff = dropTime - nowMs;
+            if (diff >= -12 * 60 * 60 * 1000 && diff <= maxMs) {
+              return true;
+            }
+          }
+        }
+      }
+
+      // 2. Unreleased titles (movies, books, new TV series)
+      const { isUpcoming, releaseDate } = isItemUpcoming(item, now);
+      if (isUpcoming && releaseDate) {
+        const diff = releaseDate.getTime() - nowMs;
+        return diff >= 0 && diff <= maxMs;
+      }
+
+      return false;
+    }).length;
+  }, [items, upcomingDays, upcomingCount, liveTick]);
   const isUpcomingTabActive = currentTab === 'upcoming' || isUpcomingActive;
   const isLibraryActive = currentTab === 'library' && !isUpcomingTabActive;
   const isCanvasActive = currentTab === 'canvas';
@@ -157,7 +208,7 @@ export default function MobileBottomNav({
         >
           <div className="relative">
             <Calendar className="w-5 h-5" aria-hidden="true" />
-            {upcomingCount > 0 && (
+            {computedUpcomingCount > 0 && (
               <span className="absolute -top-1 -right-1.5 w-2 h-2 rounded-full bg-[var(--accent)] ring-2 ring-[#0d0d0f]" />
             )}
           </div>

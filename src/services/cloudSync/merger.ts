@@ -1,5 +1,5 @@
 import { isMediaMatch } from '../../utils/mediaMatch';
-import { isEpisodeAired } from '../../utils/timezone';
+import { createEpisodeAirChecker } from '../../utils/timezone';
 import { ACTIVE_PRESET_KEY } from '../../styles/theme';
 import type {
   MediaItem,
@@ -152,8 +152,9 @@ function computeMergedTvStatus(
   const isOngoing =
     airStatus === 'Returning Series' || airStatus === 'Running' || airStatus === 'In Production';
 
-  const airedEpisodes = episodes.filter((e) => isEpisodeAired(e, networkTz, undefined, episodes));
-  const futureEpisodes = episodes.filter((e) => !isEpisodeAired(e, networkTz, undefined, episodes));
+  const isAired = createEpisodeAirChecker(episodes, networkTz);
+  const airedEpisodes = episodes.filter((e) => isAired(e));
+  const futureEpisodes = episodes.filter((e) => !isAired(e));
   const unwatchedAiredEpisodes = airedEpisodes.filter((e) => e.isWatched !== 1);
 
   if (watchedCount === totalCount) {
@@ -303,10 +304,107 @@ export function mergeSyncPayload(
 
   const mergedCustomLists = Array.from(listMap.values());
 
-  // 3. Merge Media Items (by id & cross-provider deduplication fallback via isMediaMatch)
+  // 3. Merge Media Items (by id & indexed cross-provider deduplication fallback via isMediaMatch)
   const mediaMap = new Map<string, MediaItem>();
   const mediaIdRemap = new Map<string, string>();
   const deletedMediaIds: string[] = [];
+  const insertionRank = new Map<string, number>();
+  let nextRank = 0;
+
+  const bySourceExtId = new Map<string, Set<string>>();
+  const byImdbId = new Map<string, Set<string>>();
+  const byTmdbId = new Map<string, Set<string>>();
+  const byTvmazeId = new Map<string, Set<string>>();
+  const byThetvdbId = new Map<string, Set<string>>();
+  const byIgdbId = new Map<string, Set<string>>();
+  const byNormalizedTitle = new Map<string, Set<string>>();
+
+  const addIndexKey = (index: Map<string, Set<string>>, key: string, id: string) => {
+    let bucket = index.get(key);
+    if (!bucket) {
+      bucket = new Set<string>();
+      index.set(key, bucket);
+    }
+    bucket.add(id);
+  };
+
+  const removeIndexKey = (index: Map<string, Set<string>>, key: string, id: string) => {
+    const bucket = index.get(key);
+    if (!bucket) return;
+    bucket.delete(id);
+    if (bucket.size === 0) {
+      index.delete(key);
+    }
+  };
+
+  const getItemIndexKeys = (item: MediaItem) => {
+    const type = item.type || 'tv';
+    const sourceExtKey =
+      item.source && item.source !== 'custom' && item.externalId !== undefined && item.externalId !== null
+        ? `${type}|${item.source}|${String(item.externalId)}`
+        : null;
+    const imdbClean = item.imdbId ? item.imdbId.trim().toLowerCase() : '';
+    const imdbKey = imdbClean ? `${type}|${imdbClean}` : null;
+
+    const tmdbKeys: string[] = [];
+    if (item.tmdbId !== undefined && item.tmdbId !== null && String(item.tmdbId) !== '') {
+      tmdbKeys.push(`${type}|${String(item.tmdbId)}`);
+    }
+    if (item.source === 'tmdb' && item.externalId !== undefined && item.externalId !== null && String(item.externalId) !== '') {
+      const k = `${type}|${String(item.externalId)}`;
+      if (!tmdbKeys.includes(k)) tmdbKeys.push(k);
+    }
+
+    const tvmazeKeys: string[] = [];
+    if (item.tvmazeId !== undefined && item.tvmazeId !== null && String(item.tvmazeId) !== '') {
+      tvmazeKeys.push(`${type}|${String(item.tvmazeId)}`);
+    }
+    if (item.source === 'tvmaze' && item.externalId !== undefined && item.externalId !== null && String(item.externalId) !== '') {
+      const k = `${type}|${String(item.externalId)}`;
+      if (!tvmazeKeys.includes(k)) tvmazeKeys.push(k);
+    }
+
+    const thetvdbKey =
+      item.thetvdbId !== undefined && item.thetvdbId !== null && String(item.thetvdbId) !== ''
+        ? `${type}|${String(item.thetvdbId)}`
+        : null;
+
+    const igdbKeys: string[] = [];
+    if (item.igdbId !== undefined && item.igdbId !== null && String(item.igdbId) !== '') {
+      igdbKeys.push(`${type}|${String(item.igdbId)}`);
+    }
+    if (item.source === 'igdb' && item.externalId !== undefined && item.externalId !== null && String(item.externalId) !== '') {
+      const k = `${type}|${String(item.externalId)}`;
+      if (!igdbKeys.includes(k)) igdbKeys.push(k);
+    }
+
+    const normTitle = item.title ? item.title.trim().toLowerCase() : '';
+    const titleKey = normTitle ? `${type}|${normTitle}` : null;
+
+    return { sourceExtKey, imdbKey, tmdbKeys, tvmazeKeys, thetvdbKey, igdbKeys, titleKey };
+  };
+
+  const indexMediaItem = (item: MediaItem) => {
+    const keys = getItemIndexKeys(item);
+    if (keys.sourceExtKey) addIndexKey(bySourceExtId, keys.sourceExtKey, item.id);
+    if (keys.imdbKey) addIndexKey(byImdbId, keys.imdbKey, item.id);
+    for (const k of keys.tmdbKeys) addIndexKey(byTmdbId, k, item.id);
+    for (const k of keys.tvmazeKeys) addIndexKey(byTvmazeId, k, item.id);
+    if (keys.thetvdbKey) addIndexKey(byThetvdbId, keys.thetvdbKey, item.id);
+    for (const k of keys.igdbKeys) addIndexKey(byIgdbId, k, item.id);
+    if (keys.titleKey) addIndexKey(byNormalizedTitle, keys.titleKey, item.id);
+  };
+
+  const unindexMediaItem = (item: MediaItem) => {
+    const keys = getItemIndexKeys(item);
+    if (keys.sourceExtKey) removeIndexKey(bySourceExtId, keys.sourceExtKey, item.id);
+    if (keys.imdbKey) removeIndexKey(byImdbId, keys.imdbKey, item.id);
+    for (const k of keys.tmdbKeys) removeIndexKey(byTmdbId, k, item.id);
+    for (const k of keys.tvmazeKeys) removeIndexKey(byTvmazeId, k, item.id);
+    if (keys.thetvdbKey) removeIndexKey(byThetvdbId, keys.thetvdbKey, item.id);
+    for (const k of keys.igdbKeys) removeIndexKey(byIgdbId, k, item.id);
+    if (keys.titleKey) removeIndexKey(byNormalizedTitle, keys.titleKey, item.id);
+  };
 
   const getMediaTimestamp = (item: MediaItem): number => {
     const t = new Date(item.updatedAt || item.createdAt || 0).getTime();
@@ -317,8 +415,33 @@ export function mergeSyncPayload(
     if (mediaMap.has(candidate.id)) {
       return mediaMap.get(candidate.id);
     }
-    for (const existing of mediaMap.values()) {
-      if (existing.type !== candidate.type) continue;
+
+    const candidateIds = new Set<string>();
+    const collect = (index: Map<string, Set<string>>, key: string | null) => {
+      if (!key) return;
+      const bucket = index.get(key);
+      if (!bucket) return;
+      for (const id of bucket) candidateIds.add(id);
+    };
+
+    const keys = getItemIndexKeys(candidate);
+    collect(bySourceExtId, keys.sourceExtKey);
+    collect(byImdbId, keys.imdbKey);
+    for (const k of keys.tmdbKeys) collect(byTmdbId, k);
+    for (const k of keys.tvmazeKeys) collect(byTvmazeId, k);
+    collect(byThetvdbId, keys.thetvdbKey);
+    for (const k of keys.igdbKeys) collect(byIgdbId, k);
+    collect(byNormalizedTitle, keys.titleKey);
+
+    if (candidateIds.size === 0) return undefined;
+
+    const orderedIds = Array.from(candidateIds).sort(
+      (a, b) => (insertionRank.get(a) ?? 0) - (insertionRank.get(b) ?? 0)
+    );
+
+    for (const id of orderedIds) {
+      const existing = mediaMap.get(id);
+      if (!existing || existing.type !== candidate.type) continue;
       if (
         existing.source === candidate.source &&
         existing.externalId !== undefined &&
@@ -374,7 +497,10 @@ export function mergeSyncPayload(
     const existing = findMatchingMediaInMap(item);
     if (!existing) {
       const cleanedLists = (item.lists || []).filter((name) => !deletedListNames.has(name));
-      mediaMap.set(item.id, { ...item, lists: cleanedLists });
+      const inserted = { ...item, lists: cleanedLists };
+      mediaMap.set(item.id, inserted);
+      insertionRank.set(item.id, nextRank++);
+      indexMediaItem(inserted);
       return;
     }
 
@@ -386,7 +512,9 @@ export function mergeSyncPayload(
       (directTombTime !== undefined && directTombTime >= maxItemTime) ||
       (existingTombTime !== undefined && existingTombTime >= maxItemTime)
     ) {
+      unindexMediaItem(existing);
       mediaMap.delete(existing.id);
+      insertionRank.delete(existing.id);
       if (!deletedMediaIds.includes(existing.id)) deletedMediaIds.push(existing.id);
       if (!deletedMediaIds.includes(item.id)) deletedMediaIds.push(item.id);
       return;
@@ -400,11 +528,13 @@ export function mergeSyncPayload(
       }
     }
 
-    if (itemTime >= existingTime) {
-      mediaMap.set(canonicalId, mergeTwoMediaItems(existing, item, canonicalId));
-    } else {
-      mediaMap.set(canonicalId, mergeTwoMediaItems(item, existing, canonicalId));
-    }
+    const merged =
+      itemTime >= existingTime
+        ? mergeTwoMediaItems(existing, item, canonicalId)
+        : mergeTwoMediaItems(item, existing, canonicalId);
+    unindexMediaItem(existing);
+    mediaMap.set(canonicalId, merged);
+    indexMediaItem(merged);
   };
 
   for (const m of localMedia || []) processMediaItem(m);

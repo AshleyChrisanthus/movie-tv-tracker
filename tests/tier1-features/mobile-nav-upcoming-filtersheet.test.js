@@ -83,7 +83,12 @@ describe('Tier 1: Issue #52 Mobile Navigation Polish, Dedicated Upcoming Tab & M
       assert.ok(appCode.includes('MobileUpcomingView'), 'App.tsx must import MobileUpcomingView');
       assert.ok(appCode.includes('isMobileUpcomingView'), 'App.tsx must manage isMobileUpcomingView state');
       assert.ok(appCode.includes('isUpcomingActive={isMobileUpcomingView}'), 'MobileBottomNav must receive isMobileUpcomingView');
-      assert.ok(appCode.includes('upcomingCount={upcomingCount}'), 'MobileBottomNav must display upcoming count badge');
+      assert.ok(
+        appCode.includes('upcomingDays={upcomingDays}') && appCode.includes('items={mediaList}'),
+        'MobileBottomNav must receive items and upcomingDays to compute upcoming count badge'
+      );
+      const navCode = fs.readFileSync(path.join(rootDir, 'src', 'components', 'mobile', 'MobileBottomNav.tsx'), 'utf8');
+      assert.ok(navCode.includes('computedUpcomingCount'), 'MobileBottomNav must compute upcoming count badge');
     });
   });
 

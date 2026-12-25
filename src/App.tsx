@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import FilterBar from './components/FilterBar';
 import MediaCard from './components/MediaCard';
@@ -28,9 +28,10 @@ import { initTheme, cycleThemeMode, setThemeMode as applySelectedThemeMode, getS
 import { ResponsiveUiProvider } from './responsive-ui/ResponsiveUiContext';
 import { ResponsiveAtmosphere } from './responsive-ui/ResponsiveAtmosphere';
 import { ResponsiveAmbientBanner } from './responsive-ui/ResponsiveAmbientBanner';
-import { shouldShowItemForUpcomingFilter, isItemUpcoming } from './utils/upcoming';
+import { shouldShowItemForUpcomingFilter } from './utils/upcoming';
 import { getEpisodeCountdown } from './utils/timezone';
-import { useLiveTicker } from './hooks/useLiveTicker';
+import { useLiveTicker, subscribeLiveTicker } from './hooks/useLiveTicker';
+import { useMediaQuery } from './hooks/useMediaQuery';
 import { useLiveAnnouncer } from './hooks/useLiveAnnouncer';
 import { isAudiobookItem } from './utils/audioDuration';
 import { consumeShareTargetFromWindow } from './utils/shareTarget';
@@ -38,11 +39,17 @@ import { Film, Plus, Search, Sparkles, X, Pin, ChevronUp, RefreshCw, QrCode, Lay
 import type { MediaItem, SyncState, SyncAlert, ThemeMode, MediaStatus, CustomList, RatingScale, ViewMode, GridDensity, GridColumns, UpcomingFilter, BookFormatFilter, SyncStatus, RuntimeDisplayFormat } from './types';
 
 export default function App(): React.JSX.Element {
-  // Live ticker for episode countdowns & upcoming releases (Issue #55)
-  const liveTick = useLiveTicker();
+  const [upcomingFilter, setUpcomingFilter] = useState<UpcomingFilter>(
+    () => (localStorage.getItem('bingelog_upcoming_filter') as UpcomingFilter) || 'show_all'
+  );
+  // Live ticker subscribed at root ONLY when upcomingFilter actively filters items (Issue #55)
+  const liveTick = useLiveTicker(upcomingFilter !== 'show_all');
+  const isMobile = useMediaQuery('(max-width: 767px)');
   const { announce } = useLiveAnnouncer();
   const isRollingOverRef = useRef(false);
   const prevFilteredCountRef = useRef<number | null>(null);
+  const mediaListRef = useRef<MediaItem[]>([]);
+  const selectedMediaRef = useRef<MediaItem | null>(null);
 
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [customLists, setCustomLists] = useState<CustomList[]>([]);
@@ -67,9 +74,6 @@ export default function App(): React.JSX.Element {
     () => localStorage.getItem('bingelog_sort_by') || 'updated'
   );
 
-  const [upcomingFilter, setUpcomingFilter] = useState<UpcomingFilter>(
-    () => (localStorage.getItem('bingelog_upcoming_filter') as UpcomingFilter) || 'show_all'
-  );
   const [upcomingDays, setUpcomingDays] = useState<number>(
     () => parseInt(localStorage.getItem('bingelog_upcoming_days') || '7', 10) || 7
   );
@@ -103,10 +107,14 @@ export default function App(): React.JSX.Element {
     }
   };
 
-  const handleStatusChange = (status: string) => {
+  const handleStatusChange = useCallback((status: string) => {
     setStatusFilter(status);
     localStorage.setItem('bingelog_status_filter', status);
-  };
+  }, []);
+
+  const handleSeeAllWatching = useCallback(() => {
+    handleStatusChange('watching');
+  }, [handleStatusChange]);
 
   const handleTypeChange = (type: string) => {
     setTypeFilter(type);
@@ -222,29 +230,42 @@ export default function App(): React.JSX.Element {
   });
   const syncAbortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => {
+    mediaListRef.current = mediaList;
+  }, [mediaList]);
+
+  useEffect(() => {
+    selectedMediaRef.current = selectedMedia;
+  }, [selectedMedia]);
+
   // Load library and lists from IndexedDB
-  const refreshLibrary = async (): Promise<void> => {
+  const refreshLibrary = useCallback(async (): Promise<void> => {
     const [items, lists] = await Promise.all([getAllMedia(), getCustomLists()]);
     setMediaList(items);
     setCustomLists(lists);
 
     // If a media item is currently open in detail modal, refresh its state too
-    if (selectedMedia) {
-      const updated = items.find(m => m.id === selectedMedia.id);
+    const currentSelected = selectedMediaRef.current;
+    if (currentSelected) {
+      const updated = items.find(m => m.id === currentSelected.id);
       if (updated) {
         setSelectedMedia({
           ...updated,
-          collectionId: updated.collectionId ?? selectedMedia.collectionId,
-          collectionName: updated.collectionName ?? selectedMedia.collectionName,
-          productionCompanies: updated.productionCompanies?.length ? updated.productionCompanies : selectedMedia.productionCompanies,
-          distributionCompanies: updated.distributionCompanies?.length ? updated.distributionCompanies : selectedMedia.distributionCompanies,
-          networks: updated.networks?.length ? updated.networks : selectedMedia.networks,
-          basedOn: updated.basedOn ?? selectedMedia.basedOn,
-          studioOwner: updated.studioOwner ?? selectedMedia.studioOwner
+          collectionId: updated.collectionId ?? currentSelected.collectionId,
+          collectionName: updated.collectionName ?? currentSelected.collectionName,
+          productionCompanies: updated.productionCompanies?.length ? updated.productionCompanies : currentSelected.productionCompanies,
+          distributionCompanies: updated.distributionCompanies?.length ? updated.distributionCompanies : currentSelected.distributionCompanies,
+          networks: updated.networks?.length ? updated.networks : currentSelected.networks,
+          basedOn: updated.basedOn ?? currentSelected.basedOn,
+          studioOwner: updated.studioOwner ?? currentSelected.studioOwner
         });
       }
     }
-  };
+  }, []);
+
+  const handleSelectMedia = useCallback((clicked: MediaItem) => {
+    setSelectedMedia(clicked);
+  }, []);
 
   // Initialize theme mode, share target, and E2EE Cloud Sync on mount
   useEffect(() => {
@@ -421,33 +442,36 @@ export default function App(): React.JSX.Element {
     });
   }, []);
 
-  // Automatically roll over cached next-episode pointers & runtimes when liveTick passes an episode drop time
+  // Automatically roll over cached next-episode pointers & runtimes when live ticker passes an episode drop time
   useEffect(() => {
-    if (isRollingOverRef.current || mediaList.length === 0) return;
+    return subscribeLiveTicker((tickNow) => {
+      const currentList = mediaListRef.current;
+      if (isRollingOverRef.current || currentList.length === 0) return;
 
-    const hasStaleNextEpisode = mediaList.some(
-      (item) =>
-        item.type === 'tv' &&
-        (item.nextAirDate || item.nextAirstamp) &&
-        getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone, liveTick).isAired
-    );
+      const hasStaleNextEpisode = currentList.some(
+        (item) =>
+          item.type === 'tv' &&
+          (item.nextAirDate || item.nextAirstamp) &&
+          getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone, tickNow).isAired
+      );
 
-    if (!hasStaleNextEpisode) return;
+      if (!hasStaleNextEpisode) return;
 
-    isRollingOverRef.current = true;
-    backfillMissingMediaMetadata()
-      .then((healed) => {
-        if (healed > 0) {
-          return refreshLibrary();
-        }
-      })
-      .catch((err) => {
-        console.warn('Live episode rollover error:', err);
-      })
-      .finally(() => {
-        isRollingOverRef.current = false;
-      });
-  }, [mediaList, liveTick]);
+      isRollingOverRef.current = true;
+      backfillMissingMediaMetadata()
+        .then((healed) => {
+          if (healed > 0) {
+            return refreshLibrary();
+          }
+        })
+        .catch((err) => {
+          console.warn('Live episode rollover error:', err);
+        })
+        .finally(() => {
+          isRollingOverRef.current = false;
+        });
+    });
+  }, [refreshLibrary]);
 
   // Global keyboard shortcuts (Ctrl+K or / to search)
   useEffect(() => {
@@ -555,47 +579,7 @@ export default function App(): React.JSX.Element {
     };
   }, [mediaList]);
 
-  // Upcoming count for Mobile Bottom Nav badge (Issue #50, #52, #55)
-  const upcomingCount = useMemo(() => {
-    const now = new Date(liveTick);
-    const nowMs = now.getTime();
-    const maxMs = upcomingDays * 24 * 60 * 60 * 1000;
-
-    return mediaList.filter(item => {
-      if (item.status === 'completed') return false;
-
-      // 1. Airing TV episodes
-      if (item.type === 'tv' && (item.nextAirDate || item.nextAirstamp)) {
-        const cd = getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone, nowMs);
-        if (!cd.isAired) {
-          let dropTime: number | null = null;
-          if (item.nextAirstamp) {
-            const t = new Date(item.nextAirstamp).getTime();
-            if (!isNaN(t)) dropTime = t;
-          }
-          if (dropTime === null && item.nextAirDate) {
-            const [y, m, d] = item.nextAirDate.split('-').map(Number);
-            if (y && m && d) dropTime = Date.UTC(y, m - 1, d, 20, 0, 0);
-          }
-          if (dropTime !== null) {
-            const diff = dropTime - nowMs;
-            if (diff >= -12 * 60 * 60 * 1000 && diff <= maxMs) {
-              return true;
-            }
-          }
-        }
-      }
-
-      // 2. Unreleased titles (movies, books, new TV series)
-      const { isUpcoming, releaseDate } = isItemUpcoming(item, now);
-      if (isUpcoming && releaseDate) {
-        const diff = releaseDate.getTime() - nowMs;
-        return diff >= 0 && diff <= maxMs;
-      }
-
-      return false;
-    }).length;
-  }, [mediaList, upcomingDays, liveTick]);
+  // Upcoming count is computed inside MobileBottomNav on mobile viewports (Issue #50, #52, #55)
 
   // Filter and sort items
   const availableStudios = useMemo<string[]>(() => {
@@ -621,7 +605,7 @@ export default function App(): React.JSX.Element {
   }, [mediaList]);
 
   const filteredItems = useMemo<MediaItem[]>(() => {
-    const now = new Date(liveTick);
+    const now = upcomingFilter !== 'show_all' ? new Date(liveTick) : new Date();
     const activeStudioLower = studioFilter !== 'all' ? studioFilter.trim().toLowerCase() : '';
     return mediaList
       .filter(item => {
@@ -781,7 +765,7 @@ export default function App(): React.JSX.Element {
   }, [filteredItems.length, mediaList.length, announce]);
 
   // Quick Action: +1 episode directly from media card (or +10 pages for books)
-  const handleQuickIncrement = async (item: MediaItem): Promise<void> => {
+  const handleQuickIncrement = useCallback(async (item: MediaItem): Promise<void> => {
     if (item.type === 'tv') {
       const episodes = await getEpisodesForMedia(item.id);
       const nextEp = episodes.find(e => e.isWatched === 0);
@@ -815,10 +799,10 @@ export default function App(): React.JSX.Element {
       await updateGameProgress(item.id, { hoursPlayed: nextHours });
       await refreshLibrary();
     }
-  };
+  }, [refreshLibrary]);
 
   // Quick Action: Toggle movie watched status directly from media card
-  const handleQuickToggleMovie = async (item: MediaItem): Promise<void> => {
+  const handleQuickToggleMovie = useCallback(async (item: MediaItem): Promise<void> => {
     const newStatus: MediaStatus = item.status === 'completed' ? 'plan_to_watch' : 'completed';
     await updateMediaStatus(item.id, newStatus);
     await refreshLibrary();
@@ -847,13 +831,13 @@ export default function App(): React.JSX.Element {
         console.warn('Franchise prompt error:', err);
       }
     }
-  };
+  }, [refreshLibrary]);
 
   // Quick Action: Toggle pinned state directly from card or modal (Issue #47)
-  const handleTogglePin = async (item: MediaItem): Promise<void> => {
+  const handleTogglePin = useCallback(async (item: MediaItem): Promise<void> => {
     await toggleMediaPinned(item.id);
     await refreshLibrary();
-  };
+  }, [refreshLibrary]);
 
   // Quick Action: Unpin all items in library (Issue #47)
   const handleUnpinAll = async (): Promise<void> => {
@@ -1382,7 +1366,7 @@ export default function App(): React.JSX.Element {
                   viewMode === 'list' ? (
                     <MediaListView
                       items={pinnedItems}
-                      onClick={(clicked) => setSelectedMedia(clicked)}
+                      onClick={handleSelectMedia}
                       onQuickIncrement={handleQuickIncrement}
                       onQuickToggleMovie={handleQuickToggleMovie}
                       onTogglePin={handleTogglePin}
@@ -1408,7 +1392,7 @@ export default function App(): React.JSX.Element {
                         <MediaCard
                           key={`pinned_${item.id}`}
                           item={item}
-                          onClick={(clicked) => setSelectedMedia(clicked)}
+                          onClick={handleSelectMedia}
                           onQuickIncrement={handleQuickIncrement}
                           onQuickToggleMovie={handleQuickToggleMovie}
                           onTogglePin={handleTogglePin}
@@ -1428,14 +1412,14 @@ export default function App(): React.JSX.Element {
             )}
 
             {/* Mobile "Now In Progress" Horizontal Carousel (Issue #50, positioned below Pinned Section in Issue #58) */}
-            {!isMobileUpcomingView && nowInProgressItems.length > 0 && (
+            {isMobile && !isMobileUpcomingView && nowInProgressItems.length > 0 && (
               <NowInProgressCarousel
                 items={nowInProgressItems}
-                onClick={(clicked) => setSelectedMedia(clicked)}
+                onClick={handleSelectMedia}
                 onQuickIncrement={handleQuickIncrement}
                 onQuickToggleMovie={handleQuickToggleMovie}
                 ratingScale={ratingScale}
-                onSeeAllWatching={() => handleStatusChange('watching')}
+                onSeeAllWatching={handleSeeAllWatching}
               />
             )}
 
@@ -1495,7 +1479,7 @@ export default function App(): React.JSX.Element {
                 viewMode === 'list' ? (
                   <MediaListView
                     items={unpinnedItems}
-                    onClick={(clicked) => setSelectedMedia(clicked)}
+                    onClick={handleSelectMedia}
                     onQuickIncrement={handleQuickIncrement}
                     onQuickToggleMovie={handleQuickToggleMovie}
                     onTogglePin={handleTogglePin}
@@ -1521,7 +1505,7 @@ export default function App(): React.JSX.Element {
                       <MediaCard
                         key={item.id}
                         item={item}
-                        onClick={(clicked) => setSelectedMedia(clicked)}
+                        onClick={handleSelectMedia}
                         onQuickIncrement={handleQuickIncrement}
                         onQuickToggleMovie={handleQuickToggleMovie}
                         onTogglePin={handleTogglePin}
@@ -1606,17 +1590,20 @@ export default function App(): React.JSX.Element {
       )}
 
       {/* Mobile Bottom Navigation Bar (Issue #50 & #52) */}
-      <MobileBottomNav
-        currentTab={mainTab}
-        onSelectTab={handleMainTabChange}
-        onOpenSearch={() => setIsSearchOpen(true)}
-        isUpcomingActive={isMobileUpcomingView}
-        onToggleUpcoming={() => {
-          handleMainTabChange(mainTab === 'upcoming' ? 'library' : 'upcoming');
-        }}
-        upcomingCount={upcomingCount}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-      />
+      {isMobile && (
+        <MobileBottomNav
+          currentTab={mainTab}
+          onSelectTab={handleMainTabChange}
+          onOpenSearch={() => setIsSearchOpen(true)}
+          isUpcomingActive={isMobileUpcomingView}
+          onToggleUpcoming={() => {
+            handleMainTabChange(mainTab === 'upcoming' ? 'library' : 'upcoming');
+          }}
+          items={mediaList}
+          upcomingDays={upcomingDays}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
 
       {/* Mobile Filter Sheet (Issue #50 & #52 & #57) */}
       <MobileFilterSheet

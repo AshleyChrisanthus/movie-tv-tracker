@@ -2465,104 +2465,127 @@ export async function searchTMDBCollections(query: string): Promise<TMDBCollecti
   }
 }
 
+export const COLLECTION_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const inFlightCollectionFetches = new Map<string, Promise<TMDBCollectionDetail | null>>();
+
+function toCollectionDetail(cached: {
+  id: number;
+  name: string;
+  overview?: string;
+  poster_path?: string | null;
+  backdrop_path?: string | null;
+  parts?: TMDBCollectionPart[];
+}): TMDBCollectionDetail {
+  return {
+    id: cached.id,
+    name: cached.name,
+    overview: cached.overview || '',
+    poster_path: cached.poster_path || null,
+    backdrop_path: cached.backdrop_path || null,
+    parts: cached.parts || []
+  };
+}
+
 /**
  * Fetch complete movie series / collection details and all parts from TMDB (with IndexedDB offline cache).
  */
-export async function fetchTMDBCollection(collectionId: number | string): Promise<TMDBCollectionDetail | null> {
+export async function fetchTMDBCollection(
+  collectionId: number | string,
+  options: { forceRefresh?: boolean } = {}
+): Promise<TMDBCollectionDetail | null> {
   if (!collectionId) return null;
   const cached = await getFranchiseCollection(collectionId);
+  const cacheKey = String(collectionId);
+
+  if (!options.forceRefresh && cached?.updatedAt) {
+    const cachedMs = new Date(cached.updatedAt).getTime();
+    if (!Number.isNaN(cachedMs) && Date.now() - cachedMs < COLLECTION_CACHE_TTL_MS) {
+      return toCollectionDetail(cached);
+    }
+  }
+
   const apiKey = await getTmdbApiKey();
 
   // If no apiKey configured, return cached if present
   if (!apiKey) {
-    if (cached) {
-      return {
-        id: cached.id,
-        name: cached.name,
-        overview: cached.overview || '',
-        poster_path: cached.poster_path || null,
-        backdrop_path: cached.backdrop_path || null,
-        parts: cached.parts || []
-      };
-    }
-    return null;
+    return cached ? toCollectionDetail(cached) : null;
   }
 
-  try {
-    const res = await fetch(`${TMDB_BASE_URL}/collection/${collectionId}?api_key=${encodeURIComponent(apiKey)}`);
-    if (!res.ok) {
-      if (cached) {
-        return {
-          id: cached.id,
-          name: cached.name,
-          overview: cached.overview || '',
-          poster_path: cached.poster_path || null,
-          backdrop_path: cached.backdrop_path || null,
-          parts: cached.parts || []
-        };
+  if (!options.forceRefresh) {
+    const inFlight = inFlightCollectionFetches.get(cacheKey);
+    if (inFlight) {
+      return await inFlight;
+    }
+  }
+
+  const fetchPromise = (async (): Promise<TMDBCollectionDetail | null> => {
+    try {
+      const res = await fetch(`${TMDB_BASE_URL}/collection/${collectionId}?api_key=${encodeURIComponent(apiKey)}`);
+      if (!res.ok) {
+        return cached ? toCollectionDetail(cached) : null;
       }
-      return null;
-    }
-    const data = await res.json();
-    const parts: TMDBCollectionPart[] = (data.parts || []).map((part: {
-      id: number;
-      title: string;
-      overview?: string;
-      release_date?: string;
-      poster_path?: string | null;
-      backdrop_path?: string | null;
-      vote_average?: number;
-      vote_count?: number;
-      popularity?: number;
-      genre_ids?: number[];
-    }): TMDBCollectionPart => ({
-      id: part.id,
-      title: part.title,
-      overview: part.overview || '',
-      release_date: part.release_date || '',
-      poster_path: part.poster_path ? `${TMDB_IMAGE_BASE}/w500${part.poster_path}` : null,
-      backdrop_path: part.backdrop_path ? `${TMDB_IMAGE_BASE}/original${part.backdrop_path}` : null,
-      vote_average: part.vote_average,
-      vote_count: part.vote_count,
-      popularity: part.popularity,
-      genre_ids: part.genre_ids,
-      media_type: 'movie'
-    }));
+      const data = await res.json();
+      const parts: TMDBCollectionPart[] = (data.parts || []).map((part: {
+        id: number;
+        title: string;
+        overview?: string;
+        release_date?: string;
+        poster_path?: string | null;
+        backdrop_path?: string | null;
+        vote_average?: number;
+        vote_count?: number;
+        popularity?: number;
+        genre_ids?: number[];
+      }): TMDBCollectionPart => ({
+        id: part.id,
+        title: part.title,
+        overview: part.overview || '',
+        release_date: part.release_date || '',
+        poster_path: part.poster_path ? `${TMDB_IMAGE_BASE}/w500${part.poster_path}` : null,
+        backdrop_path: part.backdrop_path ? `${TMDB_IMAGE_BASE}/original${part.backdrop_path}` : null,
+        vote_average: part.vote_average,
+        vote_count: part.vote_count,
+        popularity: part.popularity,
+        genre_ids: part.genre_ids,
+        media_type: 'movie'
+      }));
 
-    // Sort parts chronologically by release_date
-    parts.sort((a, b) => {
-      if (!a.release_date) return 1;
-      if (!b.release_date) return -1;
-      return a.release_date.localeCompare(b.release_date);
-    });
+      // Sort parts chronologically by release_date
+      parts.sort((a, b) => {
+        if (!a.release_date) return 1;
+        if (!b.release_date) return -1;
+        return a.release_date.localeCompare(b.release_date);
+      });
 
-    const detail: TMDBCollectionDetail = {
-      id: data.id,
-      name: data.name,
-      overview: data.overview || '',
-      poster_path: data.poster_path ? `${TMDB_IMAGE_BASE}/w500${data.poster_path}` : null,
-      backdrop_path: data.backdrop_path ? `${TMDB_IMAGE_BASE}/original${data.backdrop_path}` : null,
-      parts
-    };
-
-    // Save to IndexedDB cache
-    await saveFranchiseCollection(detail);
-
-    return detail;
-  } catch (err) {
-    if (cached) {
-      return {
-        id: cached.id,
-        name: cached.name,
-        overview: cached.overview || '',
-        poster_path: cached.poster_path || null,
-        backdrop_path: cached.backdrop_path || null,
-        parts: cached.parts || []
+      const detail: TMDBCollectionDetail = {
+        id: data.id,
+        name: data.name,
+        overview: data.overview || '',
+        poster_path: data.poster_path ? `${TMDB_IMAGE_BASE}/w500${data.poster_path}` : null,
+        backdrop_path: data.backdrop_path ? `${TMDB_IMAGE_BASE}/original${data.backdrop_path}` : null,
+        parts
       };
+
+      // Save to IndexedDB cache
+      await saveFranchiseCollection(detail);
+
+      return detail;
+    } catch (err) {
+      if (cached) {
+        return toCollectionDetail(cached);
+      }
+      console.error('fetchTMDBCollection error:', err);
+      return null;
+    } finally {
+      inFlightCollectionFetches.delete(cacheKey);
     }
-    console.error('fetchTMDBCollection error:', err);
-    return null;
+  })();
+
+  if (!options.forceRefresh) {
+    inFlightCollectionFetches.set(cacheKey, fetchPromise);
   }
+
+  return await fetchPromise;
 }
 
 /**
@@ -2977,8 +3000,21 @@ export async function syncMovieStreamingDetails(
         lastSyncedAt: new Date().toISOString()
       };
 
-      await saveMediaItem(mergedItem);
-      return { hasUpdates, updatedItem: mergedItem };
+      const shouldPersist =
+        hasUpdates ||
+        (tmdbMovieId != null && String(movieItem.tmdbId ?? '') !== String(tmdbMovieId)) ||
+        (mergedItem.collectionId !== (movieItem.collectionId ?? null)) ||
+        (mergedItem.collectionName !== (movieItem.collectionName ?? null)) ||
+        (mergedItem.communityRating !== movieItem.communityRating) ||
+        (mergedItem.communityRatingCount !== movieItem.communityRatingCount);
+
+      if (shouldPersist) {
+        await saveMediaItem(mergedItem);
+        return { hasUpdates, updatedItem: mergedItem };
+      }
+
+      await touchMediaSyncedAt(movieItem.id);
+      return { hasUpdates: false, updatedItem: movieItem };
     } catch (err) {
       console.warn(`Failed to sync movie streaming details for ${movieItem.title}:`, err);
     }

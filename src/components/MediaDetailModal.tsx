@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useId, useCallback } from 'react';
 import { 
   X, Star, Film, Tv, ChevronDown, ChevronUp, PlayCircle, Eye, RefreshCw,
   CheckCheck, CheckCircle2, Edit3, Trash2, Folder, Plus, Check, BookOpen, Globe,
@@ -21,7 +21,7 @@ import {
   createMediaItemFromCollectionPart, type NextFranchiseMovieInfo, type FranchisePartStatus 
 } from '../utils/franchise';
 import { 
-  getUserTimeZone, formatEpisodeAirDate, getEpisodeCountdown, isEpisodeAired 
+  getUserTimeZone, formatEpisodeAirDate, getEpisodeCountdown, createEpisodeAirChecker 
 } from '../utils/timezone';
 import { useLiveTicker } from '../hooks/useLiveTicker';
 import { normalizeRating, denormalizeRating, formatRating, RATING_SCALE_CONFIG } from '../utils/rating';
@@ -65,10 +65,9 @@ export default function MediaDetailModal({
   const titleId = useId();
   const editionTitleId = useId();
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  // Live episode countdown ticker & tab wake listener (Issue #55)
-  useLiveTicker();
-
   const [episodes, setEpisodes] = useState<EpisodeItem[]>([]);
+  // Live episode countdown ticker & tab wake listener scoped to mounted desktop TV view (Issue #55)
+  const liveTick = useLiveTicker(isDesktop && isOpen && media?.type === 'tv' && episodes.length > 0);
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
   const [status, setStatus] = useState<MediaStatus>(media?.status || 'plan_to_watch');
   const [rating, setRating] = useState<number>(media?.rating || 0);
@@ -793,6 +792,46 @@ export default function MediaDetailModal({
     return getFranchisePartsWithLibraryStatus(collection.parts, media, libraryMovies);
   }, [media, collection, libraryMovies]);
 
+  // Single-pass O(E) episode index grouped by season and memoized air-date checker (must run before early return)
+  const { episodesBySeason, seasonNumbers } = useMemo(() => {
+    const map = new Map<number, { episodes: EpisodeItem[]; watchedCount: number }>();
+    for (const ep of episodes) {
+      let bucket = map.get(ep.seasonNumber);
+      if (!bucket) {
+        bucket = { episodes: [], watchedCount: 0 };
+        map.set(ep.seasonNumber, bucket);
+      }
+      bucket.episodes.push(ep);
+      if (ep.isWatched === 1) {
+        bucket.watchedCount++;
+      }
+    }
+    const sortedSeasons = Array.from(map.keys()).sort((a, b) => a - b);
+    return { episodesBySeason: map, seasonNumbers: sortedSeasons };
+  }, [episodes]);
+
+  const episodeAirChecker = useMemo(
+    () => createEpisodeAirChecker(episodes, media?.networkTimezone, liveTick),
+    [episodes, media?.networkTimezone, liveTick]
+  );
+
+  const mobileCallbacksRef = useRef<{
+    applyExactProgress: (s: number, e: number) => Promise<void>;
+    sync?: () => Promise<void>;
+  }>({
+    applyExactProgress: async () => {}
+  });
+
+  const handleMobileApplyExactProgress = useCallback(async (s: number, e: number) => {
+    await mobileCallbacksRef.current.applyExactProgress(s, e);
+  }, []);
+
+  const handleMobileSyncCallback = useCallback(async () => {
+    if (mobileCallbacksRef.current.sync) {
+      await mobileCallbacksRef.current.sync();
+    }
+  }, []);
+
   if (!isOpen || !media) return null;
 
   // Handle status change
@@ -858,14 +897,29 @@ export default function MediaDetailModal({
     }
   };
 
-  // Derived season lists and activeSeason pointer
-  const seasonNumbers = Array.from(
-    new Set(episodes.map(ep => ep.seasonNumber))
-  ).sort((a, b) => a - b);
-
   const activeSeason = (selectedSeason !== null && selectedSeason !== undefined)
     ? selectedSeason
     : (media.currentSeason || seasonNumbers[0] || 1);
+
+  mobileCallbacksRef.current.applyExactProgress = async (s: number, e: number) => {
+    setInputSeason(s);
+    setInputEpisode(e);
+    await setExactProgress(media.id, s, e, true);
+    await loadEpisodes(s);
+    if (onUpdated) onUpdated();
+    if (onUpdate) {
+      const updated = await getMediaById(media.id);
+      if (updated) onUpdate(updated);
+    }
+  };
+  mobileCallbacksRef.current.sync = isTv
+    ? () => handleSync(false)
+    : isMovie
+    ? () => handleSyncMovie(false)
+    : isGame && media.source === 'igdb'
+    ? () => handleSyncGame(false)
+    : undefined;
+  const handleMobileSync = mobileCallbacksRef.current.sync ? handleMobileSyncCallback : undefined;
 
   // Toggle single episode (Issue #13: preserve active season)
   const handleToggleEpisode = async (ep: EpisodeItem) => {
@@ -938,8 +992,9 @@ export default function MediaDetailModal({
     }
   };
 
-  const currentSeasonEpisodes = episodes.filter(ep => ep.seasonNumber === activeSeason);
-  const currentSeasonWatchedCount = currentSeasonEpisodes.filter(ep => ep.isWatched === 1).length;
+  const activeSeasonBucket = episodesBySeason.get(activeSeason);
+  const currentSeasonEpisodes = activeSeasonBucket ? activeSeasonBucket.episodes : [];
+  const currentSeasonWatchedCount = activeSeasonBucket ? activeSeasonBucket.watchedCount : 0;
   const isSeasonFullyWatched = currentSeasonEpisodes.length > 0 && currentSeasonWatchedCount === currentSeasonEpisodes.length;
 
   // Next up episode finder
@@ -970,21 +1025,11 @@ export default function MediaDetailModal({
           onToggleEpisode={handleToggleEpisode}
           onMarkUpTo={handleMarkUpTo}
           onToggleSeason={handleToggleSeason}
-          onApplyExactProgress={async (s, e) => {
-            setInputSeason(s);
-            setInputEpisode(e);
-            await setExactProgress(media.id, s, e, true);
-            await loadEpisodes(s);
-            if (onUpdated) onUpdated();
-            if (onUpdate) {
-              const updated = await getMediaById(media.id);
-              if (updated) onUpdate(updated);
-            }
-          }}
+          onApplyExactProgress={handleMobileApplyExactProgress}
           onStatusChange={handleStatusChange}
           onTogglePin={handleTogglePin}
           isPinned={isPinned}
-          onSync={isTv ? () => handleSync(false) : isMovie ? () => handleSyncMovie(false) : isGame && media.source === 'igdb' ? () => handleSyncGame(false) : undefined}
+          onSync={handleMobileSync}
           isSyncing={isSyncing}
           onApplyBookProgress={handleApplyBookProgress}
           onApplyGameProgress={handleApplyGameProgress}
@@ -994,7 +1039,8 @@ export default function MediaDetailModal({
         />
       )}
 
-      {/* Desktop Modal (>= 768px) */}
+      {/* Desktop Modal (>= 768px) — skip rendering desktop JSX tree on mobile viewports */}
+      {isDesktop && isOpen && Boolean(media) && (
       <ModalDialog
         isOpen={isOpen && Boolean(media) && isDesktop}
         onClose={onClose}
@@ -3040,7 +3086,7 @@ export default function MediaDetailModal({
                       <span className="text-[var(--text-secondary)] font-medium ml-1">
                         {(() => {
                           const unairedEps = episodes
-                            .filter(e => !isEpisodeAired(e, media?.networkTimezone, undefined, episodes))
+                            .filter(e => !episodeAirChecker(e))
                             .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
                           const nextEp = unairedEps.find(e => e.airDate || e.airstamp) || unairedEps[0];
                           if (!nextEp) {
@@ -3074,8 +3120,9 @@ export default function MediaDetailModal({
                 {seasonNumbers.length > 0 ? (
                   <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none">
                     {seasonNumbers.map(sNum => {
-                      const seasonEps = episodes.filter(e => e.seasonNumber === sNum);
-                      const watched = seasonEps.filter(e => e.isWatched === 1).length;
+                      const bucket = episodesBySeason.get(sNum);
+                      const seasonEps = bucket ? bucket.episodes : [];
+                      const watched = bucket ? bucket.watchedCount : 0;
                       const isDone = seasonEps.length > 0 && watched === seasonEps.length;
                       const isSelected = activeSeason === sNum;
 
@@ -3142,7 +3189,7 @@ export default function MediaDetailModal({
                   {currentSeasonEpisodes.map(ep => {
                     const isWatched = ep.isWatched === 1;
                     const isExpanded = !!expandedEpisodes[ep.id];
-                    const isAired = isEpisodeAired(ep, media?.networkTimezone, undefined, episodes);
+                    const isAired = episodeAirChecker(ep);
                     const isUndatedFuture = !ep.airDate && !ep.airstamp && !isAired;
 
                     return (
@@ -3268,6 +3315,7 @@ export default function MediaDetailModal({
 
         </div>
       </ModalDialog>
+      )}
     </>
   );
 }

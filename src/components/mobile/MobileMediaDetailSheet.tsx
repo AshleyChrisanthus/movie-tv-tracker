@@ -14,7 +14,7 @@ import {
   updateBookProgress, updateGameProgress, toggleMediaPinned
 } from '../../db';
 import { syncMediaEpisodes, syncMovieStreamingDetails, syncGameMetadata } from '../../services/api';
-import { formatEpisodeAirDate, getEpisodeCountdown, isEpisodeAired } from '../../utils/timezone';
+import { formatEpisodeAirDate, getEpisodeCountdown, createEpisodeAirChecker } from '../../utils/timezone';
 import { useLiveTicker } from '../../hooks/useLiveTicker';
 import { formatRating, normalizeRating, denormalizeRating } from '../../utils/rating';
 import { formatAudioDuration, isAudiobookItem } from '../../utils/audioDuration';
@@ -93,8 +93,6 @@ function MobileMediaDetailSheetContent({
   onRatingCommit: propsOnRatingCommit
 }: MobileMediaDetailSheetProps): React.JSX.Element {
   const titleId = useId();
-  // Live episode countdown ticker & tab wake listener (Issue #55)
-  useLiveTicker();
 
   const isTv = media.type === 'tv';
   const isBook = media.type === 'book';
@@ -158,11 +156,31 @@ function MobileMediaDetailSheetContent({
 
   const episodes = propsEpisodes !== undefined ? propsEpisodes : internalEpisodes;
   const isSyncing = propsIsSyncing !== undefined ? propsIsSyncing : internalIsSyncing;
+  // Live episode countdown ticker scoped to active TV detail sheet with episodes (Issue #55)
+  const liveTick = useLiveTicker(isTv && episodes.length > 0);
 
-  // Season calculations
-  const seasonNumbers = useMemo(() => {
-    return Array.from(new Set(episodes.map(ep => ep.seasonNumber))).sort((a, b) => a - b);
+  // Single-pass O(E) episode index grouped by season and memoized air-date checker
+  const { episodesBySeason, seasonNumbers } = useMemo(() => {
+    const map = new Map<number, { episodes: EpisodeItem[]; watchedCount: number }>();
+    for (const ep of episodes) {
+      let bucket = map.get(ep.seasonNumber);
+      if (!bucket) {
+        bucket = { episodes: [], watchedCount: 0 };
+        map.set(ep.seasonNumber, bucket);
+      }
+      bucket.episodes.push(ep);
+      if (ep.isWatched === 1) {
+        bucket.watchedCount++;
+      }
+    }
+    const sortedSeasons = Array.from(map.keys()).sort((a, b) => a - b);
+    return { episodesBySeason: map, seasonNumbers: sortedSeasons };
   }, [episodes]);
+
+  const episodeAirChecker = useMemo(
+    () => createEpisodeAirChecker(episodes, media.networkTimezone, liveTick),
+    [episodes, media.networkTimezone, liveTick]
+  );
 
   const activeSeason = propsSelectedSeason !== undefined && propsSelectedSeason !== null
     ? propsSelectedSeason
@@ -176,9 +194,9 @@ function MobileMediaDetailSheetContent({
     }
   };
 
-  const currentSeasonEpisodes = useMemo(() => {
-    return episodes.filter(ep => ep.seasonNumber === activeSeason);
-  }, [episodes, activeSeason]);
+  const currentSeasonBucket = episodesBySeason.get(activeSeason);
+  const currentSeasonEpisodes = currentSeasonBucket ? currentSeasonBucket.episodes : [];
+  const currentSeasonWatchedCount = currentSeasonBucket ? currentSeasonBucket.watchedCount : 0;
 
   // Find next unwatched episode
   const nextUpEpisode = useMemo(() => {
@@ -188,18 +206,18 @@ function MobileMediaDetailSheetContent({
   // Find upcoming scheduled episode (airing in future)
   const upcomingEp = useMemo(() => {
     const unaired = episodes
-      .filter(e => !isEpisodeAired(e, media.networkTimezone, undefined, episodes))
+      .filter(e => !episodeAirChecker(e))
       .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
     return unaired.find(e => e.airDate || e.airstamp) || unaired[0];
-  }, [episodes, media.networkTimezone]);
+  }, [episodes, episodeAirChecker]);
 
   // Progress computations
   const totalEps = media.totalEpisodes || episodes.length || 0;
-  const airedEpisodes = episodes.length > 0 ? episodes.filter(e => isEpisodeAired(e, media.networkTimezone, undefined, episodes)) : [];
+  const airedEpisodes = episodes.length > 0 ? episodes.filter(e => episodeAirChecker(e)) : [];
   const airedEps = episodes.length > 0
     ? airedEpisodes.length
     : (media.airedEpisodesCount ?? totalEps);
-  const isActivelyAiring = isTv && isSeasonActivelyAiring(media, episodes);
+  const isActivelyAiring = isTv && isSeasonActivelyAiring(media, episodes, episodeAirChecker);
   const hasFutureUnaired = airedEps < totalEps && airedEps > 0;
   const effectiveTvTarget = (hasFutureUnaired && !isActivelyAiring) ? airedEps : totalEps;
   const watchedEps = media.watchedEpisodesCount || episodes.filter(e => e.isWatched === 1).length;
@@ -1139,7 +1157,7 @@ function MobileMediaDetailSheetContent({
                   {seasonRuntimeMinutes > 0 ? ` • ${formatRuntime(seasonRuntimeMinutes, runtimeDisplayFormat)}` : ''}
                 </span>
                 <span className="font-mono text-zinc-300 text-[11px]">
-                  {currentSeasonEpisodes.filter(e => e.isWatched === 1).length}/{currentSeasonEpisodes.length} watched
+                  {currentSeasonWatchedCount}/{currentSeasonEpisodes.length} watched
                 </span>
               </div>
             )}

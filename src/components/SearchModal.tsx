@@ -10,7 +10,7 @@ import {
   fetchBookEditionByIsbn
 } from '../services/api';
 import { saveMediaItem, computeAutoStatus, getAllMedia, getSetting, setSetting, toggleMediaPinned, db } from '../db';
-import { isEpisodeAired } from '../utils/timezone';
+import { createEpisodeAirChecker } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { formatAudioDuration, isAudiobookItem } from '../utils/audioDuration';
 import type { MediaItem, MediaSearchResult, MediaStatus, WatchedStatus, BookSearchProvider, AudiobookSearchProvider, GameSearchProvider, BookEdition, FallbackNotice } from '../types';
@@ -275,10 +275,11 @@ export default function SearchModal({
         if (fullData.media.type === 'tv' && episodesToSave.length > 0) {
           const now = new Date().toISOString();
           const networkTz = fullData.media.networkTimezone || 'America/New_York';
+          const checkAired = createEpisodeAirChecker(episodesToSave, networkTz);
 
           // Mark all currently aired episodes as watched
           episodesToSave = episodesToSave.map(ep => {
-            const aired = isEpisodeAired(ep, networkTz, undefined, episodesToSave);
+            const aired = checkAired(ep);
             return {
               ...ep,
               isWatched: (aired ? 1 : 0) as WatchedStatus,
@@ -287,7 +288,7 @@ export default function SearchModal({
           });
 
           // Calculate current pointer from the latest aired episode
-          const airedEpisodes = episodesToSave.filter(e => isEpisodeAired(e, networkTz, undefined, episodesToSave));
+          const airedEpisodes = episodesToSave.filter(e => checkAired(e));
           const sortedAired = airedEpisodes.slice().sort((a, b) => b.seasonNumber - a.seasonNumber || b.episodeNumber - a.episodeNumber);
           if (sortedAired.length > 0) {
             currentSeason = sortedAired[0].seasonNumber;
@@ -295,7 +296,7 @@ export default function SearchModal({
           }
 
           // Smart status: 'completed' if ended, 'caught_up' if ongoing/returning with future un-aired episodes
-          finalStatus = computeAutoStatus('watching', episodesToSave, fullData.media.airStatus, 'tv', networkTz);
+          finalStatus = computeAutoStatus('watching', episodesToSave, fullData.media.airStatus, 'tv', networkTz, checkAired);
         } else if (fullData.media.type === 'book') {
           const totalPages = item.totalPages || fullData.media.totalPages || 0;
           const totalChapters = item.totalChapters || fullData.media.totalChapters || 0;

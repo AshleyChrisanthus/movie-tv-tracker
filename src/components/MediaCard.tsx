@@ -1,7 +1,7 @@
 import React from 'react';
 import { Film, Tv, Star, Check, Clock, BookOpen, Globe, Headphones, Play, Pin, Gamepad2 } from 'lucide-react';
 import type { MediaItem, MediaStatus, RatingScale, GridDensity, RuntimeDisplayFormat } from '../types';
-import { getEpisodeCountdown } from '../utils/timezone';
+import EpisodeCountdownBadge from './EpisodeCountdownBadge';
 import { formatRating } from '../utils/rating';
 import { isAudiobookItem, formatAudioDuration } from '../utils/audioDuration';
 import { getMovieStreamingStatus } from '../utils/region';
@@ -60,7 +60,7 @@ export interface MediaCardProps {
   density?: GridDensity;
 }
 
-export default function MediaCard({
+function MediaCard({
   item,
   onClick,
   onQuickIncrement,
@@ -132,10 +132,7 @@ export default function MediaCard({
     ? item.status === 'completed' || explicitCompletionPct >= 100
     : item.status === 'completed';
 
-  // Next episode countdown calculation
-  const countdown = isTv && (item.nextAirDate || item.nextAirstamp)
-    ? getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone)
-    : null;
+  const hasAirInfo = isTv && Boolean(item.nextAirDate || item.nextAirstamp);
 
   const handleQuickAction = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -302,17 +299,16 @@ export default function MediaCard({
             )}
 
             {/* Localized Next Episode Countdown */}
-            {countdown && !countdown.isAired && (
-              <div className={`flex items-center gap-1 rounded-md bg-[var(--badge-sky-bg)] border border-[var(--badge-sky-border)] text-[var(--badge-sky-text)] font-medium ${
-                density === 'compact' ? 'mt-1 px-1.5 py-0.5 text-[9px]' : 'mt-2 px-2 py-1 text-[10px]'
-              }`}>
-                <Clock className="w-2.5 h-2.5 shrink-0 text-current" />
-                <span className="truncate">
-                  {item.nextEpisodeSeason && item.nextEpisodeNumber
-                    ? `S${item.nextEpisodeSeason}E${item.nextEpisodeNumber} drops ${countdown.label}`
-                    : `Next ep drops ${countdown.label}`}
-                </span>
-              </div>
+            {hasAirInfo && (
+              <EpisodeCountdownBadge
+                nextAirDate={item.nextAirDate}
+                nextAirstamp={item.nextAirstamp}
+                networkTimezone={item.networkTimezone}
+                nextEpisodeSeason={item.nextEpisodeSeason}
+                nextEpisodeNumber={item.nextEpisodeNumber}
+                variant="card"
+                density={density}
+              />
             )}
 
             {/* TV Streaming Provider Badge (Issue #46) */}
@@ -644,3 +640,5 @@ export default function MediaCard({
     </MediaItemSurface>
   );
 }
+
+export default React.memo(MediaCard);

@@ -93,6 +93,21 @@ export function generateBackupFilename(mode: BackupMode = 'compact'): string {
   return `${prefix}-${timestamp}.json`;
 }
 
+function triggerBrowserDownload(filename: string, content: string): ExportResult {
+  const blob = new Blob([content], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  return { success: true, method: 'browser_download', filename, fileSize: content.length };
+}
+
 /**
  * Save export:
  * 1. If a directory handle is linked, writes directly via File System Access API (no server needed!).
@@ -140,7 +155,7 @@ export async function saveExportToLocal(
     const res = await fetch('/api/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filename, payload: data })
+      body: `{"filename":${JSON.stringify(filename)},"payload":${content}}`
     });
 
     if (res.ok) {
@@ -185,8 +200,8 @@ export async function saveExportToLocal(
     }
   }
 
-  // Final fallback: Standard browser download
-  return await downloadExportToBrowser(filename, options);
+  // Final fallback: Standard browser download (reuses pre-serialized content without re-scanning DB)
+  return triggerBrowserDownload(filename, content);
 }
 
 /**
@@ -246,18 +261,7 @@ export async function downloadExportToBrowser(
   const filename = customFilename || generateBackupFilename(mode);
 
   const content = (mode === 'compact' || mode === 'minimal') ? JSON.stringify(data) : JSON.stringify(data, null, 2);
-  const blob = new Blob([content], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-
-  return { success: true, method: 'browser_download', filename };
+  return triggerBrowserDownload(filename, content);
 }
 
 /**

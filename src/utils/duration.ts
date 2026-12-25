@@ -1,5 +1,5 @@
 import type { EpisodeItem, MediaItem, RuntimeDisplayFormat } from '../types';
-import { isEpisodeAired } from './timezone';
+import { createEpisodeAirChecker, type EpisodeAirCheckContext } from './timezone';
 
 /**
  * Format a duration in minutes into a readable string based on user format preference.
@@ -84,7 +84,8 @@ export function calculateSeasonRuntime(
  */
 export function calculateSeriesRuntimes(
   media: Partial<MediaItem>,
-  episodes?: EpisodeItem[] | null
+  episodes?: EpisodeItem[] | null,
+  isAiredFn?: (ep: EpisodeAirCheckContext) => boolean
 ): { remainingMinutes: number; totalMinutes: number } {
   if (media.type !== 'tv') {
     const movieRuntime = media.runtime || 0;
@@ -117,7 +118,8 @@ export function calculateSeriesRuntimes(
 
     // Only count unwatched episodes whose air date has already passed
     const networkTz = media.networkTimezone || 'America/New_York';
-    const unwatchedAired = episodes.filter(ep => ep.isWatched !== 1 && isEpisodeAired(ep, networkTz, undefined, episodes));
+    const isAired = isAiredFn || createEpisodeAirChecker(episodes, networkTz);
+    const unwatchedAired = episodes.filter(ep => ep.isWatched !== 1 && isAired(ep));
     const remainingMinutes = unwatchedAired.reduce((acc, ep) => {
       return acc + (ep.runtime && ep.runtime > 0 ? ep.runtime : avgRuntime);
     }, 0);
@@ -154,27 +156,30 @@ export function calculateSeriesRuntimes(
  */
 export function isSeasonActivelyAiring(
   media: Partial<MediaItem>,
-  episodes?: EpisodeItem[] | null
+  episodes?: EpisodeItem[] | null,
+  isAiredFn?: (ep: EpisodeAirCheckContext) => boolean
 ): boolean {
   if (media.type !== 'tv') return false;
+
+  const networkTz = media.networkTimezone || 'America/New_York';
+  const isAired = isAiredFn || (episodes && episodes.length > 0 ? createEpisodeAirChecker(episodes, networkTz) : null);
 
   const totalEps = media.totalEpisodes || 0;
   const airedEps = media.airedEpisodesCount !== undefined && media.airedEpisodesCount !== null
     ? media.airedEpisodesCount
-    : (episodes ? episodes.filter(e => isEpisodeAired(e, media.networkTimezone || 'America/New_York', undefined, episodes)).length : totalEps);
+    : (episodes && isAired ? episodes.filter(e => isAired(e)).length : totalEps);
 
   // If all known episodes have already aired, the season is not actively releasing
   if (airedEps >= totalEps) return false;
 
   // If episodes array is available, inspect the earliest un-aired episode
-  if (episodes && episodes.length > 0) {
-    const networkTz = media.networkTimezone || 'America/New_York';
-    const futureEps = episodes.filter(e => !isEpisodeAired(e, networkTz, undefined, episodes));
+  if (episodes && episodes.length > 0 && isAired) {
+    const futureEps = episodes.filter(e => !isAired(e));
     if (futureEps.length === 0) return false;
 
     // Check if the future episode's season has already premiered (episode 1 of that season has aired)
     const nextEp = futureEps.sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber)[0];
-    const s1Aired = episodes.some(e => e.seasonNumber === nextEp.seasonNumber && e.episodeNumber === 1 && isEpisodeAired(e, networkTz, undefined, episodes));
+    const s1Aired = episodes.some(e => e.seasonNumber === nextEp.seasonNumber && e.episodeNumber === 1 && isAired(e));
     return s1Aired || nextEp.episodeNumber > 1;
   }
 

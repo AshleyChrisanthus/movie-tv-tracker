@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { MapPin } from 'lucide-react';
-import { getLocationLocalTimeLabel, getTimeOfDayLabel } from './atmosphereService';
+import {
+  getLocationLocalTimeLabel,
+  getMsUntilNextMinute,
+  getTimeOfDayLabel,
+} from './atmosphereService';
 import { useResponsiveUi } from './ResponsiveUiContext';
 import { renderWeatherGlyph } from './ResponsiveWeatherPill';
 
@@ -10,8 +14,52 @@ export const ResponsiveAmbientBanner: React.FC = () => {
 
   useEffect(() => {
     if (!isActive || !config.showAmbientHeader) return;
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clearTimer = () => {
+      if (timer !== null) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const scheduleNextTick = () => {
+      clearTimer();
+      if (typeof document !== 'undefined' && document.hidden) return;
+      timer = setTimeout(() => {
+        setNow(new Date());
+        scheduleNextTick();
+      }, getMsUntilNextMinute());
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        clearTimer();
+        return;
+      }
+      setNow(new Date());
+      scheduleNextTick();
+    };
+
+    setNow(new Date());
+    scheduleNextTick();
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('focus', handleVisibilityOrFocus);
+    }
+
+    return () => {
+      clearTimer();
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      }
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('focus', handleVisibilityOrFocus);
+      }
+    };
   }, [isActive, config.showAmbientHeader]);
 
   if (!isActive || !config.showAmbientHeader) return null;

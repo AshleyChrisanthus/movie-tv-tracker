@@ -64,8 +64,30 @@ function initVisibilityListeners(): void {
     document.addEventListener('visibilitychange', handleWake);
   }
 
-  window.addEventListener('focus', handleWake);
-  window.addEventListener('pageshow', handleWake);
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('focus', handleWake);
+    window.addEventListener('pageshow', handleWake);
+  }
+}
+
+/**
+ * Subscribe directly to the shared live ticker without triggering React re-renders.
+ * Returns an unsubscribe cleanup function.
+ */
+export function subscribeLiveTicker(listener: TickListener): () => void {
+  initVisibilityListeners();
+  listeners.add(listener);
+
+  if (listeners.size === 1) {
+    startTicker();
+  }
+
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      stopTicker();
+    }
+  };
 }
 
 /**
@@ -73,33 +95,23 @@ function initVisibilityListeners(): void {
  * 1. Instantly whenever the browser tab or PWA window gains focus / becomes visible.
  * 2. Every 60 seconds while the app remains in view.
  *
+ * Pass `enabled = false` to skip subscribing when live ticks are not needed.
+ *
  * Resource consumption:
- * - 0% CPU and 0 battery when hidden in background.
+ * - 0% CPU and 0 battery when hidden in background or disabled.
  * - Single shared interval across the entire application.
  */
-export function useLiveTicker(): number {
+export function useLiveTicker(enabled: boolean = true): number {
   const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
 
   useEffect(() => {
-    initVisibilityListeners();
+    if (!enabled) return;
 
-    const onTick: TickListener = (now) => {
+    setCurrentTime(Date.now());
+    return subscribeLiveTicker((now) => {
       setCurrentTime(now);
-    };
-
-    listeners.add(onTick);
-
-    if (listeners.size === 1) {
-      startTicker();
-    }
-
-    return () => {
-      listeners.delete(onTick);
-      if (listeners.size === 0) {
-        stopTicker();
-      }
-    };
-  }, []);
+    });
+  }, [enabled]);
 
   return currentTime;
 }

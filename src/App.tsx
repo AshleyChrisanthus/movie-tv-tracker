@@ -20,7 +20,7 @@ import MobileFilterSheet from './components/mobile/MobileFilterSheet';
 import MobileUpcomingView from './components/mobile/MobileUpcomingView';
 import { FranchiseCanvasView } from './components/canvas/FranchiseCanvasView';
 import { SkipLink } from './components/ui/SkipLink';
-import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStatus, backfillMissingMediaMetadata, backfillMediaCrossReferences, backfillCommunityRatings, clearAllPersonalRatings, getCustomLists, updateBookProgress, updateGameProgress, getSetting, setSetting, backfillMovieFranchiseCollections, toggleMediaPinned, unpinAllMedia, healCorruptedTmdbShows, db } from './db';
+import { getAllMedia, toggleEpisodeWatched, getEpisodesForMedia, updateMediaStatus, backfillMissingMediaMetadata, runStartupMaintenance, clearAllPersonalRatings, getCustomLists, updateBookProgress, updateGameProgress, getSetting, setSetting, toggleMediaPinned, unpinAllMedia, db } from './db';
 import { syncMediaEpisodes, runSyncQueue, getShowsEligibleForSync, fetchTMDBCollection, runStreamingSyncQueue, getMediaEligibleForStreamingSync } from './services/api';
 import { syncManager, formatSyncRelativeTime } from './services/cloudSync';
 import { getNextFranchiseMovie } from './utils/franchise';
@@ -396,12 +396,13 @@ export default function App(): React.JSX.Element {
     refreshLibrary().then(async () => {
       // Quietly heal existing library shows with missing status/next episode metadata and cross-references
       try {
-        // Run cross-provider collision auto-healer FIRST before any backfill or background sync
-        const healedTmdb = await healCorruptedTmdbShows();
-        const healed = await backfillMissingMediaMetadata();
-        const backfilledRefs = await backfillMediaCrossReferences();
-        const backfilledRatings = await backfillCommunityRatings();
-        const backfilledCollections = await backfillMovieFranchiseCollections();
+        const {
+          healedTmdb,
+          healedMetadataCount: healed,
+          backfilledRefsCount: backfilledRefs,
+          backfilledRatingsCount: backfilledRatings,
+          backfilledCollectionsCount: backfilledCollections
+        } = await runStartupMaintenance();
 
         if (healedTmdb.healedCount > 0) {
           const sample = healedTmdb.healedShows[0];
@@ -448,17 +449,19 @@ export default function App(): React.JSX.Element {
       const currentList = mediaListRef.current;
       if (isRollingOverRef.current || currentList.length === 0) return;
 
-      const hasStaleNextEpisode = currentList.some(
-        (item) =>
-          item.type === 'tv' &&
-          (item.nextAirDate || item.nextAirstamp) &&
-          getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone, tickNow).isAired
-      );
+      const staleShowIds = currentList
+        .filter(
+          (item) =>
+            item.type === 'tv' &&
+            (item.nextAirDate || item.nextAirstamp) &&
+            getEpisodeCountdown(item.nextAirDate || undefined, item.nextAirstamp, item.networkTimezone, tickNow).isAired
+        )
+        .map((item) => item.id);
 
-      if (!hasStaleNextEpisode) return;
+      if (staleShowIds.length === 0) return;
 
       isRollingOverRef.current = true;
-      backfillMissingMediaMetadata()
+      backfillMissingMediaMetadata({ showIds: staleShowIds })
         .then((healed) => {
           if (healed > 0) {
             return refreshLibrary();

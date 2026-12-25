@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import { createEpisodeAirChecker, type EpisodeAirCheckContext } from '../utils/timezone';
+import { createEpisodeAirChecker, getEpisodeDropTimestamp, type EpisodeAirCheckContext } from '../utils/timezone';
 import { isMediaMatch } from '../utils/mediaMatch';
 import { calculateSeriesRuntimes } from '../utils/duration';
 import { recordSyncTombstone, notifyLocalMutation } from '../services/cloudSync/merger';
@@ -754,18 +754,131 @@ export async function setSeasonWatched(
   });
 }
 
+export const STARTUP_MAINTENANCE_STATE_KEY = 'startup_maintenance_state_v1';
+export const STARTUP_MAINTENANCE_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface StartupMaintenanceState {
+  lastRunByPass: {
+    heal?: number;
+    crossRefs?: number;
+    ratings?: number;
+    collections?: number;
+  };
+  negativeCache: {
+    crossRefs: Record<string, number>;
+    ratings: Record<string, number>;
+    collections: Record<string, number>;
+  };
+}
+
+function createEmptyMaintenanceState(): StartupMaintenanceState {
+  return {
+    lastRunByPass: {},
+    negativeCache: {
+      crossRefs: {},
+      ratings: {},
+      collections: {}
+    }
+  };
+}
+
+async function runWithConcurrency<T>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<void>
+): Promise<void> {
+  if (items.length === 0) return;
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  let nextIndex = 0;
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (nextIndex < items.length) {
+      const idx = nextIndex++;
+      await fn(items[idx]);
+    }
+  });
+  await Promise.all(workers);
+}
+
+function isNegativelyCached(
+  cache: Record<string, number> | undefined,
+  key: string,
+  now: number,
+  cooldownMs: number
+): boolean {
+  if (!cache) return false;
+  const ts = cache[key];
+  return typeof ts === 'number' && now - ts < cooldownMs;
+}
+
 /**
  * Backfill and heal existing TV media items that may have missing status or next episode metadata.
  */
-export async function backfillMissingMediaMetadata(): Promise<number> {
-  const allShows = await db.media.where('type').equals('tv').toArray();
+export async function backfillMissingMediaMetadata(options: {
+  showIds?: string[];
+  prefilterHealthy?: boolean;
+  media?: MediaItem[];
+} = {}): Promise<number> {
+  const nowMs = Date.now();
+  let shows: MediaItem[];
+  if (options.showIds && options.showIds.length > 0) {
+    const idSet = new Set(options.showIds);
+    shows = options.media
+      ? options.media.filter(m => m.type === 'tv' && idSet.has(m.id))
+      : (await db.media.where('id').anyOf(options.showIds).toArray()).filter(m => m.type === 'tv');
+  } else if (options.showIds && options.showIds.length === 0) {
+    return 0;
+  } else {
+    shows = options.media
+      ? options.media.filter(m => m.type === 'tv')
+      : await db.media.where('type').equals('tv').toArray();
+  }
+
+  const candidateShows = options.prefilterHealthy
+    ? shows.filter(show => {
+        const hasPopulatedFields =
+          show.airedEpisodesCount !== undefined &&
+          show.airedEpisodesCount !== null &&
+          show.remainingRuntimeMinutes !== undefined &&
+          show.remainingRuntimeMinutes !== null &&
+          show.totalRuntimeMinutes !== undefined &&
+          show.totalRuntimeMinutes !== null &&
+          show.lastAiredDate !== undefined;
+        if (!hasPopulatedFields) return true;
+        if (show.nextAirDate || show.nextAirstamp) {
+          const drop = getEpisodeDropTimestamp(
+            show.nextAirDate || undefined,
+            show.nextAirstamp,
+            show.networkTimezone
+          );
+          if (drop !== null && nowMs >= drop) return true;
+        }
+        return false;
+      })
+    : shows;
+
+  if (candidateShows.length === 0) {
+    return 0;
+  }
+
+  const candidateIds = candidateShows.map(s => s.id);
+  const allCandidateEpisodes = await db.episodes.where('mediaId').anyOf(candidateIds).toArray();
+  const episodesByMedia = new Map<string, EpisodeItem[]>();
+  for (const ep of allCandidateEpisodes) {
+    let bucket = episodesByMedia.get(ep.mediaId);
+    if (!bucket) {
+      bucket = [];
+      episodesByMedia.set(ep.mediaId, bucket);
+    }
+    bucket.push(ep);
+  }
+
   let updatedCount = 0;
 
-  for (const show of allShows) {
-    const episodes = await db.episodes.where('mediaId').equals(show.id).toArray();
+  for (const show of candidateShows) {
+    const episodes = episodesByMedia.get(show.id) || [];
     if (episodes.length === 0) continue;
 
-    const airChecker = createEpisodeAirChecker(episodes, show.networkTimezone);
+    const airChecker = createEpisodeAirChecker(episodes, show.networkTimezone, nowMs);
     const nextInfo = getNextUnairedEpisodeInfo(episodes, show.networkTimezone, airChecker);
     const newStatus = computeAutoStatus(show.status, episodes, show.airStatus, 'tv', show.networkTimezone, airChecker);
 
@@ -824,10 +937,21 @@ export async function backfillMissingMediaMetadata(): Promise<number> {
 /**
  * Backfill missing cross-reference IDs (IMDb ID, TMDB ID, TheTVDB ID) for existing library items (Issue #37).
  */
-export async function backfillMediaCrossReferences(): Promise<number> {
-  const allMedia = await db.media.toArray();
+export async function backfillMediaCrossReferences(options: {
+  negativeCache?: Record<string, number>;
+  now?: number;
+  cooldownMs?: number;
+  concurrency?: number;
+  media?: MediaItem[];
+} = {}): Promise<number> {
+  const allMedia = options.media ? options.media.map(m => ({ ...m })) : await db.media.toArray();
+  const negativeCache = options.negativeCache;
+  const now = options.now ?? Date.now();
+  const cooldownMs = options.cooldownMs ?? STARTUP_MAINTENANCE_COOLDOWN_MS;
   let updatedCount = 0;
 
+  // Phase 1: synchronous local identity repairs
+  const fetchCandidates: MediaItem[] = [];
   for (const item of allMedia) {
     // If a TVMaze-origin show had its source mislabeled as 'tmdb' while externalId !== tmdbId, restore source to 'tvmaze'
     if (item.type === 'tv' && item.source === 'tmdb' && item.tmdbId && item.externalId && String(item.externalId) !== String(item.tmdbId)) {
@@ -853,7 +977,18 @@ export async function backfillMediaCrossReferences(): Promise<number> {
       updatedCount++;
     }
 
-    // If it's a TV show from TVMaze missing IMDb or TheTVDB ID, fetch its externals from TVMaze
+    const needsTvmazeExternals =
+      item.type === 'tv' && item.source === 'tvmaze' && item.externalId && (!item.imdbId || !item.thetvdbId || !item.tmdbId);
+    const needsTmdbToTvmaze =
+      item.type === 'tv' && item.source === 'tmdb' && item.imdbId && !item.tvmazeId;
+
+    if ((needsTvmazeExternals || needsTmdbToTvmaze) && !isNegativelyCached(negativeCache, item.id, now, cooldownMs)) {
+      fetchCandidates.push(item);
+    }
+  }
+
+  // Phase 2: bounded concurrent external lookups with strict change checks
+  await runWithConcurrency(fetchCandidates, options.concurrency ?? 4, async (item) => {
     if (item.type === 'tv' && item.source === 'tvmaze' && item.externalId && (!item.imdbId || !item.thetvdbId || !item.tmdbId)) {
       try {
         const res = await fetch(`https://api.tvmaze.com/shows/${item.externalId}`).catch(() => null);
@@ -863,40 +998,54 @@ export async function backfillMediaCrossReferences(): Promise<number> {
           const thetvdbId = showData?.externals?.thetvdb || null;
           const tmdbId = showData?.externals?.themoviedb || null;
 
-          if (imdbId || thetvdbId || tmdbId) {
-            await db.media.update(item.id, {
-              ...(imdbId ? { imdbId } : {}),
-              ...(thetvdbId ? { thetvdbId } : {}),
-              ...(tmdbId ? { tmdbId } : {}),
-              tvmazeId: item.externalId,
-              updatedAt: new Date().toISOString()
-            });
+          const patch: Partial<MediaItem> = {};
+          if (imdbId && imdbId !== item.imdbId) patch.imdbId = imdbId;
+          if (thetvdbId && String(thetvdbId) !== String(item.thetvdbId ?? '')) patch.thetvdbId = thetvdbId;
+          if (tmdbId && String(tmdbId) !== String(item.tmdbId ?? '')) patch.tmdbId = tmdbId;
+          if (String(item.tvmazeId ?? '') !== String(item.externalId)) patch.tvmazeId = item.externalId;
+
+          if (Object.keys(patch).length > 0) {
+            patch.updatedAt = new Date().toISOString();
+            await db.media.update(item.id, patch);
             updatedCount++;
+            if (negativeCache) delete negativeCache[item.id];
+          } else if (negativeCache) {
+            negativeCache[item.id] = now;
           }
+        } else if (negativeCache) {
+          negativeCache[item.id] = now;
         }
       } catch (err) {
         console.warn('Failed to backfill cross-references for', item.title, err);
       }
     } else if (item.type === 'tv' && item.source === 'tmdb' && item.imdbId && !item.tvmazeId) {
-      // Try resolving clean TVMaze ID for TMDB shows via IMDb ID
       try {
         const lookupRes = await fetch(`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(item.imdbId.trim().toLowerCase())}`).catch(() => null);
         if (lookupRes && lookupRes.ok) {
           const showData = await lookupRes.json();
-          if (showData?.id) {
-            await db.media.update(item.id, {
-              tvmazeId: showData.id,
-              thetvdbId: item.thetvdbId || showData?.externals?.thetvdb || null,
-              updatedAt: new Date().toISOString()
-            });
+          const nextTvmazeId = showData?.id || null;
+          const nextThetvdbId = !item.thetvdbId ? (showData?.externals?.thetvdb || null) : null;
+
+          const patch: Partial<MediaItem> = {};
+          if (nextTvmazeId && String(nextTvmazeId) !== String(item.tvmazeId ?? '')) patch.tvmazeId = nextTvmazeId;
+          if (nextThetvdbId && String(nextThetvdbId) !== String(item.thetvdbId ?? '')) patch.thetvdbId = nextThetvdbId;
+
+          if (Object.keys(patch).length > 0) {
+            patch.updatedAt = new Date().toISOString();
+            await db.media.update(item.id, patch);
             updatedCount++;
+            if (negativeCache) delete negativeCache[item.id];
+          } else if (negativeCache) {
+            negativeCache[item.id] = now;
           }
+        } else if (negativeCache) {
+          negativeCache[item.id] = now;
         }
       } catch {
         // ignore
       }
     }
-  }
+  });
 
   return updatedCount;
 }
@@ -906,16 +1055,28 @@ export async function backfillMediaCrossReferences(): Promise<number> {
 /**
  * Backfill missing community ratings (Open Library for books, TVMaze / TMDB for TV & Movies).
  */
-export async function backfillCommunityRatings(): Promise<number> {
-  const allMedia = await db.media.toArray();
+export async function backfillCommunityRatings(options: {
+  negativeCache?: Record<string, number>;
+  now?: number;
+  cooldownMs?: number;
+  concurrency?: number;
+  media?: MediaItem[];
+  tmdbApiKey?: string;
+} = {}): Promise<number> {
+  const allMedia = options.media ? options.media : await db.media.toArray();
+  const negativeCache = options.negativeCache;
+  const now = options.now ?? Date.now();
+  const cooldownMs = options.cooldownMs ?? STARTUP_MAINTENANCE_COOLDOWN_MS;
+  const tmdbApiKey = options.tmdbApiKey !== undefined ? options.tmdbApiKey : await getSetting<string>('tmdb_api_key', '');
   let updatedCount = 0;
-  const tmdbApiKey = await getSetting<string>('tmdb_api_key', '');
 
-  for (const item of allMedia) {
-    if (item.communityRating !== undefined && item.communityRating !== null) {
-      continue;
-    }
+  const candidates = allMedia.filter(item => {
+    if (item.communityRating !== undefined && item.communityRating !== null) return false;
+    return !isNegativelyCached(negativeCache, item.id, now, cooldownMs);
+  });
 
+  await runWithConcurrency(candidates, options.concurrency ?? 4, async (item) => {
+    let didUpdate = false;
     try {
       if (item.type === 'book') {
         let avg: number | null = null;
@@ -952,6 +1113,7 @@ export async function backfillCommunityRatings(): Promise<number> {
             updatedAt: new Date().toISOString()
           });
           updatedCount++;
+          didUpdate = true;
         }
       } else if (item.type === 'tv') {
         const isCorruptedTvmazeId = Boolean(item.tvmazeId && ((item.tmdbId && String(item.tvmazeId) === String(item.tmdbId)) || (!item.tmdbId && item.source === 'tmdb' && String(item.tvmazeId) === String(item.externalId))));
@@ -967,7 +1129,9 @@ export async function backfillCommunityRatings(): Promise<number> {
                 updatedAt: new Date().toISOString()
               });
               updatedCount++;
-              continue;
+              didUpdate = true;
+              if (negativeCache) delete negativeCache[item.id];
+              return;
             }
           }
         }
@@ -984,6 +1148,7 @@ export async function backfillCommunityRatings(): Promise<number> {
                 updatedAt: new Date().toISOString()
               });
               updatedCount++;
+              didUpdate = true;
             }
           }
         }
@@ -1009,14 +1174,19 @@ export async function backfillCommunityRatings(): Promise<number> {
             if (updates.communityRating || updates.collectionId) {
               await db.media.update(item.id, updates);
               updatedCount++;
+              didUpdate = true;
             }
           }
         }
       }
+      if (negativeCache) {
+        if (didUpdate) delete negativeCache[item.id];
+        else negativeCache[item.id] = now;
+      }
     } catch (err) {
       console.warn('Failed to backfill community rating for', item.title, err);
     }
-  }
+  });
 
   return updatedCount;
 }
@@ -1026,15 +1196,32 @@ export async function backfillCommunityRatings(): Promise<number> {
 /**
  * Backfill missing franchise collection metadata (collectionId, collectionName) for existing movies (Issue #34).
  */
-export async function backfillMovieFranchiseCollections(): Promise<number> {
-  const movies = await db.media.where('type').equals('movie').toArray();
-  const tmdbApiKey = await getSetting<string>('tmdb_api_key', '');
+export async function backfillMovieFranchiseCollections(options: {
+  negativeCache?: Record<string, number>;
+  now?: number;
+  cooldownMs?: number;
+  concurrency?: number;
+  media?: MediaItem[];
+  tmdbApiKey?: string;
+} = {}): Promise<number> {
+  const tmdbApiKey = options.tmdbApiKey !== undefined ? options.tmdbApiKey : await getSetting<string>('tmdb_api_key', '');
   if (!tmdbApiKey) return 0;
 
+  const movies = options.media
+    ? options.media.filter(m => m.type === 'movie')
+    : await db.media.where('type').equals('movie').toArray();
+  const negativeCache = options.negativeCache;
+  const now = options.now ?? Date.now();
+  const cooldownMs = options.cooldownMs ?? STARTUP_MAINTENANCE_COOLDOWN_MS;
   let updatedCount = 0;
-  for (const movie of movies) {
-    if (movie.collectionId) continue;
 
+  const candidates = movies.filter(movie => {
+    if (movie.collectionId) return false;
+    return !isNegativelyCached(negativeCache, movie.id, now, cooldownMs);
+  });
+
+  await runWithConcurrency(candidates, options.concurrency ?? 4, async (movie) => {
+    let didUpdate = false;
     try {
       let tmdbId = movie.tmdbId || (movie.source === 'tmdb' ? movie.externalId : null);
 
@@ -1068,13 +1255,18 @@ export async function backfillMovieFranchiseCollections(): Promise<number> {
               updatedAt: new Date().toISOString()
             });
             updatedCount++;
+            didUpdate = true;
           }
         }
+      }
+      if (negativeCache) {
+        if (didUpdate) delete negativeCache[movie.id];
+        else negativeCache[movie.id] = now;
       }
     } catch (err) {
       console.warn('Failed to backfill franchise collection for movie', movie.title, err);
     }
-  }
+  });
 
   return updatedCount;
 }
@@ -1125,18 +1317,36 @@ function isMatchingProviderIdentity(
   return true;
 }
 
-export async function healCorruptedTmdbShows(): Promise<HealResult> {
-  const allMedia = await db.media.toArray();
-  const tmdbApiKey = (await getSetting<string>('tmdb_api_key', '')) || (typeof import.meta !== 'undefined' ? (import.meta as any).env?.VITE_TMDB_API_KEY || '' : '');
+export async function healCorruptedTmdbShows(options: {
+  media?: MediaItem[];
+  tmdbApiKey?: string;
+  concurrency?: number;
+} = {}): Promise<HealResult> {
+  const allMedia = options.media ? options.media : await db.media.toArray();
+  const tmdbApiKey =
+    options.tmdbApiKey !== undefined
+      ? options.tmdbApiKey
+      : (await getSetting<string>('tmdb_api_key', '')) || (typeof import.meta !== 'undefined' ? (import.meta as any).env?.VITE_TMDB_API_KEY || '' : '');
+
+  const tvShows = allMedia.filter(show => show.type === 'tv');
+  const tvIds = tvShows.map(s => s.id);
+  const allTvEpisodes = tvIds.length > 0 ? await db.episodes.where('mediaId').anyOf(tvIds).toArray() : [];
+  const episodesByMedia = new Map<string, EpisodeItem[]>();
+  for (const ep of allTvEpisodes) {
+    let bucket = episodesByMedia.get(ep.mediaId);
+    if (!bucket) {
+      bucket = [];
+      episodesByMedia.set(ep.mediaId, bucket);
+    }
+    bucket.push(ep);
+  }
 
   const healedShows: HealResult['healedShows'] = [];
   let checkedCount = 0;
   let healedCount = 0;
 
-  for (const show of allMedia) {
-    if (show.type !== 'tv') continue;
-
-    const existingEpisodes = await db.episodes.where('mediaId').equals(show.id).toArray();
+  await runWithConcurrency(tvShows, options.concurrency ?? 4, async (show) => {
+    const existingEpisodes = episodesByMedia.get(show.id) || [];
 
     const isAbbottElementary =
       (show.title && show.title.trim().toLowerCase() === 'abbott elementary') ||
@@ -1173,7 +1383,7 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
             ? show.externalId
             : (show.tvmazeId || show.externalId || '');
 
-      if (!trueTvmazeId) continue;
+      if (!trueTvmazeId) return;
 
       const isAbbottCorrupted = isAbbottElementary && (
         show.source !== 'tvmaze' ||
@@ -1201,16 +1411,16 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
       );
 
       if (!isAbbottCorrupted && !isShrinkingCorrupted && !isOtherTvmazeCorrupted) {
-        continue;
+        return;
       }
 
       checkedCount++;
 
       try {
         const epRes = await fetch(`https://api.tvmaze.com/shows/${trueTvmazeId}/episodes`);
-        if (!epRes.ok) continue;
+        if (!epRes.ok) return;
         const epData = await epRes.json();
-        if (!Array.isArray(epData) || epData.length === 0) continue;
+        if (!Array.isArray(epData) || epData.length === 0) return;
 
         const authEpisodes = epData.map((ep: any) => ({
           seasonNumber: Number(ep.season) || 1,
@@ -1330,21 +1540,21 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
       } catch (err) {
         console.warn(`Failed to heal TVMaze show "${show.title}":`, err);
       }
-      continue;
+      return;
     }
 
     // =========================================================================
     // PATH B: True TMDB-Origin Shows (Ms. Marvel, Hawkeye, She-Hulk, Loki, etc.)
     // =========================================================================
     const tmdbId = show.tmdbId || (show.source === 'tmdb' ? show.externalId : null);
-    if (!tmdbId || show.source !== 'tmdb') continue;
+    if (!tmdbId || show.source !== 'tmdb') return;
 
     const hasCollidingTvmazeId = Boolean(
       show.tvmazeId && String(show.tvmazeId) === String(tmdbId)
     );
 
     checkedCount++;
-    if (existingEpisodes.length === 0) continue;
+    if (existingEpisodes.length === 0) return;
 
     try {
       let authEpisodes: Array<{
@@ -1465,7 +1675,7 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
       }
 
       if (!authEpisodes || authEpisodes.length === 0) {
-        continue;
+        return;
       }
 
       const authAirChecker = createEpisodeAirChecker(authEpisodes, show.networkTimezone);
@@ -1555,7 +1765,7 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
     } catch (err) {
       console.warn(`Failed to inspect/heal show "${show.title}":`, err);
     }
-  }
+  });
 
   if (healedCount > 0) {
     notifyLocalMutation();
@@ -1565,6 +1775,131 @@ export async function healCorruptedTmdbShows(): Promise<HealResult> {
     checkedCount,
     healedCount,
     healedShows
+  };
+}
+
+export interface StartupMaintenanceResult {
+  healedTmdb: HealResult;
+  healedMetadataCount: number;
+  backfilledRefsCount: number;
+  backfilledRatingsCount: number;
+  backfilledCollectionsCount: number;
+  skippedPasses: string[];
+}
+
+/**
+ * Consolidated startup maintenance runner using a single db.media snapshot,
+ * 7-day pass cooldowns, compact negative caches stored in db.settings, and
+ * bounded concurrency (4 workers). Does not trigger cloud sync mutations when
+ * persisting only maintenance timestamps/caches.
+ */
+export async function runStartupMaintenance(options: {
+  force?: boolean;
+  now?: number;
+  cooldownMs?: number;
+  concurrency?: number;
+} = {}): Promise<StartupMaintenanceResult> {
+  const now = options.now ?? Date.now();
+  const cooldownMs = options.cooldownMs ?? STARTUP_MAINTENANCE_COOLDOWN_MS;
+  const force = Boolean(options.force);
+  const concurrency = options.concurrency ?? 4;
+
+  const [rawState, allMedia, tmdbApiKey] = await Promise.all([
+    getSetting<StartupMaintenanceState>(STARTUP_MAINTENANCE_STATE_KEY, null),
+    db.media.toArray(),
+    getSetting<string>('tmdb_api_key', '')
+  ]);
+
+  const state: StartupMaintenanceState = {
+    lastRunByPass: { ...(rawState?.lastRunByPass || {}) },
+    negativeCache: {
+      crossRefs: { ...(rawState?.negativeCache?.crossRefs || {}) },
+      ratings: { ...(rawState?.negativeCache?.ratings || {}) },
+      collections: { ...(rawState?.negativeCache?.collections || {}) }
+    }
+  };
+
+  const skippedPasses: string[] = [];
+  const shouldRunPass = (pass: keyof StartupMaintenanceState['lastRunByPass']): boolean => {
+    if (force) return true;
+    const last = state.lastRunByPass[pass];
+    return typeof last !== 'number' || now - last >= cooldownMs;
+  };
+
+  let healedTmdb: HealResult = { checkedCount: 0, healedCount: 0, healedShows: [] };
+  if (shouldRunPass('heal')) {
+    healedTmdb = await healCorruptedTmdbShows({ media: allMedia, tmdbApiKey: tmdbApiKey || '', concurrency });
+    state.lastRunByPass.heal = now;
+  } else {
+    skippedPasses.push('heal');
+  }
+
+  // Always run local-only metadata rollover check (fast & prefiltered for healthy shows)
+  const healedMetadataCount = await backfillMissingMediaMetadata({
+    prefilterHealthy: true,
+    media: healedTmdb.healedCount > 0 ? undefined : allMedia
+  });
+
+  const mediaForNetworkBackfills = healedTmdb.healedCount > 0 ? await db.media.toArray() : allMedia;
+
+  let backfilledRefsCount = 0;
+  if (shouldRunPass('crossRefs')) {
+    backfilledRefsCount = await backfillMediaCrossReferences({
+      negativeCache: state.negativeCache.crossRefs,
+      now,
+      cooldownMs,
+      concurrency,
+      media: mediaForNetworkBackfills
+    });
+    state.lastRunByPass.crossRefs = now;
+  } else {
+    skippedPasses.push('crossRefs');
+  }
+
+  let backfilledRatingsCount = 0;
+  if (shouldRunPass('ratings')) {
+    backfilledRatingsCount = await backfillCommunityRatings({
+      negativeCache: state.negativeCache.ratings,
+      now,
+      cooldownMs,
+      concurrency,
+      media: mediaForNetworkBackfills,
+      tmdbApiKey: tmdbApiKey || ''
+    });
+    state.lastRunByPass.ratings = now;
+  } else {
+    skippedPasses.push('ratings');
+  }
+
+  let backfilledCollectionsCount = 0;
+  if (shouldRunPass('collections')) {
+    backfilledCollectionsCount = await backfillMovieFranchiseCollections({
+      negativeCache: state.negativeCache.collections,
+      now,
+      cooldownMs,
+      concurrency,
+      media: mediaForNetworkBackfills,
+      tmdbApiKey: tmdbApiKey || ''
+    });
+    state.lastRunByPass.collections = now;
+  } else {
+    skippedPasses.push('collections');
+  }
+
+  // Persist maintenance state directly without calling notifyLocalMutation()
+  await db.settings.put({
+    key: STARTUP_MAINTENANCE_STATE_KEY,
+    value: state ?? createEmptyMaintenanceState(),
+    updatedAt: new Date(now).toISOString()
+  });
+
+  return {
+    healedTmdb,
+    healedMetadataCount,
+    backfilledRefsCount,
+    backfilledRatingsCount,
+    backfilledCollectionsCount,
+    skippedPasses
   };
 }
 
@@ -1808,6 +2143,9 @@ export async function importData(backupData: BackupFile, overwrite: boolean = fa
     if (Array.isArray(backupData.collections) && backupData.collections.length > 0) {
       await db.collections.bulkPut(backupData.collections);
     }
+
+    // Clear startup maintenance cooldowns so imported libraries run fresh checks
+    await db.settings.delete(STARTUP_MAINTENANCE_STATE_KEY);
 
     return {
       mediaCount: backupData.media.length,

@@ -7,7 +7,8 @@ import type {
   SyncStatusState,
   SyncTombstone,
   SyncTombstoneType,
-  DecryptedSyncPayload
+  DecryptedSyncPayload,
+  EncryptedVaultEnvelope
 } from './types';
 import {
   generateSecretKey,
@@ -24,6 +25,7 @@ import {
   recordSyncTombstone,
   registerMutationHook,
   withSyncSuppressMutations,
+  isSyncMutationsSuppressed,
   TOMBSTONES_STORAGE_KEY
 } from './merger';
 import {
@@ -70,6 +72,13 @@ export function formatSyncRelativeTime(dateInput: Date | string | null | undefin
   return `${diffDays}d ago`;
 }
 
+const LOCAL_ONLY_SETTINGS_KEYS = new Set([
+  'startup_maintenance_state_v1',
+  'backup_directory_handle',
+  'seeded_bundled_canvas_ids',
+  'personal_ratings_cleared_v1'
+]);
+
 export class SyncManager {
   private config: SyncConfig | null = null;
   private status: SyncStatus = {
@@ -80,15 +89,91 @@ export class SyncManager {
   private dataSyncedListeners: Array<() => void> = [];
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private isSyncing = false;
+  private dexieHooksInstalled = false;
 
   constructor() {
     this.loadConfig();
     this.setupLifecycleListeners();
+    this.setupDexieMutationHooks();
     registerMutationHook(() => {
+      this.markLocalDirty();
       if (this.isConfigured() && this.config?.autoSync !== false) {
         this.schedulePush();
       }
     });
+  }
+
+  private persistConfigOnly(): void {
+    try {
+      if (typeof localStorage !== 'undefined' && this.config) {
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(this.config));
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  private markLocalDirty(): void {
+    if (!this.config || this.config.hasPendingLocalChanges) return;
+    this.config.hasPendingLocalChanges = true;
+    this.persistConfigOnly();
+  }
+
+  private setupDexieMutationHooks(): void {
+    if (this.dexieHooksInstalled) return;
+    this.dexieHooksInstalled = true;
+
+    const markIfActive = () => {
+      if (isSyncMutationsSuppressed()) return;
+      if (!this.isConfigured()) return;
+      this.markLocalDirty();
+    };
+
+    try {
+      if (db.media?.hook) {
+        db.media.hook('creating', () => {
+          markIfActive();
+        });
+        db.media.hook('updating', (modifications) => {
+          if (isSyncMutationsSuppressed() || !this.isConfigured()) return;
+          const keys = Object.keys(modifications || {});
+          if (keys.length === 1 && keys[0] === 'lastSyncedAt') return;
+          this.markLocalDirty();
+        });
+        db.media.hook('deleting', () => {
+          markIfActive();
+        });
+      }
+
+      if (db.episodes?.hook) {
+        db.episodes.hook('creating', () => markIfActive());
+        db.episodes.hook('updating', () => markIfActive());
+        db.episodes.hook('deleting', () => markIfActive());
+      }
+
+      if (db.canvases?.hook) {
+        db.canvases.hook('creating', () => markIfActive());
+        db.canvases.hook('updating', () => markIfActive());
+        db.canvases.hook('deleting', () => markIfActive());
+      }
+
+      if (db.settings?.hook) {
+        db.settings.hook('creating', (primKey) => {
+          if (LOCAL_ONLY_SETTINGS_KEYS.has(String(primKey))) return;
+          markIfActive();
+        });
+        db.settings.hook('updating', (_mods, primKey) => {
+          if (LOCAL_ONLY_SETTINGS_KEYS.has(String(primKey))) return;
+          markIfActive();
+        });
+        db.settings.hook('deleting', (primKey) => {
+          if (LOCAL_ONLY_SETTINGS_KEYS.has(String(primKey))) return;
+          markIfActive();
+        });
+      }
+    } catch {
+      // ignore if hooks are unavailable in minimal test shims
+    }
   }
 
   // ── Device ID ──────────────────────────────────────────────
@@ -237,6 +322,7 @@ export class SyncManager {
   }
 
   recordDeletion(id: string, type: SyncTombstoneType): void {
+    this.markLocalDirty();
     recordSyncTombstone(id, type);
   }
 
@@ -378,7 +464,9 @@ export class SyncManager {
       supabaseAnonKey: options.supabaseAnonKey,
       autoSync: true,
       deviceId,
-      lastSyncedAt: nowIso
+      lastSyncedAt: nowIso,
+      lastSyncedEtag: null,
+      hasPendingLocalChanges: false
     };
 
     this.saveConfig(newConfig);
@@ -386,7 +474,15 @@ export class SyncManager {
     if (provider !== 'relay') {
       try {
         const adapter = createLockerAdapter(newConfig);
-        await adapter.put(vaultId, initialEnvelope);
+        if (typeof adapter.putWithResult === 'function') {
+          const putRes = await adapter.putWithResult(vaultId, initialEnvelope);
+          if (putRes.etag) {
+            newConfig.lastSyncedEtag = putRes.etag;
+            this.saveConfig(newConfig);
+          }
+        } else {
+          await adapter.put(vaultId, initialEnvelope);
+        }
       } catch (err) {
         console.warn('[CloudSync] Initial vault upload warning:', err);
       }
@@ -427,7 +523,9 @@ export class SyncManager {
       supabaseUrl: extra.supabaseUrl,
       supabaseAnonKey: extra.supabaseAnonKey,
       autoSync: true,
-      deviceId: this.getDeviceId()
+      deviceId: this.getDeviceId(),
+      lastSyncedEtag: null,
+      hasPendingLocalChanges: true
     };
 
     this.saveConfig(newConfig);
@@ -625,10 +723,18 @@ export class SyncManager {
         this.config.deviceId
       );
 
-      await adapter.put(this.config.vaultId, encryptedEnvelope);
+      let uploadedEtag: string | null = null;
+      if (typeof adapter.putWithResult === 'function') {
+        const putRes = await adapter.putWithResult(this.config.vaultId, encryptedEnvelope);
+        uploadedEtag = putRes.etag;
+      } else {
+        await adapter.put(this.config.vaultId, encryptedEnvelope);
+      }
 
       const now = new Date();
       this.config.lastSyncedAt = now.toISOString();
+      this.config.lastSyncedEtag = uploadedEtag ?? null;
+      this.config.hasPendingLocalChanges = false;
       this.saveConfig(this.config);
       this.setStatus('synced', now, undefined, payload.media.length);
       return true;
@@ -675,7 +781,17 @@ export class SyncManager {
 
     try {
       const adapter = createLockerAdapter(this.config);
-      const remoteEnvelope = await adapter.get(this.config.vaultId);
+      let remoteEnvelope: EncryptedVaultEnvelope | null = null;
+      let remoteEtag: string | null = null;
+      if (typeof adapter.getConditional === 'function') {
+        const getRes = await adapter.getConditional(this.config.vaultId);
+        if (getRes.status === 'ok') {
+          remoteEnvelope = getRes.envelope;
+          remoteEtag = getRes.etag;
+        }
+      } else {
+        remoteEnvelope = await adapter.get(this.config.vaultId);
+      }
 
       if (!remoteEnvelope) {
         throw new Error('Cloud vault is empty or could not be found.');
@@ -766,6 +882,8 @@ export class SyncManager {
 
       const now = new Date();
       this.config.lastSyncedAt = now.toISOString();
+      this.config.lastSyncedEtag = remoteEtag ?? null;
+      this.config.hasPendingLocalChanges = false;
       this.saveConfig(this.config);
       this.setStatus('synced', now, undefined, remotePayload.media ? remotePayload.media.length : 0);
       this.notifyDataSynced();
@@ -805,7 +923,35 @@ export class SyncManager {
 
     try {
       const adapter = createLockerAdapter(this.config);
-      const remoteEnvelope = await adapter.get(this.config.vaultId);
+      const canUseConditional =
+        Boolean(this.config.lastSyncedEtag) &&
+        !this.config.hasPendingLocalChanges &&
+        typeof adapter.getConditional === 'function';
+
+      let remoteEnvelope: EncryptedVaultEnvelope | null = null;
+      let remoteEtag: string | null = null;
+
+      if (typeof adapter.getConditional === 'function') {
+        const getRes = await adapter.getConditional(
+          this.config.vaultId,
+          canUseConditional ? { ifNoneMatch: this.config.lastSyncedEtag } : undefined
+        );
+        if (getRes.status === 'not_modified') {
+          const now = new Date();
+          this.config.lastSyncedAt = now.toISOString();
+          this.config.lastSyncedEtag = getRes.etag || this.config.lastSyncedEtag || null;
+          this.config.hasPendingLocalChanges = false;
+          this.saveConfig(this.config);
+          this.setStatus('synced', now);
+          return false;
+        }
+        if (getRes.status === 'ok') {
+          remoteEnvelope = getRes.envelope;
+          remoteEtag = getRes.etag;
+        }
+      } else {
+        remoteEnvelope = await adapter.get(this.config.vaultId);
+      }
 
       let remotePayload: DecryptedSyncPayload | null = null;
       if (remoteEnvelope) {
@@ -836,6 +982,7 @@ export class SyncManager {
       let mergedTombstones = localTombstones;
       let mergedSettings = localSettings;
       let hasChanges = false;
+      let hasRemoteChanges = true;
 
       if (remotePayload) {
         const mergeResult = mergeSyncPayload(
@@ -859,6 +1006,7 @@ export class SyncManager {
         mergedTombstones = mergeResult.mergedTombstones;
         mergedSettings = mergeResult.mergedSettings;
         hasChanges = mergeResult.hasChanges;
+        hasRemoteChanges = mergeResult.hasRemoteChanges;
 
         if (
           hasChanges ||
@@ -947,6 +1095,17 @@ export class SyncManager {
         }
       }
 
+      // Skip re-encryption and upload when remote already matches merged state
+      if (remotePayload && !hasRemoteChanges) {
+        const now = new Date();
+        this.config.lastSyncedAt = now.toISOString();
+        this.config.lastSyncedEtag = remoteEtag ?? this.config.lastSyncedEtag ?? null;
+        this.config.hasPendingLocalChanges = false;
+        this.saveConfig(this.config);
+        this.setStatus('synced', now, undefined, mergedMedia.length);
+        return hasChanges;
+      }
+
       // Encrypt and push merged state back to cloud with a fresh 12-byte IV
       const newPayload: DecryptedSyncPayload = {
         version: 1,
@@ -967,10 +1126,18 @@ export class SyncManager {
         this.config.deviceId
       );
 
-      await adapter.put(this.config.vaultId, encryptedEnvelope);
+      let uploadedEtag: string | null = null;
+      if (typeof adapter.putWithResult === 'function') {
+        const putRes = await adapter.putWithResult(this.config.vaultId, encryptedEnvelope);
+        uploadedEtag = putRes.etag;
+      } else {
+        await adapter.put(this.config.vaultId, encryptedEnvelope);
+      }
 
       const now = new Date();
       this.config.lastSyncedAt = now.toISOString();
+      this.config.lastSyncedEtag = uploadedEtag ?? null;
+      this.config.hasPendingLocalChanges = false;
       this.saveConfig(this.config);
       this.setStatus('synced', now, undefined, mergedMedia.length);
       return hasChanges;

@@ -105,6 +105,7 @@ export interface OpenLibrarySearchResponse {
 export interface FullMediaDetailsResponse {
   media: Partial<MediaItem>;
   episodes: EpisodeItem[] | Omit<EpisodeItem, 'id' | 'mediaId'>[];
+  seasonFetchError?: string;
 }
 
 /**

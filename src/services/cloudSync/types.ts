@@ -13,6 +13,8 @@ export interface SyncConfig {
   supabaseAnonKey?: string;
   autoSync: boolean;
   lastSyncedAt?: string;
+  lastSyncedEtag?: string | null;
+  hasPendingLocalChanges?: boolean;
   deviceId: string;
 }
 

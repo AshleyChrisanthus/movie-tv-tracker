@@ -2262,6 +2262,45 @@ function extractUniqueNames(list?: Array<{ name?: string }>): string[] {
 }
 
 /**
+ * Fetch helper with bounded exponential-backoff retries on 429 / 5xx responses,
+ * honoring numeric Retry-After headers (capped at 5000 ms).
+ */
+export async function fetchWithRetry(
+  url: string,
+  options: { maxRetries?: number; baseDelayMs?: number } = {}
+): Promise<Response> {
+  const maxRetries = options.maxRetries ?? 2;
+  const baseDelayMs = options.baseDelayMs ?? 300;
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url);
+      if ((res.status === 429 || (res.status >= 500 && res.status < 600)) && attempt < maxRetries) {
+        const retryAfterHeader = res.headers?.get?.('Retry-After');
+        const retryAfterSec = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+        const delayMs =
+          Number.isFinite(retryAfterSec) && retryAfterSec >= 0
+            ? Math.min(5000, Math.max(50, retryAfterSec * 1000))
+            : Math.min(5000, baseDelayMs * Math.pow(2, attempt));
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+      return res;
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries) {
+        const delayMs = Math.min(5000, baseDelayMs * Math.pow(2, attempt));
+        await new Promise((r) => setTimeout(r, delayMs));
+        continue;
+      }
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error(String(lastError || 'Request failed'));
+}
+
+/**
  * Fetch TV show details and all episodes for all seasons from TMDB
  */
 async function fetchTMDBTVDetails(
@@ -2269,7 +2308,7 @@ async function fetchTMDBTVDetails(
   apiKey: string,
   fallbackItem: Partial<MediaItem> = {}
 ): Promise<FullMediaDetailsResponse> {
-  const res = await fetch(`${TMDB_BASE_URL}/tv/${showId}?api_key=${encodeURIComponent(apiKey)}&append_to_response=external_ids,watch/providers,content_ratings`);
+  const res = await fetchWithRetry(`${TMDB_BASE_URL}/tv/${showId}?api_key=${encodeURIComponent(apiKey)}&append_to_response=external_ids,watch/providers,content_ratings`);
   if (!res.ok) throw new Error('Failed to fetch TMDB TV details');
   const data: TMDBTV = await res.json();
 
@@ -2280,30 +2319,49 @@ async function fetchTMDBTVDetails(
   }
 
   const regularSeasons = (data.seasons || []).filter(s => s.season_number > 0);
+  const seasonEpisodesArrays: Array<Array<Omit<EpisodeItem, 'id' | 'mediaId'>>> = new Array(regularSeasons.length);
+  const failedSeasons: number[] = [];
 
-  // Fetch episodes for all seasons concurrently
-  const seasonPromises = regularSeasons.map(async season => {
-    try {
-      const sRes = await fetch(`${TMDB_BASE_URL}/tv/${showId}/season/${season.season_number}?api_key=${encodeURIComponent(apiKey)}`);
-      if (!sRes.ok) return [];
-      const sData: TMDBSeasonDetail = await sRes.json();
-      return (sData.episodes || []).map((ep): Omit<EpisodeItem, 'id' | 'mediaId'> => ({
-        seasonNumber: ep.season_number,
-        episodeNumber: ep.episode_number,
-        title: ep.name || `Episode ${ep.episode_number}`,
-        overview: ep.overview || '',
-        airDate: ep.air_date || '',
-        runtime: ep.runtime || null,
-        stillUrl: ep.still_path ? `${TMDB_IMAGE_BASE}/w500${ep.still_path}` : null,
-        isWatched: 0 as WatchedStatus
-      }));
-    } catch {
-      return [];
+  // Bounded 4-worker pool with 429/5xx retry so large shows do not trigger rate limits
+  let nextSeasonIdx = 0;
+  const workerCount = Math.min(4, regularSeasons.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (nextSeasonIdx < regularSeasons.length) {
+      const idx = nextSeasonIdx++;
+      const season = regularSeasons[idx];
+      try {
+        const sRes = await fetchWithRetry(
+          `${TMDB_BASE_URL}/tv/${showId}/season/${season.season_number}?api_key=${encodeURIComponent(apiKey)}`
+        );
+        if (!sRes.ok) {
+          failedSeasons.push(season.season_number);
+          seasonEpisodesArrays[idx] = [];
+          continue;
+        }
+        const sData: TMDBSeasonDetail = await sRes.json();
+        seasonEpisodesArrays[idx] = (sData.episodes || []).map((ep): Omit<EpisodeItem, 'id' | 'mediaId'> => ({
+          seasonNumber: ep.season_number,
+          episodeNumber: ep.episode_number,
+          title: ep.name || `Episode ${ep.episode_number}`,
+          overview: ep.overview || '',
+          airDate: ep.air_date || '',
+          runtime: ep.runtime || null,
+          stillUrl: ep.still_path ? `${TMDB_IMAGE_BASE}/w500${ep.still_path}` : null,
+          isWatched: 0 as WatchedStatus
+        }));
+      } catch {
+        failedSeasons.push(season.season_number);
+        seasonEpisodesArrays[idx] = [];
+      }
     }
   });
 
-  const seasonEpisodesArrays = await Promise.all(seasonPromises);
+  await Promise.all(workers);
   const allEpisodes = seasonEpisodesArrays.flat();
+  const seasonFetchError =
+    failedSeasons.length > 0
+      ? `Failed to fetch season(s) ${failedSeasons.sort((a, b) => a - b).join(', ')} from TMDB`
+      : undefined;
 
   const communityRating = data.vote_average ? Number(data.vote_average.toFixed(1)) : (fallbackItem.communityRating ?? null);
   const communityRatingCount = data.vote_count || fallbackItem.communityRatingCount || null;
@@ -2367,7 +2425,7 @@ async function fetchTMDBTVDetails(
       : (fallbackItem.networks?.length ? { networks: fallbackItem.networks } : {}))
   };
 
-  return { media, episodes: allEpisodes };
+  return { media, episodes: allEpisodes, ...(seasonFetchError ? { seasonFetchError } : {}) };
 }
 
 /**
@@ -2852,7 +2910,8 @@ export async function syncMediaEpisodes(mediaItem: MediaItem): Promise<SyncResul
 
     const certificationUpdated = Boolean(freshData.media.certification && freshData.media.certification !== mediaItem.certification);
     const runtimeUpdated = Boolean(freshData.media.runtime && freshData.media.runtime !== mediaItem.runtime);
-    const hasUpdates = newEpisodesCount > 0 || updatedTitlesCount > 0 || updatedAirstampsCount > 0 || certificationUpdated || runtimeUpdated;
+    const episodesChanged = newEpisodesCount > 0 || updatedTitlesCount > 0 || updatedAirstampsCount > 0;
+    const hasUpdates = episodesChanged || certificationUpdated || runtimeUpdated;
 
     if (hasUpdates) {
       const updatedMedia: Partial<MediaItem> = {
@@ -2873,7 +2932,8 @@ export async function syncMediaEpisodes(mediaItem: MediaItem): Promise<SyncResul
         communityRatingCount: freshData.media.communityRatingCount !== undefined ? freshData.media.communityRatingCount : mediaItem.communityRatingCount,
         lastSyncedAt: new Date().toISOString()
       };
-      await saveMediaItem(updatedMedia, mergedEpisodes);
+      // Only rewrite episodes in IndexedDB when episode rows actually changed
+      await saveMediaItem(updatedMedia, episodesChanged ? mergedEpisodes : []);
     } else {
       const freshProviders = freshData.media.streamingProviders || [];
       const oldProviders = mediaItem.streamingProviders || [];
@@ -2896,7 +2956,7 @@ export async function syncMediaEpisodes(mediaItem: MediaItem): Promise<SyncResul
           communityRatingCount: freshData.media.communityRatingCount || mediaItem.communityRatingCount,
           runtime: freshData.media.runtime || mediaItem.runtime || null,
           certification: freshData.media.certification || mediaItem.certification || null
-        }, mergedEpisodes);
+        }, []);
       }
       await touchMediaSyncedAt(mediaItem.id);
     }
@@ -2908,7 +2968,8 @@ export async function syncMediaEpisodes(mediaItem: MediaItem): Promise<SyncResul
       totalEpisodes: mergedEpisodes.length,
       mediaTitle: mediaItem.title,
       isCompletedWithNewEpisodes: ((mediaItem.status === 'completed' || mediaItem.status === 'caught_up') && newEpisodesCount > 0),
-      previousStatus: mediaItem.status
+      previousStatus: mediaItem.status,
+      ...(freshData.seasonFetchError ? { error: freshData.seasonFetchError } : {})
     };
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);

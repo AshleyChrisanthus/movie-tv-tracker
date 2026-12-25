@@ -93,6 +93,30 @@ function sanitizeIgdbSearchQuery(rawQuery) {
     .trim();
 }
 
+async function computeSha256Etag(text) {
+  const bytes = new TextEncoder().encode(text);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+  return `"${hex}"`;
+}
+
+function normalizeEtagToken(raw) {
+  return String(raw || '')
+    .trim()
+    .replace(/^W\//i, '')
+    .replace(/^"|"$/g, '');
+}
+
+function etagMatches(ifNoneMatchHeader, currentEtag) {
+  if (!ifNoneMatchHeader || !currentEtag) return false;
+  const target = normalizeEtagToken(currentEtag);
+  if (!target) return false;
+  return ifNoneMatchHeader
+    .split(',')
+    .map(part => part.trim())
+    .some(part => part === '*' || normalizeEtagToken(part) === target);
+}
+
 function jsonResponse(payload, status, corsHeaders) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -286,7 +310,8 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key, If-None-Match',
+          'Access-Control-Expose-Headers': 'ETag',
           'Access-Control-Max-Age': '86400'
         }
       });
@@ -294,7 +319,8 @@ export default {
 
     const corsHeaders = {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key, If-None-Match',
+      'Access-Control-Expose-Headers': 'ETag',
       'Content-Type': 'application/json'
     };
 
@@ -428,13 +454,40 @@ export default {
       const vaultId = match[1];
 
       if (request.method === 'GET') {
-        const rawEnvelope = await env.SYNC_VAULTS.get(`vault:${vaultId}`);
+        const kvKey = `vault:${vaultId}`;
+        const ifNoneMatch = request.headers.get('If-None-Match');
+        let rawEnvelope = null;
+        let storedEtag = null;
+
+        if (typeof env.SYNC_VAULTS.getWithMetadata === 'function') {
+          const entry = await env.SYNC_VAULTS.getWithMetadata(kvKey);
+          rawEnvelope = entry?.value ?? null;
+          storedEtag = entry?.metadata?.etag || null;
+        } else {
+          rawEnvelope = await env.SYNC_VAULTS.get(kvKey);
+        }
+
         if (!rawEnvelope) {
           return jsonResponse({ error: 'Vault not found' }, 404, corsHeaders);
         }
+
+        const etag = storedEtag || (await computeSha256Etag(rawEnvelope));
+        if (ifNoneMatch && etagMatches(ifNoneMatch, etag)) {
+          return new Response(null, {
+            status: 304,
+            headers: {
+              ...corsHeaders,
+              ETag: etag
+            }
+          });
+        }
+
         return new Response(rawEnvelope, {
           status: 200,
-          headers: corsHeaders
+          headers: {
+            ...corsHeaders,
+            ETag: etag
+          }
         });
       }
 
@@ -444,19 +497,27 @@ export default {
           return jsonResponse({ error: 'Invalid envelope structure' }, 400, corsHeaders);
         }
 
-        // Store encrypted blob in KV with 180-day retention
-        await env.SYNC_VAULTS.put(`vault:${vaultId}`, JSON.stringify(envelope), {
-          expirationTtl: 60 * 60 * 24 * 180
+        const bodyStr = JSON.stringify(envelope);
+        const etag = await computeSha256Etag(bodyStr);
+
+        // Store encrypted blob in KV with 180-day retention and ETag metadata
+        await env.SYNC_VAULTS.put(`vault:${vaultId}`, bodyStr, {
+          expirationTtl: 60 * 60 * 24 * 180,
+          metadata: { etag }
         });
 
         return jsonResponse(
           {
             success: true,
             vaultId,
-            updatedAt: new Date().toISOString()
+            updatedAt: new Date().toISOString(),
+            etag
           },
           200,
-          corsHeaders
+          {
+            ...corsHeaders,
+            ETag: etag
+          }
         );
       }
 

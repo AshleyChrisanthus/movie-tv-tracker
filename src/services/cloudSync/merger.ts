@@ -35,6 +35,10 @@ export function notifyLocalMutation(): void {
   }
 }
 
+export function isSyncMutationsSuppressed(): boolean {
+  return suppressMutations;
+}
+
 export async function withSyncSuppressMutations<T>(fn: () => Promise<T>): Promise<T> {
   const prev = suppressMutations;
   suppressMutations = true;
@@ -192,6 +196,7 @@ export interface MergeSyncResult {
   deletedCanvasFolderIds: string[];
   deletedListIds: string[];
   hasChanges: boolean;
+  hasRemoteChanges: boolean;
 }
 
 /**
@@ -983,6 +988,81 @@ export function mergeSyncPayload(
 
   const hasTombstonesChanged = mergedTombstones.length !== (localTombstones || []).length;
 
+  // 8. Determine if remote vault needs to be updated (compare merged state against remotePayload across all 7 domains, ignoring volatile updatedAt/deviceId)
+  const sortById = <T extends { id: string }>(arr: T[] = []): T[] =>
+    arr.slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
+
+  const stripVolatileSettings = (map?: Record<string, unknown>): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    if (!map) return out;
+    const keys = Object.keys(map)
+      .filter((k) => !k.startsWith('_') && map[k] !== undefined)
+      .sort();
+    for (const k of keys) {
+      out[k] = map[k];
+    }
+    return out;
+  };
+
+  const canonicalizeForDiff = (val: unknown): unknown => {
+    if (Array.isArray(val)) {
+      return val.map(canonicalizeForDiff);
+    }
+    if (val && typeof val === 'object') {
+      const proto = Object.getPrototypeOf(val);
+      if (proto === Object.prototype || proto === null) {
+        const record = val as Record<string, unknown>;
+        const sorted: Record<string, unknown> = {};
+        for (const key of Object.keys(record).sort()) {
+          if (record[key] !== undefined && record[key] !== null) {
+            sorted[key] = canonicalizeForDiff(record[key]);
+          }
+        }
+        return sorted;
+      }
+    }
+    return val;
+  };
+
+  let hasRemoteChanges = true;
+  if (remotePayload) {
+    const mergedCompactEpisodes = mergedEpisodes.map(toCompactEpisode);
+    const remoteCompactEpisodes = (remotePayload.episodes || []).map(toCompactEpisode);
+    const remoteTombstonesPruned = pruneTombstones(remotePayload.tombstones || []);
+
+    const sameMedia =
+      JSON.stringify(canonicalizeForDiff(sortById(mergedMedia))) ===
+      JSON.stringify(canonicalizeForDiff(sortById(remotePayload.media || [])));
+    const sameEpisodes =
+      JSON.stringify(canonicalizeForDiff(sortById(mergedCompactEpisodes))) ===
+      JSON.stringify(canonicalizeForDiff(sortById(remoteCompactEpisodes)));
+    const sameLists =
+      JSON.stringify(canonicalizeForDiff(sortById(mergedCustomLists))) ===
+      JSON.stringify(canonicalizeForDiff(sortById(remotePayload.customLists || [])));
+    const sameCanvases =
+      JSON.stringify(canonicalizeForDiff(sortById(mergedCanvases))) ===
+      JSON.stringify(canonicalizeForDiff(sortById(remotePayload.canvases || [])));
+    const sameCanvasFolders =
+      JSON.stringify(canonicalizeForDiff(sortById(mergedCanvasFolders))) ===
+      JSON.stringify(canonicalizeForDiff(sortById(remotePayload.canvasFolders || [])));
+    const sameTombstones =
+      JSON.stringify(canonicalizeForDiff(sortById(mergedTombstones))) ===
+      JSON.stringify(canonicalizeForDiff(sortById(remoteTombstonesPruned)));
+    const sameSettings =
+      JSON.stringify(canonicalizeForDiff(stripVolatileSettings(mergedSettings))) ===
+      JSON.stringify(canonicalizeForDiff(stripVolatileSettings(remotePayload.settings)));
+
+    hasRemoteChanges = !(
+      sameMedia &&
+      sameEpisodes &&
+      sameLists &&
+      sameCanvases &&
+      sameCanvasFolders &&
+      sameTombstones &&
+      sameSettings
+    );
+  }
+
   return {
     mergedMedia,
     mergedEpisodes,
@@ -1003,6 +1083,7 @@ export function mergeSyncPayload(
       hasCanvasesChanged ||
       hasCanvasFoldersChanged ||
       hasTombstonesChanged ||
-      hasSettingsChanged
+      hasSettingsChanged,
+    hasRemoteChanges
   };
 }

@@ -51,6 +51,7 @@ const testFiles = [
   'path:/tier1-features/games-core-library.test.js',
   'path:/tier1-features/games-detail-and-upcoming.test.js',
   'path:/tier1-features/games-franchise-canvas.test.js',
+  'path:/tier1-features/game-series-hierarchy.test.js',
   'path:/tier1-features/perf-batch1.test.js',
   'path:/tier1-features/perf-batch2.test.js',
 

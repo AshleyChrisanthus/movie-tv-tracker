@@ -22,7 +22,18 @@
 const IGDB_TOKEN_KV_KEY = 'igdb:oauth_token';
 const IGDB_TOKEN_EXPIRY_BUFFER_MS = 60_000;
 
-const IGDB_GAME_FIELDS = [
+const IGDB_RELATED_ITEM_FIELDS = [
+  'id',
+  'name',
+  'cover.image_id',
+  'first_release_date',
+  'total_rating',
+  'game_type.id',
+  'game_type.type',
+  'version_title'
+];
+
+const IGDB_SEARCH_FIELDS = [
   'id',
   'name',
   'summary',
@@ -48,7 +59,70 @@ const IGDB_GAME_FIELDS = [
   'franchises.id',
   'franchises.name',
   'collections.id',
-  'collections.name'
+  'collections.name',
+  'game_type.id',
+  'game_type.type',
+  'parent_game',
+  'version_parent',
+  'version_title'
+].join(', ');
+
+const IGDB_GAME_FIELDS = [
+  ...IGDB_SEARCH_FIELDS
+    .split(', ')
+    .filter(f => f !== 'parent_game' && f !== 'version_parent'),
+  'parent_game.id',
+  'parent_game.name',
+  'parent_game.cover.image_id',
+  'parent_game.first_release_date',
+  'version_parent.id',
+  'version_parent.name',
+  'version_parent.cover.image_id',
+  'version_parent.first_release_date',
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `dlcs.${f}`),
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `expansions.${f}`),
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `standalone_expansions.${f}`),
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `remakes.${f}`),
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `remasters.${f}`),
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `expanded_games.${f}`),
+  ...IGDB_RELATED_ITEM_FIELDS.map(f => `ports.${f}`),
+  'similar_games.id',
+  'similar_games.name',
+  'similar_games.cover.image_id',
+  'similar_games.first_release_date',
+  'similar_games.total_rating',
+  'similar_games.total_rating_count',
+  'similar_games.platforms.abbreviation',
+  'similar_games.genres.name',
+  'websites.url',
+  'websites.type.id',
+  'websites.type.type',
+  'websites.category',
+  'videos.video_id',
+  'videos.name',
+  'release_dates.date',
+  'release_dates.human',
+  'release_dates.platform.abbreviation',
+  'release_dates.platform.name',
+  'game_modes.name',
+  'player_perspectives.name',
+  'themes.name',
+  'game_engines.name',
+  'multiplayer_modes.campaigncoop',
+  'multiplayer_modes.dropin',
+  'multiplayer_modes.lancoop',
+  'multiplayer_modes.offlinecoop',
+  'multiplayer_modes.offlinecoopmax',
+  'multiplayer_modes.offlinemax',
+  'multiplayer_modes.onlinecoop',
+  'multiplayer_modes.onlinecoopmax',
+  'multiplayer_modes.onlinemax',
+  'multiplayer_modes.splitscreen',
+  'multiplayer_modes.splitscreenonline',
+  'age_ratings.organization.name',
+  'age_ratings.rating_category.rating',
+  'age_ratings.category',
+  'age_ratings.rating'
 ].join(', ');
 
 const IGDB_GROUP_FIELDS = [
@@ -62,11 +136,38 @@ const IGDB_GROUP_FIELDS = [
   'games.screenshots.image_id',
   'games.total_rating',
   'games.total_rating_count',
+  'games.aggregated_rating',
+  'games.rating',
+  'games.hypes',
   'games.summary',
   'games.genres.name',
   'games.platforms.id',
   'games.platforms.name',
-  'games.platforms.abbreviation'
+  'games.platforms.abbreviation',
+  'games.game_type.id',
+  'games.game_type.type',
+  'games.category',
+  'games.parent_game',
+  'games.version_parent',
+  'games.version_title',
+  'games.remasters',
+  'games.remakes',
+  'games.expanded_games',
+  'games.ports',
+  'games.dlcs',
+  'games.expansions',
+  'games.standalone_expansions',
+  'games.involved_companies.developer',
+  'games.involved_companies.publisher',
+  'games.involved_companies.company.name'
+].join(', ');
+
+const IGDB_COLLECTION_FIELDS = [
+  IGDB_GROUP_FIELDS,
+  'as_parent_relations.child_collection.id',
+  'as_parent_relations.child_collection.name',
+  'as_child_relations.parent_collection.id',
+  'as_child_relations.parent_collection.name'
 ].join(', ');
 
 let cachedTwitchToken = null;
@@ -362,7 +463,7 @@ export default {
             ? Math.min(25, Math.max(1, Math.floor(rawLimit)))
             : 15;
 
-          const query = `search "${sanitized}"; fields ${IGDB_GAME_FIELDS}; limit ${limit};`;
+          const query = `search "${sanitized}"; fields ${IGDB_SEARCH_FIELDS}; limit ${limit};`;
           const { data } = await queryIgdb(env, 'games', query);
           return jsonResponse({ results: Array.isArray(data) ? data : [] }, 200, corsHeaders);
         }
@@ -432,7 +533,7 @@ export default {
           const { data: rows } = await queryIgdb(
             env,
             'collections',
-            `fields ${IGDB_GROUP_FIELDS}; where id = ${collectionId}; limit 1;`
+            `fields ${IGDB_COLLECTION_FIELDS}; where id = ${collectionId}; limit 1;`
           );
           const collection = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
           if (!collection) {

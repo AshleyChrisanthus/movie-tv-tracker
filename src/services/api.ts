@@ -7,6 +7,7 @@
  */
 
 import { getSetting, getEpisodesForMedia, saveMediaItem, touchMediaSyncedAt, getFranchiseCollection, saveFranchiseCollection } from '../db/index';
+import { getCachedGameSeries, saveCachedGameSeries } from '../db/gameSeriesCache';
 import { DEFAULT_CLOUDFLARE_WORKER_URL } from './cloudSync/backend';
 import { parseAudioDuration, extractNarrator } from '../utils/audioDuration';
 import { getEffectiveStreamingRegion, parseTMDBReleaseDates, parseTMDBWatchProviders } from '../utils/region';
@@ -42,11 +43,21 @@ import type {
   GameSearchProvider,
   FallbackNotice,
   IGDBGame,
+  IGDBGameRef,
   IGDBTimeToBeat,
   IGDBFranchiseDetail,
+  IGDBRelatedCollection,
   IGDBProxyConfig,
   IGDBHealthResponse,
-  CheapSharkGameResult
+  CheapSharkGameResult,
+  GameTypeCategory,
+  GameRelationKind,
+  GameRelatedEntry,
+  GameSimilarEntry,
+  GameStoreLink,
+  GameTrailer,
+  GamePlatformReleaseDate,
+  GameMultiplayerSummary
 } from '../types';
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
@@ -137,19 +148,339 @@ export function buildIgdbImageUrl(imageId?: string | null, size: string = 'cover
   return `${IGDB_IMAGE_BASE}/t_${size}/${trimmed}.jpg`;
 }
 
+const IGDB_CATEGORY_TO_GAME_TYPE: Record<number, GameTypeCategory> = {
+  0: 'main_game',
+  1: 'dlc',
+  2: 'expansion',
+  3: 'bundle',
+  4: 'standalone_expansion',
+  5: 'mod',
+  6: 'episode',
+  7: 'season',
+  8: 'remake',
+  9: 'remaster',
+  10: 'expanded_game',
+  11: 'port',
+  12: 'fork',
+  13: 'pack',
+  14: 'update'
+};
+
+function parseIgdbGameType(
+  rawType?: { id?: number; type?: string } | number | null,
+  legacyCategory?: number,
+  hasVersionParent: boolean = false
+): GameTypeCategory {
+  let mapped: GameTypeCategory = 'unknown';
+
+  if (typeof rawType === 'number' && IGDB_CATEGORY_TO_GAME_TYPE[rawType]) {
+    mapped = IGDB_CATEGORY_TO_GAME_TYPE[rawType];
+  } else if (rawType && typeof rawType === 'object') {
+    const label = String(rawType.type || '').trim().toLowerCase();
+    if (label.includes('standalone') && label.includes('expansion')) mapped = 'standalone_expansion';
+    else if (label.includes('dlc') || label.includes('addon')) mapped = 'dlc';
+    else if (label.includes('expansion')) mapped = 'expansion';
+    else if (label.includes('remaster')) mapped = 'remaster';
+    else if (label.includes('remake')) mapped = 'remake';
+    else if (label.includes('expanded')) mapped = 'expanded_game';
+    else if (label.includes('bundle')) mapped = 'bundle';
+    else if (label.includes('port')) mapped = 'port';
+    else if (label.includes('mod')) mapped = 'mod';
+    else if (label.includes('episode')) mapped = 'episode';
+    else if (label.includes('season')) mapped = 'season';
+    else if (label.includes('fork')) mapped = 'fork';
+    else if (label.includes('pack')) mapped = 'pack';
+    else if (label.includes('update')) mapped = 'update';
+    else if (label.includes('main')) mapped = 'main_game';
+    else if (typeof rawType.id === 'number' && IGDB_CATEGORY_TO_GAME_TYPE[rawType.id]) {
+      mapped = IGDB_CATEGORY_TO_GAME_TYPE[rawType.id];
+    }
+  } else if (typeof legacyCategory === 'number' && IGDB_CATEGORY_TO_GAME_TYPE[legacyCategory]) {
+    mapped = IGDB_CATEGORY_TO_GAME_TYPE[legacyCategory];
+  }
+
+  if (hasVersionParent && (mapped === 'main_game' || mapped === 'unknown')) {
+    return 'edition';
+  }
+  return mapped;
+}
+
+function parseIgdbEpochDate(unixSeconds?: number): { releaseDate: string; year: number | string } {
+  if (typeof unixSeconds === 'number' && Number.isFinite(unixSeconds)) {
+    const dt = new Date(unixSeconds * 1000);
+    if (!Number.isNaN(dt.getTime())) {
+      return {
+        releaseDate: dt.toISOString().slice(0, 10),
+        year: dt.getUTCFullYear()
+      };
+    }
+  }
+  return { releaseDate: '', year: 'N/A' };
+}
+
+function extractNumericIds(list?: Array<number | IGDBGameRef>): number[] {
+  if (!Array.isArray(list)) return [];
+  const ids = new Set<number>();
+  for (const item of list) {
+    const rawId = typeof item === 'number' ? item : item?.id;
+    if (typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId > 0) {
+      ids.add(rawId);
+    }
+  }
+  return Array.from(ids);
+}
+
+function parseIgdbStoreLinks(websites?: IGDBGame['websites']): GameStoreLink[] {
+  if (!Array.isArray(websites)) return [];
+  const results: GameStoreLink[] = [];
+  const seenStore = new Set<string>();
+
+  const classify = (
+    url: string,
+    typeLabel: string,
+    category?: number
+  ): { store: GameStoreLink['store']; label: string } | null => {
+    const u = url.toLowerCase();
+    const t = typeLabel.toLowerCase();
+    if (u.includes('store.steampowered.com') || t.includes('steam') || category === 13) {
+      return { store: 'steam', label: 'Steam' };
+    }
+    if (u.includes('store.playstation.com') || t.includes('playstation')) {
+      return { store: 'playstation', label: 'PlayStation' };
+    }
+    if (u.includes('xbox.com') || u.includes('microsoft.com/en-us/p/') || t.includes('xbox')) {
+      return { store: 'xbox', label: 'Xbox' };
+    }
+    if (u.includes('nintendo.com') || t.includes('nintendo')) {
+      return { store: 'nintendo', label: 'Nintendo' };
+    }
+    if (u.includes('epicgames.com') || t.includes('epic') || category === 16) {
+      return { store: 'epic', label: 'Epic Games' };
+    }
+    if (u.includes('gog.com') || t.includes('gog') || category === 17) {
+      return { store: 'gog', label: 'GOG' };
+    }
+    if (u.includes('itch.io') || t.includes('itch') || category === 15) {
+      return { store: 'itch', label: 'itch.io' };
+    }
+    if (t.includes('official') || category === 1) {
+      return { store: 'official', label: 'Official Site' };
+    }
+    return null;
+  };
+
+  for (const site of websites) {
+    const url = typeof site?.url === 'string' ? site.url.trim() : '';
+    if (!url || !/^https?:\/\//i.test(url)) continue;
+    const typeLabel =
+      site.type && typeof site.type === 'object' ? String(site.type.type || '') : '';
+    const match = classify(url, typeLabel, site.category);
+    if (!match || seenStore.has(match.store)) continue;
+    seenStore.add(match.store);
+    results.push({ label: match.label, url, store: match.store });
+  }
+
+  return results;
+}
+
+function parseIgdbTrailers(videos?: IGDBGame['videos']): GameTrailer[] {
+  if (!Array.isArray(videos)) return [];
+  const results: GameTrailer[] = [];
+  const seen = new Set<string>();
+  for (const v of videos) {
+    const videoId = typeof v?.video_id === 'string' ? v.video_id.trim() : '';
+    if (!videoId || seen.has(videoId)) continue;
+    seen.add(videoId);
+    results.push({
+      videoId,
+      name: (v.name || 'Trailer').trim(),
+      url: `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`
+    });
+    if (results.length >= 6) break;
+  }
+  return results;
+}
+
+function parseIgdbPlatformReleaseDates(
+  releaseDates?: IGDBGame['release_dates']
+): GamePlatformReleaseDate[] {
+  if (!Array.isArray(releaseDates)) return [];
+  const byPlatform = new Map<string, GamePlatformReleaseDate>();
+  for (const rd of releaseDates) {
+    const plat = (rd?.platform?.abbreviation || rd?.platform?.name || '').trim();
+    if (!plat) continue;
+    const dateStr =
+      typeof rd.date === 'number' && Number.isFinite(rd.date)
+        ? parseIgdbEpochDate(rd.date).releaseDate
+        : '';
+    const human = (rd.human || dateStr || 'TBA').trim();
+    const existing = byPlatform.get(plat);
+    if (!existing) {
+      byPlatform.set(plat, { platform: plat, ...(dateStr ? { date: dateStr } : {}), human });
+    } else if (dateStr && (!existing.date || dateStr < existing.date)) {
+      byPlatform.set(plat, { platform: plat, date: dateStr, human });
+    }
+  }
+  return Array.from(byPlatform.values()).sort((a, b) => {
+    if (a.date && b.date) return a.date.localeCompare(b.date);
+    if (a.date) return -1;
+    if (b.date) return 1;
+    return a.platform.localeCompare(b.platform);
+  });
+}
+
+function parseIgdbMultiplayerInfo(
+  modes?: IGDBGame['multiplayer_modes']
+): GameMultiplayerSummary | null {
+  if (!Array.isArray(modes) || modes.length === 0) return null;
+  const summary: GameMultiplayerSummary = {};
+  let hasAny = false;
+  for (const m of modes) {
+    if (!m) continue;
+    if (m.onlinecoop) { summary.onlineCoop = true; hasAny = true; }
+    if (m.offlinecoop) { summary.offlineCoop = true; hasAny = true; }
+    if (m.campaigncoop) { summary.campaignCoop = true; hasAny = true; }
+    if (m.splitscreen || m.splitscreenonline) { summary.splitscreen = true; hasAny = true; }
+    if (m.lancoop) { summary.lanCoop = true; hasAny = true; }
+    if (m.dropin) { summary.dropIn = true; hasAny = true; }
+    if (typeof m.onlinemax === 'number' && m.onlinemax > (summary.maxOnlinePlayers || 0)) {
+      summary.maxOnlinePlayers = m.onlinemax; hasAny = true;
+    }
+    if (typeof m.offlinemax === 'number' && m.offlinemax > (summary.maxOfflinePlayers || 0)) {
+      summary.maxOfflinePlayers = m.offlinemax; hasAny = true;
+    }
+    if (typeof m.onlinecoopmax === 'number' && m.onlinecoopmax > (summary.maxOnlineCoopPlayers || 0)) {
+      summary.maxOnlineCoopPlayers = m.onlinecoopmax; hasAny = true;
+    }
+    if (typeof m.offlinecoopmax === 'number' && m.offlinecoopmax > (summary.maxOfflineCoopPlayers || 0)) {
+      summary.maxOfflineCoopPlayers = m.offlinecoopmax; hasAny = true;
+    }
+  }
+  return hasAny ? summary : null;
+}
+
+const LEGACY_ESRB_RATING: Record<number, string> = {
+  6: 'RP',
+  7: 'EC',
+  8: 'E',
+  9: 'E10+',
+  10: 'T',
+  11: 'M',
+  12: 'AO'
+};
+
+const LEGACY_PEGI_RATING: Record<number, string> = {
+  1: 'PEGI 3',
+  2: 'PEGI 7',
+  3: 'PEGI 12',
+  4: 'PEGI 16',
+  5: 'PEGI 18'
+};
+
+function parseIgdbCertification(ageRatings?: IGDBGame['age_ratings']): string | null {
+  if (!Array.isArray(ageRatings) || ageRatings.length === 0) return null;
+  let esrb: string | null = null;
+  let pegi: string | null = null;
+  let fallback: string | null = null;
+
+  for (const ar of ageRatings) {
+    const orgName = String(ar?.organization?.name || '').trim().toUpperCase();
+    const catRating = String(ar?.rating_category?.rating || '').trim();
+    if (orgName === 'ESRB' && catRating) {
+      esrb = catRating === 'E10' ? 'E10+' : catRating;
+    } else if (orgName === 'PEGI' && catRating) {
+      pegi = catRating.toUpperCase().startsWith('PEGI') ? catRating : `PEGI ${catRating}`;
+    } else if (ar?.category === 1 && typeof ar.rating === 'number' && LEGACY_ESRB_RATING[ar.rating]) {
+      esrb = LEGACY_ESRB_RATING[ar.rating];
+    } else if (ar?.category === 2 && typeof ar.rating === 'number' && LEGACY_PEGI_RATING[ar.rating]) {
+      pegi = LEGACY_PEGI_RATING[ar.rating];
+    } else if (catRating && !fallback) {
+      fallback = orgName ? `${orgName} ${catRating}` : catRating;
+    }
+  }
+
+  return esrb || pegi || fallback || null;
+}
+
+function parseIgdbRelatedGames(raw: IGDBGame): GameRelatedEntry[] {
+  const specs: Array<{ list?: Array<number | IGDBGameRef>; relation: GameRelationKind }> = [
+    { list: raw.remakes, relation: 'remake' },
+    { list: raw.remasters, relation: 'remaster' },
+    { list: raw.expanded_games, relation: 'expanded_game' },
+    { list: raw.standalone_expansions, relation: 'standalone_expansion' },
+    { list: raw.expansions, relation: 'expansion' },
+    { list: raw.dlcs, relation: 'dlc' },
+    { list: raw.ports, relation: 'port' }
+  ];
+
+  const entries: GameRelatedEntry[] = [];
+  const seen = new Set<number>();
+
+  for (const spec of specs) {
+    if (!Array.isArray(spec.list)) continue;
+    for (const item of spec.list) {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'number' || !item.name) continue;
+      if (seen.has(item.id)) continue;
+      seen.add(item.id);
+      const { releaseDate, year } = parseIgdbEpochDate(item.first_release_date);
+      entries.push({
+        id: item.id,
+        title: item.name,
+        year,
+        releaseDate: releaseDate || undefined,
+        posterUrl: buildIgdbImageUrl(item.cover?.image_id, 'cover_big'),
+        communityRating:
+          typeof item.total_rating === 'number' && Number.isFinite(item.total_rating)
+            ? Math.round((item.total_rating / 10) * 10) / 10
+            : null,
+        relation: spec.relation,
+        versionTitle: item.version_title || null,
+        gameType: parseIgdbGameType(item.game_type, item.category, false)
+      });
+    }
+  }
+
+  return entries;
+}
+
+function parseIgdbSimilarGames(rawList?: IGDBGame['similar_games']): GameSimilarEntry[] {
+  if (!Array.isArray(rawList)) return [];
+  const entries: GameSimilarEntry[] = [];
+  const seen = new Set<number>();
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object' || typeof item.id !== 'number' || !item.name) continue;
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    const { releaseDate, year } = parseIgdbEpochDate(item.first_release_date);
+    const platforms = Array.from(
+      new Set((item.platforms || []).map(p => (p?.abbreviation || p?.name || '').trim()).filter(Boolean))
+    );
+    const genres = Array.from(
+      new Set((item.genres || []).map(g => (g?.name || '').trim()).filter(Boolean))
+    );
+    entries.push({
+      id: item.id,
+      title: item.name,
+      year,
+      releaseDate: releaseDate || undefined,
+      posterUrl: buildIgdbImageUrl(item.cover?.image_id, 'cover_big'),
+      communityRating:
+        typeof item.total_rating === 'number' && Number.isFinite(item.total_rating)
+          ? Math.round((item.total_rating / 10) * 10) / 10
+          : null,
+      platforms: platforms.length > 0 ? platforms : undefined,
+      genres: genres.length > 0 ? genres : undefined
+    });
+    if (entries.length >= 12) break;
+  }
+  return entries;
+}
+
 /**
  * Normalize a raw IGDB v4 game object (and optional time-to-beat record) into MediaSearchResult.
  */
 export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | null): MediaSearchResult {
-  let releaseDate = '';
-  let year: number | string = 'N/A';
-  if (typeof raw.first_release_date === 'number' && Number.isFinite(raw.first_release_date)) {
-    const dt = new Date(raw.first_release_date * 1000);
-    if (!Number.isNaN(dt.getTime())) {
-      releaseDate = dt.toISOString().slice(0, 10);
-      year = dt.getUTCFullYear();
-    }
-  }
+  const { releaseDate, year } = parseIgdbEpochDate(raw.first_release_date);
 
   let communityRating: number | null = null;
   let communityRatingCount: number | null = null;
@@ -164,6 +495,19 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
     communityRatingCount = typeof raw.rating_count === 'number' ? raw.rating_count : null;
   }
 
+  const criticRating =
+    typeof raw.aggregated_rating === 'number' && Number.isFinite(raw.aggregated_rating)
+      ? Math.round((raw.aggregated_rating / 10) * 10) / 10
+      : null;
+  const criticRatingCount =
+    typeof raw.aggregated_rating_count === 'number' ? raw.aggregated_rating_count : null;
+  const playerRating =
+    typeof raw.rating === 'number' && Number.isFinite(raw.rating)
+      ? Math.round((raw.rating / 10) * 10) / 10
+      : null;
+  const playerRatingCount =
+    typeof raw.rating_count === 'number' ? raw.rating_count : null;
+
   const posterUrl =
     buildIgdbImageUrl(raw.cover?.image_id, 'cover_big_2x') ||
     buildIgdbImageUrl(raw.artworks?.[0]?.image_id, 'cover_big_2x') ||
@@ -172,6 +516,22 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
   const backdropUrl =
     buildIgdbImageUrl(raw.artworks?.[0]?.image_id, '1080p') ||
     buildIgdbImageUrl(raw.screenshots?.[0]?.image_id, 'screenshot_big');
+
+  const screenshots = Array.from(
+    new Set(
+      (raw.screenshots || [])
+        .map(s => buildIgdbImageUrl(s?.image_id, 'screenshot_big'))
+        .filter((u): u is string => Boolean(u))
+    )
+  ).slice(0, 10);
+
+  const artworks = Array.from(
+    new Set(
+      (raw.artworks || [])
+        .map(a => buildIgdbImageUrl(a?.image_id, '1080p'))
+        .filter((u): u is string => Boolean(u))
+    )
+  ).slice(0, 6);
 
   const genres = Array.from(
     new Set(
@@ -210,14 +570,67 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
   const primaryFranchise = raw.franchises?.[0];
   const primaryCollection = raw.collections?.[0];
 
-  const ttbSeconds =
-    typeof timeToBeat?.normally === 'number' && timeToBeat.normally > 0
-      ? timeToBeat.normally
-      : typeof timeToBeat?.hastily === 'number' && timeToBeat.hastily > 0
-        ? timeToBeat.hastily
+  const parentGameId =
+    typeof raw.parent_game === 'number'
+      ? raw.parent_game
+      : raw.parent_game && typeof raw.parent_game === 'object'
+        ? raw.parent_game.id
         : null;
+  const parentGameName =
+    raw.parent_game && typeof raw.parent_game === 'object' ? raw.parent_game.name || null : null;
+
+  const versionParentId =
+    typeof raw.version_parent === 'number'
+      ? raw.version_parent
+      : raw.version_parent && typeof raw.version_parent === 'object'
+        ? raw.version_parent.id
+        : null;
+  const versionParentName =
+    raw.version_parent && typeof raw.version_parent === 'object'
+      ? raw.version_parent.name || null
+      : null;
+
+  const gameType = parseIgdbGameType(raw.game_type, raw.category, versionParentId != null);
+
+  const toHours = (sec?: number) =>
+    typeof sec === 'number' && Number.isFinite(sec) && sec > 0
+      ? Math.round((sec / 3600) * 10) / 10
+      : null;
+
+  const playtimeMainHours = toHours(timeToBeat?.hastily);
+  const playtimeMainExtrasHours = toHours(timeToBeat?.normally);
+  const playtimeCompletionistHours = toHours(timeToBeat?.completely);
   const estimatedPlaytimeHours =
-    ttbSeconds != null ? Math.round((ttbSeconds / 3600) * 10) / 10 : null;
+    playtimeMainExtrasHours ?? playtimeMainHours ?? playtimeCompletionistHours ?? null;
+
+  const relatedGames = parseIgdbRelatedGames(raw);
+  const similarGames = parseIgdbSimilarGames(raw.similar_games);
+  const storeLinks = parseIgdbStoreLinks(raw.websites);
+  const trailers = parseIgdbTrailers(raw.videos);
+  const platformReleaseDates = parseIgdbPlatformReleaseDates(raw.release_dates);
+  const multiplayerInfo = parseIgdbMultiplayerInfo(raw.multiplayer_modes);
+  const certification = parseIgdbCertification(raw.age_ratings);
+
+  const gameModes = Array.from(
+    new Set((raw.game_modes || []).map(m => (m?.name || '').trim()).filter(Boolean))
+  );
+  const playerPerspectives = Array.from(
+    new Set((raw.player_perspectives || []).map(p => (p?.name || '').trim()).filter(Boolean))
+  );
+  const themes = Array.from(
+    new Set((raw.themes || []).map(t => (t?.name || '').trim()).filter(Boolean))
+  );
+  const gameEngines = Array.from(
+    new Set((raw.game_engines || []).map(e => (e?.name || '').trim()).filter(Boolean))
+  );
+
+  const remasterIds = extractNumericIds(raw.remasters);
+  const remakeIds = extractNumericIds(raw.remakes);
+  const expandedGameIds = extractNumericIds(raw.expanded_games);
+  const portIds = extractNumericIds(raw.ports);
+  const dlcIds = extractNumericIds(raw.dlcs);
+  const expansionIds = extractNumericIds(raw.expansions);
+  const standaloneExpansionIds = extractNumericIds(raw.standalone_expansions);
 
   return {
     externalId: raw.id,
@@ -231,8 +644,15 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
     rating: null,
     communityRating,
     communityRatingCount,
+    criticRating,
+    criticRatingCount,
+    playerRating,
+    playerRatingCount,
+    certification,
     posterUrl,
     backdropUrl,
+    screenshots: screenshots.length > 0 ? screenshots : undefined,
+    artworks: artworks.length > 0 ? artworks : undefined,
     popularity: typeof raw.hypes === 'number' ? raw.hypes : undefined,
     genres: genres.length > 0 ? genres : undefined,
     platforms: platforms.length > 0 ? platforms : undefined,
@@ -241,10 +661,36 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
     publisher: publishers[0] || undefined,
     publishers: publishers.length > 0 ? publishers : undefined,
     estimatedPlaytimeHours,
+    playtimeMainHours,
+    playtimeMainExtrasHours,
+    playtimeCompletionistHours,
     gameFranchiseId: primaryFranchise?.id ?? null,
     gameFranchiseName: primaryFranchise?.name ?? null,
     gameCollectionId: primaryCollection?.id ?? null,
-    gameCollectionName: primaryCollection?.name ?? null
+    gameCollectionName: primaryCollection?.name ?? null,
+    gameType,
+    parentGameId,
+    parentGameName,
+    versionParentId,
+    versionParentName,
+    versionTitle: raw.version_title || null,
+    relatedGames: relatedGames.length > 0 ? relatedGames : undefined,
+    similarGames: similarGames.length > 0 ? similarGames : undefined,
+    storeLinks: storeLinks.length > 0 ? storeLinks : undefined,
+    trailers: trailers.length > 0 ? trailers : undefined,
+    platformReleaseDates: platformReleaseDates.length > 0 ? platformReleaseDates : undefined,
+    gameModes: gameModes.length > 0 ? gameModes : undefined,
+    multiplayerInfo,
+    playerPerspectives: playerPerspectives.length > 0 ? playerPerspectives : undefined,
+    themes: themes.length > 0 ? themes : undefined,
+    gameEngines: gameEngines.length > 0 ? gameEngines : undefined,
+    remasterIds: remasterIds.length > 0 ? remasterIds : undefined,
+    remakeIds: remakeIds.length > 0 ? remakeIds : undefined,
+    expandedGameIds: expandedGameIds.length > 0 ? expandedGameIds : undefined,
+    portIds: portIds.length > 0 ? portIds : undefined,
+    dlcIds: dlcIds.length > 0 ? dlcIds : undefined,
+    expansionIds: expansionIds.length > 0 ? expansionIds : undefined,
+    standaloneExpansionIds: standaloneExpansionIds.length > 0 ? standaloneExpansionIds : undefined
   };
 }
 
@@ -400,43 +846,89 @@ export async function fetchIGDBGameDetails(igdbId: string | number): Promise<Ful
 }
 
 /**
- * Fetch an IGDB franchise or collection with its games list.
+ * Fetch an IGDB franchise or collection with its games list (with offline-first caching).
  */
 export async function fetchIGDBFranchise(
   id: string | number,
-  kind: 'franchise' | 'collection' = 'franchise'
+  kind: 'franchise' | 'collection' = 'franchise',
+  options?: { forceRefresh?: boolean }
 ): Promise<IGDBFranchiseDetail | null> {
+  const cached = await getCachedGameSeries(kind, id);
+  if (cached && cached.isFresh && !options?.forceRefresh) {
+    return cached.data;
+  }
+
   const { proxyUrl, proxyKey } = await getIgdbProxyConfig();
   if (!proxyUrl) {
+    if (cached) return cached.data;
     throw new Error(
       'IGDB proxy is not configured. Add your Cloudflare Worker URL in Settings -> IGDB Games API (or configure Cloud Sync).'
     );
   }
 
   const url = `${proxyUrl}/api/igdb/${kind}/${encodeURIComponent(String(id))}`;
-  const res = await fetch(url, {
-    method: 'GET',
-    headers: buildIgdbProxyHeaders(proxyKey)
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'GET',
+      headers: buildIgdbProxyHeaders(proxyKey)
+    });
+  } catch (err) {
+    if (cached) return cached.data;
+    throw err;
+  }
 
   if (res.status === 404) return null;
   if (!res.ok) {
+    if (cached) return cached.data;
     throw new Error(await parseProxyErrorMessage(res, `IGDB ${kind} request failed`));
   }
 
   const data = (await res.json()) as {
     franchise?: { id: number; name: string; games?: IGDBGame[] };
-    collection?: { id: number; name: string; games?: IGDBGame[] };
+    collection?: {
+      id: number;
+      name: string;
+      games?: IGDBGame[];
+      as_parent_relations?: Array<{ child_collection?: { id?: number; name?: string } }>;
+      as_child_relations?: Array<{ parent_collection?: { id?: number; name?: string } }>;
+    };
   };
   const group = kind === 'franchise' ? data?.franchise : data?.collection;
   if (!group) return null;
 
-  return {
+  const relatedCollections: IGDBRelatedCollection[] = [];
+  if (kind === 'collection' && data?.collection) {
+    const seenCol = new Set<number>([group.id]);
+    for (const rel of data.collection.as_parent_relations || []) {
+      const child = rel?.child_collection;
+      if (child && typeof child.id === 'number' && child.name && !seenCol.has(child.id)) {
+        seenCol.add(child.id);
+        relatedCollections.push({ id: child.id, name: child.name, relation: 'child' });
+      }
+    }
+    for (const rel of data.collection.as_child_relations || []) {
+      const parent = rel?.parent_collection;
+      if (parent && typeof parent.id === 'number' && parent.name && !seenCol.has(parent.id)) {
+        seenCol.add(parent.id);
+        relatedCollections.push({ id: parent.id, name: parent.name, relation: 'parent' });
+      }
+    }
+  }
+
+  const detail: IGDBFranchiseDetail = {
     id: group.id,
     name: group.name,
     kind,
-    games: Array.isArray(group.games) ? group.games.map(g => normalizeIGDBGame(g)) : []
+    games: Array.isArray(group.games) ? group.games.map(g => normalizeIGDBGame(g)) : [],
+    ...(relatedCollections.length > 0 ? { relatedCollections } : {})
   };
+
+  try {
+    return await saveCachedGameSeries(detail);
+  } catch {
+    return detail;
+  }
 }
 
 /**
@@ -468,6 +960,13 @@ export async function syncGameMetadata(
   const mergedPublishers =
     f.publishers && f.publishers.length > 0 ? f.publishers : mediaItem.publishers;
 
+  const targetHours =
+    mediaItem.playtimeTarget === 'main'
+      ? (f.playtimeMainHours ?? mediaItem.playtimeMainHours)
+      : mediaItem.playtimeTarget === 'completionist'
+        ? (f.playtimeCompletionistHours ?? mediaItem.playtimeCompletionistHours)
+        : (f.playtimeMainExtrasHours ?? mediaItem.playtimeMainExtrasHours);
+
   const merged: MediaItem = {
     ...mediaItem,
     igdbId: f.igdbId ?? igdbId,
@@ -485,16 +984,44 @@ export async function syncGameMetadata(
     publishers: mergedPublishers,
     communityRating: f.communityRating ?? mediaItem.communityRating ?? null,
     communityRatingCount: f.communityRatingCount ?? mediaItem.communityRatingCount ?? null,
-    estimatedPlaytimeHours: f.estimatedPlaytimeHours ?? mediaItem.estimatedPlaytimeHours ?? null,
+    criticRating: f.criticRating ?? mediaItem.criticRating ?? null,
+    criticRatingCount: f.criticRatingCount ?? mediaItem.criticRatingCount ?? null,
+    playerRating: f.playerRating ?? mediaItem.playerRating ?? null,
+    playerRatingCount: f.playerRatingCount ?? mediaItem.playerRatingCount ?? null,
+    certification: f.certification ?? mediaItem.certification ?? null,
+    estimatedPlaytimeHours: targetHours ?? f.estimatedPlaytimeHours ?? mediaItem.estimatedPlaytimeHours ?? null,
+    playtimeMainHours: f.playtimeMainHours ?? mediaItem.playtimeMainHours ?? null,
+    playtimeMainExtrasHours: f.playtimeMainExtrasHours ?? mediaItem.playtimeMainExtrasHours ?? null,
+    playtimeCompletionistHours: f.playtimeCompletionistHours ?? mediaItem.playtimeCompletionistHours ?? null,
     gameFranchiseId: f.gameFranchiseId ?? mediaItem.gameFranchiseId ?? null,
     gameFranchiseName: f.gameFranchiseName ?? mediaItem.gameFranchiseName ?? null,
     gameCollectionId: f.gameCollectionId ?? mediaItem.gameCollectionId ?? null,
     gameCollectionName: f.gameCollectionName ?? mediaItem.gameCollectionName ?? null,
+    gameType: f.gameType && f.gameType !== 'unknown' ? f.gameType : mediaItem.gameType,
+    parentGameId: f.parentGameId ?? mediaItem.parentGameId ?? null,
+    parentGameName: f.parentGameName ?? mediaItem.parentGameName ?? null,
+    versionParentId: f.versionParentId ?? mediaItem.versionParentId ?? null,
+    versionParentName: f.versionParentName ?? mediaItem.versionParentName ?? null,
+    versionTitle: f.versionTitle ?? mediaItem.versionTitle ?? null,
+    relatedGames: f.relatedGames?.length ? f.relatedGames : mediaItem.relatedGames,
+    similarGames: f.similarGames?.length ? f.similarGames : mediaItem.similarGames,
+    storeLinks: f.storeLinks?.length ? f.storeLinks : mediaItem.storeLinks,
+    trailers: f.trailers?.length ? f.trailers : mediaItem.trailers,
+    platformReleaseDates: f.platformReleaseDates?.length ? f.platformReleaseDates : mediaItem.platformReleaseDates,
+    screenshots: f.screenshots?.length ? f.screenshots : mediaItem.screenshots,
+    artworks: f.artworks?.length ? f.artworks : mediaItem.artworks,
+    gameModes: f.gameModes?.length ? f.gameModes : mediaItem.gameModes,
+    multiplayerInfo: f.multiplayerInfo ?? mediaItem.multiplayerInfo ?? null,
+    playerPerspectives: f.playerPerspectives?.length ? f.playerPerspectives : mediaItem.playerPerspectives,
+    themes: f.themes?.length ? f.themes : mediaItem.themes,
+    gameEngines: f.gameEngines?.length ? f.gameEngines : mediaItem.gameEngines,
     // Strictly preserve user fields
     status: mediaItem.status,
     selectedPlatform: mediaItem.selectedPlatform ?? null,
     hoursPlayed: mediaItem.hoursPlayed ?? 0,
     completionPercent: mediaItem.completionPercent ?? 0,
+    playtimeTarget: mediaItem.playtimeTarget,
+    completedDlcIds: mediaItem.completedDlcIds,
     rating: mediaItem.rating ?? null,
     notes: mediaItem.notes,
     lists: mediaItem.lists,
@@ -515,15 +1042,36 @@ export async function syncGameMetadata(
     merged.backdropUrl !== mediaItem.backdropUrl ||
     merged.communityRating !== (mediaItem.communityRating ?? null) ||
     merged.communityRatingCount !== (mediaItem.communityRatingCount ?? null) ||
+    merged.criticRating !== (mediaItem.criticRating ?? null) ||
+    merged.playerRating !== (mediaItem.playerRating ?? null) ||
+    merged.certification !== (mediaItem.certification ?? null) ||
     merged.estimatedPlaytimeHours !== (mediaItem.estimatedPlaytimeHours ?? null) ||
+    merged.playtimeMainHours !== (mediaItem.playtimeMainHours ?? null) ||
+    merged.playtimeMainExtrasHours !== (mediaItem.playtimeMainExtrasHours ?? null) ||
+    merged.playtimeCompletionistHours !== (mediaItem.playtimeCompletionistHours ?? null) ||
     merged.developer !== mediaItem.developer ||
     merged.publisher !== mediaItem.publisher ||
     merged.gameFranchiseName !== (mediaItem.gameFranchiseName ?? null) ||
     merged.gameCollectionName !== (mediaItem.gameCollectionName ?? null) ||
+    merged.gameType !== mediaItem.gameType ||
+    merged.versionParentId !== (mediaItem.versionParentId ?? null) ||
+    merged.parentGameId !== (mediaItem.parentGameId ?? null) ||
+    JSON.stringify(merged.relatedGames || []) !== JSON.stringify(mediaItem.relatedGames || []) ||
+    JSON.stringify(merged.similarGames || []) !== JSON.stringify(mediaItem.similarGames || []) ||
+    JSON.stringify(merged.storeLinks || []) !== JSON.stringify(mediaItem.storeLinks || []) ||
+    JSON.stringify(merged.trailers || []) !== JSON.stringify(mediaItem.trailers || []) ||
+    JSON.stringify(merged.platformReleaseDates || []) !== JSON.stringify(mediaItem.platformReleaseDates || []) ||
+    JSON.stringify(merged.multiplayerInfo || null) !== JSON.stringify(mediaItem.multiplayerInfo || null) ||
     !arraysEqual(merged.genres, mediaItem.genres) ||
     !arraysEqual(merged.platforms, mediaItem.platforms) ||
     !arraysEqual(merged.developers, mediaItem.developers) ||
-    !arraysEqual(merged.publishers, mediaItem.publishers);
+    !arraysEqual(merged.publishers, mediaItem.publishers) ||
+    !arraysEqual(merged.gameModes, mediaItem.gameModes) ||
+    !arraysEqual(merged.playerPerspectives, mediaItem.playerPerspectives) ||
+    !arraysEqual(merged.themes, mediaItem.themes) ||
+    !arraysEqual(merged.gameEngines, mediaItem.gameEngines) ||
+    !arraysEqual(merged.screenshots, mediaItem.screenshots) ||
+    !arraysEqual(merged.artworks, mediaItem.artworks);
 
   if (hasUpdates) {
     const saved = await saveMediaItem(merged, []);
@@ -1896,10 +2444,36 @@ export async function fetchFullMediaDetails(
               communityRating: fresh.media.communityRating ?? item.communityRating ?? null,
               communityRatingCount: fresh.media.communityRatingCount ?? item.communityRatingCount ?? null,
               estimatedPlaytimeHours: fresh.media.estimatedPlaytimeHours ?? item.estimatedPlaytimeHours ?? null,
+              playtimeMainHours: fresh.media.playtimeMainHours ?? item.playtimeMainHours ?? null,
+              playtimeMainExtrasHours: fresh.media.playtimeMainExtrasHours ?? item.playtimeMainExtrasHours ?? null,
+              playtimeCompletionistHours: fresh.media.playtimeCompletionistHours ?? item.playtimeCompletionistHours ?? null,
+              criticRating: fresh.media.criticRating ?? item.criticRating ?? null,
+              criticRatingCount: fresh.media.criticRatingCount ?? item.criticRatingCount ?? null,
+              playerRating: fresh.media.playerRating ?? item.playerRating ?? null,
+              playerRatingCount: fresh.media.playerRatingCount ?? item.playerRatingCount ?? null,
+              certification: fresh.media.certification ?? item.certification ?? null,
               gameFranchiseId: fresh.media.gameFranchiseId ?? item.gameFranchiseId ?? null,
               gameFranchiseName: fresh.media.gameFranchiseName ?? item.gameFranchiseName ?? null,
               gameCollectionId: fresh.media.gameCollectionId ?? item.gameCollectionId ?? null,
               gameCollectionName: fresh.media.gameCollectionName ?? item.gameCollectionName ?? null,
+              gameType: fresh.media.gameType && fresh.media.gameType !== 'unknown' ? fresh.media.gameType : item.gameType,
+              parentGameId: fresh.media.parentGameId ?? item.parentGameId ?? null,
+              parentGameName: fresh.media.parentGameName ?? item.parentGameName ?? null,
+              versionParentId: fresh.media.versionParentId ?? item.versionParentId ?? null,
+              versionParentName: fresh.media.versionParentName ?? item.versionParentName ?? null,
+              versionTitle: fresh.media.versionTitle ?? item.versionTitle ?? null,
+              relatedGames: fresh.media.relatedGames?.length ? fresh.media.relatedGames : item.relatedGames,
+              similarGames: fresh.media.similarGames?.length ? fresh.media.similarGames : item.similarGames,
+              storeLinks: fresh.media.storeLinks?.length ? fresh.media.storeLinks : item.storeLinks,
+              trailers: fresh.media.trailers?.length ? fresh.media.trailers : item.trailers,
+              platformReleaseDates: fresh.media.platformReleaseDates?.length ? fresh.media.platformReleaseDates : item.platformReleaseDates,
+              screenshots: fresh.media.screenshots?.length ? fresh.media.screenshots : item.screenshots,
+              artworks: fresh.media.artworks?.length ? fresh.media.artworks : item.artworks,
+              gameModes: fresh.media.gameModes?.length ? fresh.media.gameModes : item.gameModes,
+              multiplayerInfo: fresh.media.multiplayerInfo ?? item.multiplayerInfo ?? null,
+              playerPerspectives: fresh.media.playerPerspectives?.length ? fresh.media.playerPerspectives : item.playerPerspectives,
+              themes: fresh.media.themes?.length ? fresh.media.themes : item.themes,
+              gameEngines: fresh.media.gameEngines?.length ? fresh.media.gameEngines : item.gameEngines,
               selectedPlatform: item.selectedPlatform ?? null,
               hoursPlayed: item.hoursPlayed ?? 0,
               completionPercent: item.completionPercent ?? (item.status === 'completed' ? 100 : 0),

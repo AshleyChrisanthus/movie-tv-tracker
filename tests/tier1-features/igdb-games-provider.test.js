@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { getApiModule, getDbModule, resetDatabase, mockFetch, restoreFetch } from '../helpers/setup.js';
 import worker, { resetIgdbTokenCache } from '../../server/cloudflare-sync-worker.js';
+import igdbWorker, { resetIgdbTokenCache as resetStandaloneIgdbCache } from '../../server/cloudflare-igdb-worker.js';
 import { isMediaMatch } from '../../src/utils/mediaMatch.ts';
 
 function createMockKv() {
@@ -440,5 +441,102 @@ describe('Tier 1: IGDB Cloudflare Worker Proxy & Client API (Issue #74)', () => 
     const withGames = await apiModule.searchMedia('dune', { typeFilter: 'all', includeGames: true });
     assert.ok(seenUrls.some(u => u.includes('/api/igdb/search')), 'all-search with includeGames: true MUST hit IGDB');
     assert.ok(withGames.some(item => item.type === 'game' && item.source === 'igdb'));
+  });
+
+  it('serves standalone IGDB worker routes without KV or vault endpoints and returns rich fields', async () => {
+    resetStandaloneIgdbCache();
+    const env = { TWITCH_CLIENT_ID: 'cid', TWITCH_CLIENT_SECRET: 'csec' };
+    let igdbQueryBody = '';
+
+    mockFetch(async (url, opts) => {
+      if (String(url).includes('id.twitch.tv/oauth2/token')) {
+        return { ok: true, json: async () => ({ access_token: 'tok_standalone', expires_in: 3600 }) };
+      }
+      if (String(url).includes('api.igdb.com/v4/games')) {
+        igdbQueryBody = String(opts?.body || '');
+        return { ok: true, json: async () => [SAMPLE_IGDB_GAME] };
+      }
+      if (String(url).includes('api.igdb.com/v4/game_time_to_beats')) {
+        return { ok: true, json: async () => [SAMPLE_TIME_TO_BEAT] };
+      }
+      return { ok: false, status: 404, text: async () => 'not found' };
+    });
+
+    const vaultRes = await igdbWorker.fetch(new Request('https://igdb.workers.dev/api/vault/test'), env);
+    assert.equal(vaultRes.status, 404);
+
+    const gameRes = await igdbWorker.fetch(new Request('https://igdb.workers.dev/api/igdb/game/119133'), env);
+    assert.equal(gameRes.status, 200);
+    const body = await gameRes.json();
+    assert.equal(body.game.id, 119133);
+    assert.equal(body.timeToBeat.normally, 212400);
+    assert.match(igdbQueryBody, /similar_games\.id/);
+    assert.match(igdbQueryBody, /remasters\.id/);
+    assert.match(igdbQueryBody, /websites\.url/);
+    resetStandaloneIgdbCache();
+  });
+
+  it('normalizes 3-tier playtime, critic/player ratings, age rating, related & similar games, store links, and caches series offline', async () => {
+    const richGame = {
+      ...SAMPLE_IGDB_GAME,
+      aggregated_rating: 96,
+      aggregated_rating_count: 100,
+      rating: 91,
+      rating_count: 500,
+      game_type: { id: 0, type: 'Main Game' },
+      remasters: [{ id: 222, name: 'Elden Ring Enhanced', first_release_date: 1735689600, total_rating: 95, cover: { image_id: 'co999' } }],
+      similar_games: [{ id: 333, name: 'Dark Souls III', first_release_date: 1458777600, total_rating: 89, platforms: [{ abbreviation: 'PC' }] }],
+      websites: [{ url: 'https://store.steampowered.com/app/1245620/ELDEN_RING/', type: { type: 'Steam' } }],
+      videos: [{ video_id: 'E3Huy2cdih0', name: 'Official Trailer' }],
+      release_dates: [{ date: 1645747200, human: 'Feb 25, 2022', platform: { abbreviation: 'PC' } }],
+      game_modes: [{ name: 'Single player' }, { name: 'Co-operative' }],
+      multiplayer_modes: [{ onlinecoop: true, onlinecoopmax: 3 }],
+      player_perspectives: [{ name: 'Third person' }],
+      themes: [{ name: 'Open world' }],
+      game_engines: [{ name: 'Proprietary' }],
+      age_ratings: [{ organization: { name: 'ESRB' }, rating_category: { rating: 'M' } }]
+    };
+
+    const norm = apiModule.normalizeIGDBGame(richGame, SAMPLE_TIME_TO_BEAT);
+    assert.equal(norm.playtimeMainHours, 35);
+    assert.equal(norm.playtimeMainExtrasHours, 59);
+    assert.equal(norm.playtimeCompletionistHours, 135);
+    assert.equal(norm.criticRating, 9.6);
+    assert.equal(norm.playerRating, 9.1);
+    assert.equal(norm.certification, 'M');
+    assert.equal(norm.gameType, 'main_game');
+    assert.equal(norm.relatedGames?.length, 1);
+    assert.equal(norm.relatedGames?.[0].relation, 'remaster');
+    assert.equal(norm.similarGames?.[0].title, 'Dark Souls III');
+    assert.equal(norm.storeLinks?.[0].store, 'steam');
+    assert.equal(norm.trailers?.[0].videoId, 'E3Huy2cdih0');
+    assert.equal(norm.platformReleaseDates?.[0].platform, 'PC');
+    assert.equal(norm.multiplayerInfo?.onlineCoop, true);
+    assert.equal(norm.multiplayerInfo?.maxOnlineCoopPlayers, 3);
+
+    await dbModule.setSetting(apiModule.IGDB_PROXY_URL_SETTING_KEY, 'https://igdb.workers.dev');
+    let fetchCount = 0;
+    mockFetch(async () => {
+      fetchCount++;
+      return {
+        ok: true,
+        json: async () => ({
+          collection: {
+            id: 7654,
+            name: 'Elden Ring Series',
+            games: [richGame],
+            as_parent_relations: [{ child_collection: { id: 8000, name: 'Elden Ring Spin-offs' } }]
+          }
+        })
+      };
+    });
+
+    const first = await apiModule.fetchIGDBFranchise(7654, 'collection');
+    assert.equal(first?.relatedCollections?.[0]?.name, 'Elden Ring Spin-offs');
+    assert.equal(fetchCount, 1);
+
+    const second = await apiModule.fetchIGDBFranchise(7654, 'collection');
+    assert.equal(second?.name, 'Elden Ring Series');
+    assert.equal(fetchCount, 1, 'Second fetch within TTL must hit offline cache');
   });
 });

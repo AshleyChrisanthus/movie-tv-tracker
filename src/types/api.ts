@@ -1,4 +1,16 @@
-import type { MediaItem, EpisodeItem, MediaType, MediaSource } from './media';
+import type {
+  MediaItem,
+  EpisodeItem,
+  MediaType,
+  MediaSource,
+  GameTypeCategory,
+  GameRelatedEntry,
+  GameSimilarEntry,
+  GameStoreLink,
+  GameTrailer,
+  GamePlatformReleaseDate,
+  GameMultiplayerSummary
+} from './media';
 
 /**
  * Normalized search result across all providers (TMDB, TVMaze, iTunes).
@@ -47,6 +59,38 @@ export interface MediaSearchResult {
   gameFranchiseName?: string | null;
   gameCollectionId?: number | string | null;
   gameCollectionName?: string | null;
+  gameType?: GameTypeCategory;
+  parentGameId?: number | null;
+  parentGameName?: string | null;
+  versionParentId?: number | null;
+  versionParentName?: string | null;
+  versionTitle?: string | null;
+  playtimeMainHours?: number | null;
+  playtimeMainExtrasHours?: number | null;
+  playtimeCompletionistHours?: number | null;
+  criticRating?: number | null;
+  criticRatingCount?: number | null;
+  playerRating?: number | null;
+  playerRatingCount?: number | null;
+  relatedGames?: GameRelatedEntry[];
+  similarGames?: GameSimilarEntry[];
+  storeLinks?: GameStoreLink[];
+  trailers?: GameTrailer[];
+  platformReleaseDates?: GamePlatformReleaseDate[];
+  screenshots?: string[];
+  artworks?: string[];
+  gameModes?: string[];
+  multiplayerInfo?: GameMultiplayerSummary | null;
+  playerPerspectives?: string[];
+  themes?: string[];
+  gameEngines?: string[];
+  remasterIds?: number[];
+  remakeIds?: number[];
+  expandedGameIds?: number[];
+  portIds?: number[];
+  dlcIds?: number[];
+  expansionIds?: number[];
+  standaloneExpansionIds?: number[];
 }
 
 /**
@@ -337,6 +381,28 @@ export interface IGDBImageRef {
 }
 
 /**
+ * Raw IGDB API v4 game reference (used inside parent/child/DLC/remaster/similar arrays).
+ */
+export interface IGDBGameTypeRef {
+  id?: number;
+  type?: string;
+}
+
+export interface IGDBGameRef {
+  id: number;
+  name?: string;
+  first_release_date?: number;
+  total_rating?: number;
+  total_rating_count?: number;
+  cover?: IGDBImageRef | null;
+  game_type?: IGDBGameTypeRef | number | null;
+  category?: number;
+  version_title?: string;
+  platforms?: Array<{ id?: number; name?: string; abbreviation?: string }>;
+  genres?: Array<{ id?: number; name?: string }>;
+}
+
+/**
  * Raw IGDB API v4 game response object.
  */
 export interface IGDBGame {
@@ -365,6 +431,60 @@ export interface IGDBGame {
   }>;
   franchises?: Array<{ id?: number; name?: string }>;
   collections?: Array<{ id?: number; name?: string }>;
+  game_type?: IGDBGameTypeRef | number | null;
+  category?: number;
+  parent_game?: number | IGDBGameRef | null;
+  version_parent?: number | IGDBGameRef | null;
+  version_title?: string;
+  dlcs?: Array<number | IGDBGameRef>;
+  expansions?: Array<number | IGDBGameRef>;
+  standalone_expansions?: Array<number | IGDBGameRef>;
+  remakes?: Array<number | IGDBGameRef>;
+  remasters?: Array<number | IGDBGameRef>;
+  expanded_games?: Array<number | IGDBGameRef>;
+  ports?: Array<number | IGDBGameRef>;
+  similar_games?: Array<number | IGDBGameRef>;
+  websites?: Array<{
+    id?: number;
+    url?: string;
+    category?: number;
+    type?: { id?: number; type?: string } | number | null;
+  }>;
+  videos?: Array<{
+    id?: number;
+    video_id?: string;
+    name?: string;
+  }>;
+  release_dates?: Array<{
+    id?: number;
+    date?: number;
+    human?: string;
+    platform?: { id?: number; name?: string; abbreviation?: string };
+  }>;
+  game_modes?: Array<{ id?: number; name?: string }>;
+  player_perspectives?: Array<{ id?: number; name?: string }>;
+  themes?: Array<{ id?: number; name?: string }>;
+  game_engines?: Array<{ id?: number; name?: string }>;
+  multiplayer_modes?: Array<{
+    campaigncoop?: boolean;
+    dropin?: boolean;
+    lancoop?: boolean;
+    offlinecoop?: boolean;
+    offlinecoopmax?: number;
+    offlinemax?: number;
+    onlinecoop?: boolean;
+    onlinecoopmax?: number;
+    onlinemax?: number;
+    splitscreen?: boolean;
+    splitscreenonline?: boolean;
+  }>;
+  age_ratings?: Array<{
+    id?: number;
+    category?: number;
+    rating?: number;
+    organization?: { id?: number; name?: string };
+    rating_category?: { id?: number; rating?: string };
+  }>;
 }
 
 /**
@@ -380,6 +500,15 @@ export interface IGDBTimeToBeat {
 }
 
 /**
+ * Related IGDB sub-series / parent-series collection link.
+ */
+export interface IGDBRelatedCollection {
+  id: number;
+  name: string;
+  relation: 'parent' | 'child';
+}
+
+/**
  * Normalized IGDB franchise or collection detail response.
  */
 export interface IGDBFranchiseDetail {
@@ -387,6 +516,8 @@ export interface IGDBFranchiseDetail {
   name: string;
   kind: 'franchise' | 'collection';
   games: MediaSearchResult[];
+  relatedCollections?: IGDBRelatedCollection[];
+  updatedAt?: string;
 }
 
 /**

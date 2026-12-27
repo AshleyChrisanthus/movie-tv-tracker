@@ -52,6 +52,94 @@ export type AudiobookSearchProvider = 'itunes' | 'openlibrary';
 export type GameSearchProvider = 'igdb' | 'cheapshark';
 
 /**
+ * Normalized IGDB game type / release classification.
+ */
+export type GameTypeCategory =
+  | 'main_game'
+  | 'dlc'
+  | 'expansion'
+  | 'bundle'
+  | 'standalone_expansion'
+  | 'mod'
+  | 'episode'
+  | 'season'
+  | 'remake'
+  | 'remaster'
+  | 'expanded_game'
+  | 'port'
+  | 'fork'
+  | 'pack'
+  | 'update'
+  | 'edition'
+  | 'unknown';
+
+export type GameRelationKind =
+  | 'dlc'
+  | 'expansion'
+  | 'standalone_expansion'
+  | 'remake'
+  | 'remaster'
+  | 'expanded_game'
+  | 'port'
+  | 'edition';
+
+export type GamePlaytimeTarget = 'main' | 'main_extras' | 'completionist';
+
+export interface GameRelatedEntry {
+  id: number;
+  title: string;
+  year: number | string;
+  releaseDate?: string;
+  posterUrl?: string | null;
+  communityRating?: number | null;
+  relation: GameRelationKind;
+  versionTitle?: string | null;
+  gameType?: GameTypeCategory;
+}
+
+export interface GameSimilarEntry {
+  id: number;
+  title: string;
+  year: number | string;
+  releaseDate?: string;
+  posterUrl?: string | null;
+  communityRating?: number | null;
+  platforms?: string[];
+  genres?: string[];
+}
+
+export interface GameStoreLink {
+  label: string;
+  url: string;
+  store: 'steam' | 'playstation' | 'xbox' | 'nintendo' | 'epic' | 'gog' | 'itch' | 'official' | 'other';
+}
+
+export interface GameTrailer {
+  name: string;
+  videoId: string;
+  url: string;
+}
+
+export interface GamePlatformReleaseDate {
+  platform: string;
+  date?: string;
+  human: string;
+}
+
+export interface GameMultiplayerSummary {
+  onlineCoop?: boolean;
+  offlineCoop?: boolean;
+  campaignCoop?: boolean;
+  splitscreen?: boolean;
+  lanCoop?: boolean;
+  dropIn?: boolean;
+  maxOnlinePlayers?: number | null;
+  maxOfflinePlayers?: number | null;
+  maxOnlineCoopPlayers?: number | null;
+  maxOfflineCoopPlayers?: number | null;
+}
+
+/**
  * Sub-tab format filter for Books view (Issue #38).
  */
 export type BookFormatFilter = 'all' | 'reading' | 'audiobook';
@@ -103,6 +191,33 @@ export interface MediaItem {
   gameFranchiseName?: string | null;        // IGDB Franchise Name
   gameCollectionId?: number | string | null;// IGDB Collection / Series ID
   gameCollectionName?: string | null;       // IGDB Collection / Series Name
+  gameType?: GameTypeCategory;              // IGDB game type classification
+  parentGameId?: number | null;             // Parent base game ID (for DLC/expansion/port)
+  parentGameName?: string | null;           // Parent base game name
+  versionParentId?: number | null;          // Original base game ID (for remaster/edition)
+  versionParentName?: string | null;        // Original base game name
+  versionTitle?: string | null;             // Edition / version label (e.g. 'Enhanced', 'Complete Edition')
+  playtimeMainHours?: number | null;        // IGDB TTB hastily (Main Story)
+  playtimeMainExtrasHours?: number | null;  // IGDB TTB normally (Main + Sides)
+  playtimeCompletionistHours?: number | null; // IGDB TTB completely (100%)
+  playtimeTarget?: GamePlaytimeTarget;      // User-selected TTB target playstyle
+  criticRating?: number | null;             // IGDB aggregated critic rating (0-10)
+  criticRatingCount?: number | null;        // IGDB critic rating count
+  playerRating?: number | null;             // IGDB user rating (0-10)
+  playerRatingCount?: number | null;        // IGDB user rating count
+  relatedGames?: GameRelatedEntry[];        // DLCs, expansions, remakes, remasters, ports
+  similarGames?: GameSimilarEntry[];        // IGDB similar_games recommendations
+  completedDlcIds?: number[];               // User-tracked completed DLC/expansion IGDB IDs
+  storeLinks?: GameStoreLink[];             // Official site & storefront links
+  trailers?: GameTrailer[];                 // YouTube trailer links
+  platformReleaseDates?: GamePlatformReleaseDate[]; // Per-platform release dates
+  screenshots?: string[];                   // IGDB screenshot URLs
+  artworks?: string[];                      // IGDB artwork URLs
+  gameModes?: string[];                     // Single player, Co-op, Multiplayer, etc.
+  multiplayerInfo?: GameMultiplayerSummary | null; // Aggregated multiplayer/coop capabilities
+  playerPerspectives?: string[];            // First person, Third person, etc.
+  themes?: string[];                        // Open world, Sci-fi, Horror, etc.
+  gameEngines?: string[];                   // Unreal Engine, REDengine, etc.
   totalSeasons?: number;                    // Total number of seasons
   totalEpisodes: number;                    // Total episode count (1 for movies)
   airedEpisodesCount?: number;              // Count of episodes that have actually aired (Issue #61)

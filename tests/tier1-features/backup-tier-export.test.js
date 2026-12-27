@@ -149,4 +149,110 @@ describe('Tier 1: 3-Tier Backup Export & Restore Architecture (Issues #15 & #16)
     assert.ok(fullName.startsWith('watch-history-full-'));
     assert.ok(fullName.endsWith('.json'));
   });
+
+  it('should exclude canvases, canvas_folders, and transient local caches from all backup modes', async () => {
+    await dbModule.saveMediaItem(mockTvShowItem, mockTvEpisodes);
+    await dbModule.saveCanvas({
+      id: 'canvas_excluded',
+      name: 'Should Not Export',
+      nodes: [],
+      edges: []
+    });
+    await dbModule.setSetting('rating_scale', '10');
+    await dbModule.setSetting('bingelog_theme', 'dark');
+    await dbModule.setSetting('canvas_folders', [{ id: 'f1', name: 'Studios' }]);
+    await dbModule.setSetting('igdb_series_cache_v1', { entries: { '1': { name: 'Huge Cache' } } });
+    await dbModule.setSetting(dbModule.STARTUP_MAINTENANCE_STATE_KEY, { lastRunAt: '2026-01-01T00:00:00.000Z' });
+    await dbModule.setSetting('backup_directory_handle', { name: 'exports' });
+
+    for (const mode of ['minimal', 'compact', 'full']) {
+      const backup = await dbModule.exportAllData({ mode });
+      assert.equal('canvases' in backup, false, `${mode} backup must omit canvases`);
+      const keys = backup.settings.map((s) => s.key);
+      assert.ok(keys.includes('rating_scale'), `${mode} backup must keep rating_scale`);
+      assert.ok(keys.includes('bingelog_theme'), `${mode} backup must keep bingelog_theme`);
+      assert.equal(keys.includes('canvas_folders'), false, `${mode} backup must exclude canvas_folders`);
+      assert.equal(keys.includes('igdb_series_cache_v1'), false, `${mode} backup must exclude igdb_series_cache_v1`);
+      assert.equal(keys.includes(dbModule.STARTUP_MAINTENANCE_STATE_KEY), false, `${mode} backup must exclude startup maintenance state`);
+      assert.equal(keys.includes('backup_directory_handle'), false, `${mode} backup must exclude backup_directory_handle`);
+    }
+  });
+
+  it('should preserve existing local boards, folders, handle, and IGDB cache on overwrite import of a boardless backup', async () => {
+    await dbModule.saveMediaItem({ id: 'old_show', title: 'Old Show', type: 'movie' });
+    await dbModule.saveCanvas({
+      id: 'canvas_keep',
+      name: 'Keep Me',
+      nodes: [],
+      edges: []
+    });
+    await dbModule.setSetting('canvas_folders', [{ id: 'f_keep', name: 'Studios' }]);
+    await dbModule.setSetting('igdb_series_cache_v1', { version: 1, entries: { '62': { id: 62 } } });
+    await dbModule.setSetting('backup_directory_handle', { name: 'my-exports' });
+
+    const boardlessBackup = {
+      app: 'BingeLog',
+      version: 1,
+      backupMode: 'compact',
+      media: [{ id: 'new_show', title: 'New Show', type: 'movie' }],
+      episodes: [],
+      settings: [{ key: 'rating_scale', value: '5' }]
+    };
+
+    await dbModule.importData(boardlessBackup, true);
+
+    assert.equal(await dbModule.getMediaById('old_show'), undefined);
+    assert.ok(await dbModule.getMediaById('new_show'));
+    assert.equal(await dbModule.getSetting('rating_scale'), '5');
+
+    const keptCanvas = await dbModule.getCanvasById('canvas_keep');
+    assert.ok(keptCanvas, 'overwrite import of boardless backup must preserve existing canvases');
+    assert.equal(keptCanvas.name, 'Keep Me');
+
+    const keptFolders = await dbModule.getSetting('canvas_folders');
+    assert.deepEqual(keptFolders, [{ id: 'f_keep', name: 'Studios' }]);
+
+    const keptCache = await dbModule.getSetting('igdb_series_cache_v1');
+    assert.deepEqual(keptCache, { version: 1, entries: { '62': { id: 62 } } });
+
+    const keptHandle = await dbModule.getSetting('backup_directory_handle');
+    assert.deepEqual(keptHandle, { name: 'my-exports' });
+  });
+
+  it('should still restore canvases from legacy backups while skipping legacy handle and IGDB cache entries', async () => {
+    await dbModule.setSetting('igdb_series_cache_v1', { version: 1, localOnly: true });
+    await dbModule.setSetting('backup_directory_handle', { name: 'real-handle' });
+
+    const legacyBackup = {
+      app: 'BingeLog',
+      version: 1,
+      backupMode: 'compact',
+      media: [],
+      episodes: [],
+      settings: [
+        { key: 'rating_scale', value: '10' },
+        { key: 'igdb_series_cache_v1', value: { stale: true } },
+        { key: 'backup_directory_handle', value: {} }
+      ],
+      canvases: [
+        {
+          id: 'canvas_legacy',
+          name: 'Legacy Board',
+          nodes: [],
+          edges: [],
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        }
+      ]
+    };
+
+    await dbModule.importData(legacyBackup, true);
+
+    const restoredCanvas = await dbModule.getCanvasById('canvas_legacy');
+    assert.ok(restoredCanvas);
+    assert.equal(restoredCanvas.name, 'Legacy Board');
+    assert.equal(await dbModule.getSetting('rating_scale'), '10');
+    assert.deepEqual(await dbModule.getSetting('igdb_series_cache_v1'), { version: 1, localOnly: true });
+    assert.deepEqual(await dbModule.getSetting('backup_directory_handle'), { name: 'real-handle' });
+  });
 });

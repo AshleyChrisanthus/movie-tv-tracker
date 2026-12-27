@@ -2007,23 +2007,42 @@ export async function updateMediaRatingAndNotes(
   return res;
 }
 
+export const CANVAS_FOLDERS_SETTING_KEY = 'canvas_folders';
+
+export const BACKUP_EXCLUDED_SETTINGS_KEYS = new Set<string>([
+  'igdb_series_cache_v1',
+  STARTUP_MAINTENANCE_STATE_KEY,
+  'backup_directory_handle',
+  CANVAS_FOLDERS_SETTING_KEY
+]);
+
+const BACKUP_IMPORT_SKIP_SETTINGS_KEYS = new Set<string>([
+  'igdb_series_cache_v1',
+  'backup_directory_handle'
+]);
+
 /**
- * Export all data from IndexedDB as a JSON backup object.
+ * Export watch-history data from IndexedDB as a JSON backup object.
+ * Franchise Canvas boards (stored separately as organized board JSONs) and transient
+ * local caches/handles are excluded from all backup modes.
  * Supports:
- * - 'minimal': Ultra-light watch history (~15-25 KB). Only saves watched episodes (isWatched === 1) and custom entries. Strips heavy synopses and image URLs.
+ * - 'minimal': Ultra-light watch history (~15-80 KB). Only saves watched episodes (isWatched === 1) and custom entries. Strips heavy synopses and image URLs.
  * - 'compact' (default): Compact checklist (~120-200 KB). Saves all episode titles and numbers for complete offline checklist access, without synopses and screenshots.
- * - 'full': Complete offline snapshot (~500 KB+) with all cached synopses and screenshots.
+ * - 'full': Complete watch-history snapshot (~500 KB+) with all cached episode synopses and screenshots.
  */
 export async function exportAllData(options: { mode?: BackupMode } = {}): Promise<BackupFile> {
   const mode: BackupMode = options?.mode || 'compact';
 
-  return await db.transaction('r', db.media, db.episodes, db.settings, db.canvases, db.collections, async () => {
-    const [media, settings, canvases, collections] = await Promise.all([
+  return await db.transaction('r', db.media, db.episodes, db.settings, db.collections, async () => {
+    const [media, rawSettings, collections] = await Promise.all([
       db.media.toArray(),
       db.settings.toArray(),
-      db.canvases.toArray(),
       db.collections.toArray()
     ]);
+
+    const settings = rawSettings.filter(
+      (s) => s && typeof s.key === 'string' && !BACKUP_EXCLUDED_SETTINGS_KEYS.has(s.key)
+    );
 
     if (mode === 'minimal') {
       const customMediaIds = media.filter(m => m.source === 'custom').map(m => m.id);
@@ -2060,7 +2079,6 @@ export async function exportAllData(options: { mode?: BackupMode } = {}): Promis
         media,
         episodes,
         settings,
-        canvases,
         collections
       };
     }
@@ -2090,7 +2108,6 @@ export async function exportAllData(options: { mode?: BackupMode } = {}): Promis
         media,
         episodes,
         settings,
-        canvases,
         collections
       };
     }
@@ -2105,7 +2122,6 @@ export async function exportAllData(options: { mode?: BackupMode } = {}): Promis
       media,
       episodes: rawEpisodes,
       settings,
-      canvases,
       collections
     };
   });
@@ -2113,19 +2129,48 @@ export async function exportAllData(options: { mode?: BackupMode } = {}): Promis
 
 /**
  * Import JSON backup into IndexedDB (overwrite or merge).
+ * Preserves existing local Franchise Canvas boards, canvas folders (when absent from backup),
+ * directory handles, and IGDB series caches during overwrite restores, while staying
+ * backward-compatible with legacy backups that include `canvases`.
  */
 export async function importData(backupData: BackupFile, overwrite: boolean = false): Promise<ImportResult> {
   if (!backupData || !Array.isArray(backupData.media)) {
     throw new Error('Invalid backup file format: missing media list');
   }
 
+  const hasBackupCanvases = Array.isArray(backupData.canvases);
+  const backupSettings = Array.isArray(backupData.settings) ? backupData.settings : [];
+  const backupHasCanvasFolders = backupSettings.some(
+    (s) => s && s.key === CANVAS_FOLDERS_SETTING_KEY
+  );
+  const safeBackupSettings = backupSettings.filter(
+    (s) => s && typeof s.key === 'string' && !BACKUP_IMPORT_SKIP_SETTINGS_KEYS.has(s.key)
+  );
+
   return await db.transaction('rw', db.media, db.episodes, db.settings, db.canvases, db.collections, async () => {
     if (overwrite) {
+      const keysToPreserve = ['backup_directory_handle', 'igdb_series_cache_v1'];
+      if (!hasBackupCanvases && !backupHasCanvasFolders) {
+        keysToPreserve.push(CANVAS_FOLDERS_SETTING_KEY);
+      }
+      const preservedEntries = await Promise.all(
+        keysToPreserve.map((key) => db.settings.get(key))
+      );
+      const preservedSettings = preservedEntries.filter(
+        (entry): entry is SettingItem => Boolean(entry)
+      );
+
       await db.media.clear();
       await db.episodes.clear();
       await db.settings.clear();
-      await db.canvases.clear();
+      if (hasBackupCanvases) {
+        await db.canvases.clear();
+      }
       await db.collections.clear();
+
+      if (preservedSettings.length > 0) {
+        await db.settings.bulkPut(preservedSettings);
+      }
     }
 
     if (backupData.media.length > 0) {
@@ -2134,11 +2179,11 @@ export async function importData(backupData: BackupFile, overwrite: boolean = fa
     if (Array.isArray(backupData.episodes) && backupData.episodes.length > 0) {
       await db.episodes.bulkPut(backupData.episodes as EpisodeItem[]);
     }
-    if (Array.isArray(backupData.settings) && backupData.settings.length > 0) {
-      await db.settings.bulkPut(backupData.settings);
+    if (safeBackupSettings.length > 0) {
+      await db.settings.bulkPut(safeBackupSettings);
     }
-    if (Array.isArray(backupData.canvases) && backupData.canvases.length > 0) {
-      await db.canvases.bulkPut(backupData.canvases);
+    if (hasBackupCanvases && backupData.canvases!.length > 0) {
+      await db.canvases.bulkPut(backupData.canvases!);
     }
     if (Array.isArray(backupData.collections) && backupData.collections.length > 0) {
       await db.collections.bulkPut(backupData.collections);
@@ -2215,8 +2260,6 @@ export async function getCanvases(): Promise<FranchiseCanvas[]> {
 export async function getCanvasById(id: string): Promise<FranchiseCanvas | undefined> {
   return await db.canvases.get(id);
 }
-
-export const CANVAS_FOLDERS_SETTING_KEY = 'canvas_folders';
 
 /**
  * Create or update a Franchise Canvas.

@@ -1326,6 +1326,9 @@ export default function SettingsModal({
                   </p>
                 </button>
               </div>
+              <p className="text-[10px] text-[var(--text-secondary)] leading-relaxed pt-1">
+                Watch-history backups exclude Franchise Canvas boards (stored separately as board JSONs) and transient caches. Restoring a backup preserves your existing boards.
+              </p>
             </div>
 
             {/* Export Buttons */}

@@ -347,7 +347,7 @@ describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Is
     assert.equal(parsedLegacy.parentBoardName, undefined);
   });
 
-  it('persists folders & board hierarchy in full backups and merges them cleanly in cloud sync', async () => {
+  it('excludes folders & board hierarchy from backups, preserves them on overwrite import, and merges them cleanly in cloud sync', async () => {
     const folder = await dbModule.saveCanvasFolder({ name: 'Sci-Fi', color: '#8b5cf6' });
     const parent = await dbModule.saveCanvas({
       id: 'canvas_parent_sync',
@@ -364,9 +364,11 @@ describe('Tier 1: Franchise Canvas Folders, Sub-Boards & Cross-Board Bridges (Is
       edges: []
     });
 
-    // Backup round-trip
+    // Backup excludes canvases and canvas_folders, and overwrite import preserves existing local hierarchy
     const backup = await dbModule.exportAllData({ mode: 'compact' });
-    await resetDatabase();
+    assert.equal('canvases' in backup, false);
+    assert.equal(backup.settings.some((s) => s.key === 'canvas_folders'), false);
+
     await dbModule.importData(backup, true);
 
     const restoredFolders = await dbModule.getCanvasFolders();

@@ -120,7 +120,7 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
     assert.equal(listAfter.length, 0);
   });
 
-  it('should include canvases in all backup export modes and restore via importData', async () => {
+  it('should exclude canvases from backup export modes, preserve local boards on overwrite import, and still restore legacy backups with canvases', async () => {
     await dbModule.saveCanvas({
       id: 'canvas_lotr',
       name: 'The Lord of the Rings Universe',
@@ -134,23 +134,34 @@ describe('Tier 1: Franchise Canvas Database & CRUD Operations', () => {
       edges: []
     });
 
-    // Test compact backup export
+    // Test all backup export modes exclude canvases
     const backupCompact = await dbModule.exportAllData({ mode: 'compact' });
-    assert.ok(Array.isArray(backupCompact.canvases));
-    assert.equal(backupCompact.canvases.length, 1);
-    assert.equal(backupCompact.canvases[0].id, 'canvas_lotr');
+    assert.equal('canvases' in backupCompact, false);
 
-    // Test minimal backup export
     const backupMinimal = await dbModule.exportAllData({ mode: 'minimal' });
-    assert.ok(Array.isArray(backupMinimal.canvases));
-    assert.equal(backupMinimal.canvases.length, 1);
+    assert.equal('canvases' in backupMinimal, false);
 
-    // Test wipe & importData restore
+    const backupFull = await dbModule.exportAllData({ mode: 'full' });
+    assert.equal('canvases' in backupFull, false);
+
+    // Overwrite import of a boardless backup preserves existing local boards
+    await dbModule.importData(backupCompact, true);
+    const preserved = await dbModule.getCanvases();
+    assert.equal(preserved.length, 1);
+    assert.equal(preserved[0].name, 'The Lord of the Rings Universe');
+
+    // Legacy backups that explicitly contain canvases still restore them
     await dbModule.deleteCanvas('canvas_lotr');
     const emptyCheck = await dbModule.getCanvases();
     assert.equal(emptyCheck.length, 0);
 
-    await dbModule.importData(backupCompact, false);
+    await dbModule.importData(
+      {
+        ...backupCompact,
+        canvases: preserved
+      },
+      false
+    );
     const restored = await dbModule.getCanvases();
     assert.equal(restored.length, 1);
     assert.equal(restored[0].name, 'The Lord of the Rings Universe');

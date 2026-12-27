@@ -172,6 +172,36 @@ function computeMergedTvStatus(
   return 'watching';
 }
 
+/**
+ * Bulky, re-fetchable IGDB display cache fields kept strictly in local IndexedDB
+ * and excluded from E2EE cloud sync payloads to keep vaults compact and fast.
+ */
+const LOCAL_ONLY_MEDIA_KEYS: Array<keyof MediaItem> = [
+  'screenshots',
+  'artworks',
+  'similarGames',
+  'relatedGames',
+  'trailers',
+  'storeLinks',
+  'platformReleaseDates'
+];
+
+/**
+ * Returns a copy of `item` with local-only re-fetchable IGDB display cache fields omitted.
+ * Preserves all user-owned tracking state, ratings, notes, checklists, and core metadata.
+ */
+export function stripLocalOnlyMediaFields(item: MediaItem): MediaItem {
+  if (!item || typeof item !== 'object') return item;
+  let copy: MediaItem | null = null;
+  for (const key of LOCAL_ONLY_MEDIA_KEYS) {
+    if (key in item) {
+      if (!copy) copy = { ...item };
+      delete copy[key];
+    }
+  }
+  return copy ?? item;
+}
+
 export interface LocalSyncStateInput {
   media: MediaItem[];
   episodes: Array<EpisodeItem | CompactEpisodeItem>;
@@ -467,9 +497,17 @@ export function mergeSyncPayload(
       new Set([...(newer.lists || older.lists || [])].filter((name) => !deletedListNames.has(name)))
     );
 
+    const preservedLocalFields: Partial<MediaItem> = {};
+    for (const key of LOCAL_ONLY_MEDIA_KEYS) {
+      if (newer[key] === undefined && older[key] !== undefined) {
+        (preservedLocalFields as Record<string, unknown>)[key] = older[key];
+      }
+    }
+
     return {
       ...older,
       ...newer,
+      ...preservedLocalFields,
       id: canonicalId,
       imdbId: newer.imdbId || older.imdbId || null,
       tmdbId: newer.tmdbId || older.tmdbId || null,
@@ -1031,8 +1069,8 @@ export function mergeSyncPayload(
     const remoteTombstonesPruned = pruneTombstones(remotePayload.tombstones || []);
 
     const sameMedia =
-      JSON.stringify(canonicalizeForDiff(sortById(mergedMedia))) ===
-      JSON.stringify(canonicalizeForDiff(sortById(remotePayload.media || [])));
+      JSON.stringify(canonicalizeForDiff(sortById(mergedMedia.map(stripLocalOnlyMediaFields)))) ===
+      JSON.stringify(canonicalizeForDiff(sortById((remotePayload.media || []).map(stripLocalOnlyMediaFields))));
     const sameEpisodes =
       JSON.stringify(canonicalizeForDiff(sortById(mergedCompactEpisodes))) ===
       JSON.stringify(canonicalizeForDiff(sortById(remoteCompactEpisodes)));

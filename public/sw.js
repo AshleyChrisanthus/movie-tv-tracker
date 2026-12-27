@@ -1,5 +1,5 @@
 // Service Worker for BingeLog PWA
-const CACHE_NAME = 'bingelog-0df538a5-97e72e';
+const CACHE_NAME = 'bingelog-15af3ff4-97e72e';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',

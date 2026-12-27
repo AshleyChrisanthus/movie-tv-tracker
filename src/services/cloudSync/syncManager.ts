@@ -19,6 +19,7 @@ import {
 } from './crypto';
 import {
   mergeSyncPayload,
+  stripLocalOnlyMediaFields,
   toCompactEpisode,
   getStoredTombstones,
   saveStoredTombstones,
@@ -76,7 +77,8 @@ const LOCAL_ONLY_SETTINGS_KEYS = new Set([
   'startup_maintenance_state_v1',
   'backup_directory_handle',
   'seeded_bundled_canvas_ids',
-  'personal_ratings_cleared_v1'
+  'personal_ratings_cleared_v1',
+  'igdb_series_cache_v1'
 ]);
 
 function extractEnvelopeRevision(
@@ -430,7 +432,7 @@ export class SyncManager {
       version: 1,
       updatedAt: new Date().toISOString(),
       deviceId: this.config?.deviceId || this.getDeviceId(),
-      media,
+      media: media.map(stripLocalOnlyMediaFields),
       episodes: rawEpisodes.map(toCompactEpisode),
       customLists,
       canvases,
@@ -1214,7 +1216,7 @@ export class SyncManager {
         version: 1,
         updatedAt: new Date().toISOString(),
         deviceId: this.config.deviceId,
-        media: mergedMedia,
+        media: mergedMedia.map(stripLocalOnlyMediaFields),
         episodes: mergedCompactEpisodes,
         customLists: mergedCustomLists,
         canvases: mergedCanvases,

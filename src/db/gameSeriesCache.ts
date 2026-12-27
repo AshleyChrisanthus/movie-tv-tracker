@@ -6,7 +6,7 @@
  * no schema version bump in `src/db/index.ts` is required.
  */
 
-import { db, getSetting, setSetting } from './index';
+import { db, getSetting } from './index';
 import { notifyLocalMutation } from '../services/cloudSync/merger';
 import type { GamePlaytimeTarget, IGDBFranchiseDetail, MediaItem } from '../types';
 
@@ -70,9 +70,9 @@ export async function saveCachedGameSeries(detail: IGDBFranchiseDetail): Promise
     for (const k of sorted.slice(0, IGDB_SERIES_CACHE_MAX_ENTRIES)) {
       trimmed[k] = map[k];
     }
-    await setSetting(IGDB_SERIES_CACHE_KEY, trimmed);
+    await db.settings.put({ key: IGDB_SERIES_CACHE_KEY, value: trimmed });
   } else {
-    await setSetting(IGDB_SERIES_CACHE_KEY, map);
+    await db.settings.put({ key: IGDB_SERIES_CACHE_KEY, value: map });
   }
 
   return stamped;

@@ -194,11 +194,32 @@ function sanitizeIgdbSearchQuery(rawQuery) {
     .trim();
 }
 
-async function computeSha256Etag(text) {
-  const bytes = new TextEncoder().encode(text);
+const LARGE_BODY_FASTPATH_BYTES = 256 * 1024;
+
+async function computeSha256EtagFromBytes(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
   return `"${hex}"`;
+}
+
+async function computeSha256Etag(text) {
+  return await computeSha256EtagFromBytes(new TextEncoder().encode(text));
+}
+
+function inspectLargeEnvelopeBuffer(bodyBuf) {
+  const bytes = new Uint8Array(bodyBuf);
+  const decoder = new TextDecoder();
+  const edgeLen = Math.min(4096, bytes.byteLength);
+  const head = decoder.decode(bytes.subarray(0, edgeLen));
+  const tail = bytes.byteLength > edgeLen ? decoder.decode(bytes.subarray(bytes.byteLength - edgeLen)) : head;
+  if (!head.trimStart().startsWith('{') || !tail.trimEnd().endsWith('}')) {
+    return { valid: false, error: 'Invalid JSON body' };
+  }
+  const combined = `${head}\n${tail}`;
+  if (!/"ciphertext"\s*:\s*"[^"]+/.test(combined) || !/"iv"\s*:\s*"[^"]+/.test(combined)) {
+    return { valid: false, error: 'Invalid envelope structure' };
+  }
+  return { valid: true };
 }
 
 function normalizeEtagToken(raw) {
@@ -411,7 +432,7 @@ export default {
         headers: {
           'Access-Control-Allow-Origin': origin,
           'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
-          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key, If-None-Match',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key, If-None-Match, If-Match',
           'Access-Control-Expose-Headers': 'ETag',
           'Access-Control-Max-Age': '86400'
         }
@@ -420,7 +441,7 @@ export default {
 
     const corsHeaders = {
       'Access-Control-Allow-Origin': origin,
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key, If-None-Match',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-App-Client, X-Proxy-Key, If-None-Match, If-Match',
       'Access-Control-Expose-Headers': 'ETag',
       'Content-Type': 'application/json'
     };
@@ -593,16 +614,34 @@ export default {
       }
 
       if (request.method === 'PUT') {
-        const envelope = await request.json();
-        if (!envelope || !envelope.ciphertext || !envelope.iv) {
-          return jsonResponse({ error: 'Invalid envelope structure' }, 400, corsHeaders);
+        const bodyBuf = await request.arrayBuffer();
+        let payloadToStore;
+        let etag;
+
+        if (bodyBuf.byteLength >= LARGE_BODY_FASTPATH_BYTES) {
+          const check = inspectLargeEnvelopeBuffer(bodyBuf);
+          if (!check.valid) {
+            return jsonResponse({ error: check.error }, 400, corsHeaders);
+          }
+          payloadToStore = bodyBuf;
+          etag = await computeSha256EtagFromBytes(bodyBuf);
+        } else {
+          let envelope;
+          try {
+            envelope = JSON.parse(new TextDecoder().decode(bodyBuf));
+          } catch {
+            return jsonResponse({ error: 'Invalid JSON body' }, 400, corsHeaders);
+          }
+          if (!envelope || !envelope.ciphertext || !envelope.iv) {
+            return jsonResponse({ error: 'Invalid envelope structure' }, 400, corsHeaders);
+          }
+          const bodyStr = JSON.stringify(envelope);
+          payloadToStore = bodyStr;
+          etag = await computeSha256Etag(bodyStr);
         }
 
-        const bodyStr = JSON.stringify(envelope);
-        const etag = await computeSha256Etag(bodyStr);
-
         // Store encrypted blob in KV with 180-day retention and ETag metadata
-        await env.SYNC_VAULTS.put(`vault:${vaultId}`, bodyStr, {
+        await env.SYNC_VAULTS.put(`vault:${vaultId}`, payloadToStore, {
           expirationTtl: 60 * 60 * 24 * 180,
           metadata: { etag }
         });

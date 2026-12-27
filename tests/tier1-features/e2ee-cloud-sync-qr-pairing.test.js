@@ -682,4 +682,110 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
     assert.equal(seenPuts[3].expectedRevision, 4);
     assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 5);
   });
+
+  it('strips bulky local-only IGDB display cache fields from sync payloads, preserves them locally on merge, and ignores igdb_series_cache_v1 dirty hooks (Issue #86)', async () => {
+    const dbMod = await getDbModule();
+    const sync = await getCloudSyncModule();
+
+    const richGame = {
+      id: 'game_rich_1',
+      type: 'game',
+      source: 'igdb',
+      externalId: 1942,
+      igdbId: 1942,
+      title: 'The Witcher 3: Wild Hunt',
+      year: 2015,
+      status: 'watching',
+      hoursPlayed: 45,
+      completionPercent: 55,
+      playtimeTarget: 'completionist',
+      completedDlcIds: [11001],
+      rating: 9.8,
+      notes: 'Masterpiece',
+      selectedPlatform: 'PC',
+      lists: [],
+      gameCollections: [{ id: 62, name: 'The Witcher' }],
+      gameFranchises: [{ id: 123, name: 'The Witcher' }],
+      screenshots: ['https://images.igdb.com/shot1.jpg'],
+      artworks: ['https://images.igdb.com/art1.jpg'],
+      similarGames: [{ id: 333, title: 'Skyrim', year: 2011 }],
+      relatedGames: [{ id: 11001, title: 'Hearts of Stone', year: 2015, relation: 'expansion' }],
+      trailers: [{ name: 'Launch Trailer', videoId: 'abc', url: 'https://youtube.com/watch?v=abc' }],
+      storeLinks: [{ label: 'Steam', url: 'https://store.steampowered.com/app/292030', store: 'steam' }],
+      platformReleaseDates: [{ platform: 'PC', date: '2015-05-19', human: 'May 19, 2015' }],
+      totalEpisodes: 1,
+      watchedEpisodesCount: 0,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    };
+
+    const stripped = sync.stripLocalOnlyMediaFields(richGame);
+    assert.equal('screenshots' in stripped, false);
+    assert.equal('artworks' in stripped, false);
+    assert.equal('similarGames' in stripped, false);
+    assert.equal('relatedGames' in stripped, false);
+    assert.equal('trailers' in stripped, false);
+    assert.equal('storeLinks' in stripped, false);
+    assert.equal('platformReleaseDates' in stripped, false);
+    assert.equal(stripped.hoursPlayed, 45);
+    assert.equal(stripped.playtimeTarget, 'completionist');
+    assert.deepEqual(stripped.completedDlcIds, [11001]);
+    assert.deepEqual(stripped.gameCollections, [{ id: 62, name: 'The Witcher' }]);
+    assert.deepEqual(stripped.gameFranchises, [{ id: 123, name: 'The Witcher' }]);
+    assert.equal(stripped.notes, 'Masterpiece');
+
+    // Merge with newer stripped remote copy -> must preserve local screenshots/similarGames
+    const remoteNewer = {
+      ...stripped,
+      hoursPlayed: 50,
+      updatedAt: '2026-01-02T00:00:00.000Z'
+    };
+    const mergedRes = sync.mergeSyncPayload(
+      { media: [richGame], episodes: [], customLists: [], canvases: [], tombstones: [] },
+      {
+        version: 1,
+        updatedAt: '2026-01-02T00:00:00.000Z',
+        deviceId: 'other_device',
+        media: [remoteNewer],
+        episodes: [],
+        customLists: [],
+        canvases: [],
+        tombstones: []
+      }
+    );
+    assert.equal(mergedRes.mergedMedia[0].hoursPlayed, 50);
+    assert.deepEqual(mergedRes.mergedMedia[0].screenshots, ['https://images.igdb.com/shot1.jpg']);
+    assert.deepEqual(mergedRes.mergedMedia[0].similarGames, [{ id: 333, title: 'Skyrim', year: 2011 }]);
+
+    // Only local-only fields differ -> hasRemoteChanges must be false
+    const sameRes = sync.mergeSyncPayload(
+      { media: [richGame], episodes: [], customLists: [], canvases: [], tombstones: [] },
+      {
+        version: 1,
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        deviceId: 'other_device',
+        media: [stripped],
+        episodes: [],
+        customLists: [],
+        canvases: [],
+        tombstones: []
+      }
+    );
+    assert.equal(sameRes.hasRemoteChanges, false);
+
+    // Saving igdb_series_cache_v1 via saveCachedGameSeries or db.settings.put must NOT mark sync dirty
+    const { saveCachedGameSeries } = await import('../../src/db/gameSeriesCache.ts');
+    sync.syncManager.saveConfig({
+      enabled: true,
+      provider: 'custom',
+      customEndpoint: 'https://worker.example.com',
+      vaultId: 'v'.repeat(32),
+      secretKey: 's'.repeat(43),
+      deviceId: 'dev_test',
+      autoSync: false,
+      hasPendingLocalChanges: false
+    });
+    await saveCachedGameSeries({ id: 62, name: 'The Witcher', kind: 'collection', games: [] });
+    assert.equal(sync.syncManager.getConfig().hasPendingLocalChanges, false);
+  });
 });

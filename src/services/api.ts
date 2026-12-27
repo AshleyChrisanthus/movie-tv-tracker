@@ -568,8 +568,20 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
     )
   );
 
-  const primaryFranchise = raw.franchises?.[0];
-  const primaryCollection = raw.collections?.[0];
+  const seenFranchise = new Set<number>();
+  const gameFranchises = (raw.franchises || [])
+    .filter((f): f is { id: number; name: string } => typeof f?.id === 'number' && Number.isSafeInteger(f.id) && f.id > 0 && Boolean(f?.name && f.name.trim()))
+    .map(f => ({ id: f.id, name: f.name.trim() }))
+    .filter(f => (seenFranchise.has(f.id) ? false : (seenFranchise.add(f.id), true)));
+
+  const seenCollection = new Set<number>();
+  const gameCollections = (raw.collections || [])
+    .filter((c): c is { id: number; name: string } => typeof c?.id === 'number' && Number.isSafeInteger(c.id) && c.id > 0 && Boolean(c?.name && c.name.trim()))
+    .map(c => ({ id: c.id, name: c.name.trim() }))
+    .filter(c => (seenCollection.has(c.id) ? false : (seenCollection.add(c.id), true)));
+
+  const primaryFranchise = gameFranchises[0] || raw.franchises?.[0];
+  const primaryCollection = gameCollections[0] || raw.collections?.[0];
 
   const parentGameId =
     typeof raw.parent_game === 'number'
@@ -669,6 +681,8 @@ export function normalizeIGDBGame(raw: IGDBGame, timeToBeat?: IGDBTimeToBeat | n
     gameFranchiseName: primaryFranchise?.name ?? null,
     gameCollectionId: primaryCollection?.id ?? null,
     gameCollectionName: primaryCollection?.name ?? null,
+    gameFranchises: gameFranchises.length > 0 ? gameFranchises : undefined,
+    gameCollections: gameCollections.length > 0 ? gameCollections : undefined,
     gameType,
     parentGameId,
     parentGameName,
@@ -998,6 +1012,8 @@ export async function syncGameMetadata(
     gameFranchiseName: f.gameFranchiseName ?? mediaItem.gameFranchiseName ?? null,
     gameCollectionId: f.gameCollectionId ?? mediaItem.gameCollectionId ?? null,
     gameCollectionName: f.gameCollectionName ?? mediaItem.gameCollectionName ?? null,
+    gameFranchises: f.gameFranchises?.length ? f.gameFranchises : mediaItem.gameFranchises,
+    gameCollections: f.gameCollections?.length ? f.gameCollections : mediaItem.gameCollections,
     gameType: f.gameType && f.gameType !== 'unknown' ? f.gameType : mediaItem.gameType,
     parentGameId: f.parentGameId ?? mediaItem.parentGameId ?? null,
     parentGameName: f.parentGameName ?? mediaItem.parentGameName ?? null,
@@ -1054,6 +1070,8 @@ export async function syncGameMetadata(
     merged.publisher !== mediaItem.publisher ||
     merged.gameFranchiseName !== (mediaItem.gameFranchiseName ?? null) ||
     merged.gameCollectionName !== (mediaItem.gameCollectionName ?? null) ||
+    JSON.stringify(merged.gameFranchises || []) !== JSON.stringify(mediaItem.gameFranchises || []) ||
+    JSON.stringify(merged.gameCollections || []) !== JSON.stringify(mediaItem.gameCollections || []) ||
     merged.gameType !== mediaItem.gameType ||
     merged.versionParentId !== (mediaItem.versionParentId ?? null) ||
     merged.parentGameId !== (mediaItem.parentGameId ?? null) ||
@@ -2457,6 +2475,8 @@ export async function fetchFullMediaDetails(
               gameFranchiseName: fresh.media.gameFranchiseName ?? item.gameFranchiseName ?? null,
               gameCollectionId: fresh.media.gameCollectionId ?? item.gameCollectionId ?? null,
               gameCollectionName: fresh.media.gameCollectionName ?? item.gameCollectionName ?? null,
+              gameFranchises: fresh.media.gameFranchises?.length ? fresh.media.gameFranchises : item.gameFranchises,
+              gameCollections: fresh.media.gameCollections?.length ? fresh.media.gameCollections : item.gameCollections,
               gameType: fresh.media.gameType && fresh.media.gameType !== 'unknown' ? fresh.media.gameType : item.gameType,
               parentGameId: fresh.media.parentGameId ?? item.parentGameId ?? null,
               parentGameName: fresh.media.parentGameName ?? item.parentGameName ?? null,

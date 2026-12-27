@@ -193,8 +193,8 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
     <div className={compact ? 'space-y-3 mx-4 mb-4' : 'space-y-3'}>
       {/* Origin Banner if viewing a remaster/edition/DLC */}
       {hasOriginBanner && (
-        <div className="px-3 py-2 rounded-xl bg-violet-500/10 border border-violet-500/30 text-xs text-violet-200 flex items-center gap-2 flex-wrap">
-          <Sparkles className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+        <div className="px-3 py-2 rounded-xl bg-[var(--badge-purple-bg)] border border-[var(--badge-purple-border)] text-xs text-[var(--badge-purple-text)] flex items-center gap-2 flex-wrap">
+          <Sparkles className="w-3.5 h-3.5 shrink-0" />
           <span>
             <strong className="font-bold">
               {media.gameType ? GAME_RELATION_LABELS[media.gameType] : 'Version'}
@@ -242,7 +242,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
                     !tier.hours
                       ? 'bg-[var(--bg-secondary)]/50 border-[var(--border-light)] text-[var(--text-tertiary)] cursor-not-allowed opacity-60'
                       : isSelected
-                        ? 'bg-violet-500/20 border-violet-500/50 text-violet-300 shadow-xs cursor-pointer'
+                        ? 'bg-[var(--badge-purple-bg)] border-[var(--badge-purple-border)] text-[var(--badge-purple-text)] shadow-xs cursor-pointer'
                         : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] border-[var(--border-light)] text-[var(--text-primary)] cursor-pointer'
                   }`}
                 >
@@ -306,7 +306,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
               {mpBadges.map(badge => (
                 <span
                   key={badge}
-                  className="px-2 py-0.5 rounded-md bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[11px] font-semibold"
+                  className="px-2 py-0.5 rounded-md bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border border-[var(--badge-sky-border)] text-[11px] font-semibold"
                 >
                   {badge}
                 </span>
@@ -322,7 +322,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
               {(media.themes || []).slice(0, 6).map(t => (
                 <span
                   key={t}
-                  className="px-2 py-0.5 rounded-md bg-violet-500/10 text-violet-300 border border-violet-500/25 text-[11px]"
+                  className="px-2 py-0.5 rounded-md bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border border-[var(--badge-purple-border)] text-[11px]"
                 >
                   {t}
                 </span>
@@ -345,7 +345,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
         <div className="p-3.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-light)] space-y-3 text-xs">
           {alternateVersions.length > 0 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] font-bold uppercase tracking-wider text-violet-400">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--badge-purple-text)]">
                 Remakes, Remasters &amp; Editions
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -357,7 +357,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
                       className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border-light)]"
                     >
                       <div className="min-w-0">
-                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 mr-1.5">
+                        <span className="text-[9px] font-bold uppercase px-1.5 py-0.2 rounded bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border border-[var(--badge-purple-border)] mr-1.5">
                           {GAME_RELATION_LABELS[item.relation]}
                         </span>
                         {item.year && item.year !== 'N/A' && (
@@ -396,7 +396,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
           {dlcAndExpansions.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-sky-400">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--badge-sky-text)]">
                   DLCs &amp; Expansions
                 </span>
                 <span className="text-[10px] font-mono text-[var(--text-secondary)]">
@@ -498,7 +498,7 @@ export const GameRichDetailsSection: React.FC<GameRichDetailsSectionProps> = ({
                     href={t.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-300 font-semibold transition-colors"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--badge-red-bg)] hover:brightness-95 border border-[var(--badge-red-border)] text-[var(--badge-red-text)] font-semibold transition-colors"
                   >
                     <Play className="w-3 h-3 fill-current" />
                     <span className="truncate max-w-[180px]">{t.name}</span>

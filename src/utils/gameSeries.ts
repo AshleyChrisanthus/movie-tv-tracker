@@ -630,6 +630,8 @@ export function createMediaItemFromIGDBGame(
     gameFranchiseName: group?.kind === 'franchise' ? group.name : (game.gameFranchiseName ?? null),
     gameCollectionId: group?.kind === 'collection' ? group.id : (game.gameCollectionId ?? null),
     gameCollectionName: group?.kind === 'collection' ? group.name : (game.gameCollectionName ?? null),
+    ...(game.gameFranchises?.length ? { gameFranchises: game.gameFranchises } : {}),
+    ...(game.gameCollections?.length ? { gameCollections: game.gameCollections } : {}),
     status: initialStatus,
     hoursPlayed: 0,
     completionPercent: initialStatus === 'completed' ? 100 : 0,

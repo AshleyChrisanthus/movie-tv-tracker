@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles,
   RefreshCw,
@@ -71,12 +71,42 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
   onClose,
   onNotice
 }) => {
-  const hasCollection = media.gameCollectionId != null && String(media.gameCollectionId).trim() !== '';
-  const hasFranchise = media.gameFranchiseId != null && String(media.gameFranchiseId).trim() !== '';
-  const hasBothDistinct =
-    hasCollection &&
-    hasFranchise &&
-    String(media.gameCollectionId) !== String(media.gameFranchiseId);
+  const availableTargets = useMemo(() => {
+    const list: Array<{ kind: 'collection' | 'franchise'; id: string | number; name: string }> = [];
+    const seen = new Set<string>();
+    const addTarget = (kind: 'collection' | 'franchise', id: string | number | null | undefined, name?: string | null) => {
+      if (id == null || String(id).trim() === '') return;
+      const key = `${kind}_${String(id)}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      list.push({
+        kind,
+        id,
+        name: (name && name.trim()) || (kind === 'collection' ? 'Game Series' : 'Franchise')
+      });
+    };
+
+    if (Array.isArray(media.gameCollections) && media.gameCollections.length > 0) {
+      for (const col of media.gameCollections) addTarget('collection', col.id, col.name);
+    } else if (media.gameCollectionId != null && String(media.gameCollectionId).trim() !== '') {
+      addTarget('collection', media.gameCollectionId, media.gameCollectionName);
+    }
+
+    if (Array.isArray(media.gameFranchises) && media.gameFranchises.length > 0) {
+      for (const fr of media.gameFranchises) addTarget('franchise', fr.id, fr.name);
+    } else if (media.gameFranchiseId != null && String(media.gameFranchiseId).trim() !== '') {
+      addTarget('franchise', media.gameFranchiseId, media.gameFranchiseName);
+    }
+
+    return list;
+  }, [
+    media.gameCollections,
+    media.gameCollectionId,
+    media.gameCollectionName,
+    media.gameFranchises,
+    media.gameFranchiseId,
+    media.gameFranchiseName
+  ]);
 
   const [activeTarget, setActiveTarget] = useState<{ kind: 'collection' | 'franchise'; id: string | number; label?: string } | null>(null);
   const [seriesDetail, setSeriesDetail] = useState<IGDBFranchiseDetail | null>(null);
@@ -85,32 +115,28 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
   const [activeTab, setActiveTab] = useState<'mainline' | 'bundles'>('mainline');
   const [expandedSlotId, setExpandedSlotId] = useState<number | null>(null);
   const [addingGameId, setAddingGameId] = useState<number | null>(null);
+  const currentCardRef = useRef<HTMLDivElement | null>(null);
 
-  // Determine default group target (prefer collection over franchise)
+  // Determine default group target (prefer first collection over franchise)
   useEffect(() => {
     if (!isOpen || media.type !== 'game') {
       setSeriesDetail(null);
       setActiveTarget(null);
       return;
     }
-    if (hasCollection) {
+    if (availableTargets.length > 0) {
+      const primary = availableTargets[0];
       setActiveTarget({
-        kind: 'collection',
-        id: media.gameCollectionId!,
-        label: media.gameCollectionName || undefined
-      });
-    } else if (hasFranchise) {
-      setActiveTarget({
-        kind: 'franchise',
-        id: media.gameFranchiseId!,
-        label: media.gameFranchiseName || undefined
+        kind: primary.kind,
+        id: primary.id,
+        label: primary.name
       });
     } else {
       setActiveTarget(null);
     }
     setActiveTab('mainline');
     setExpandedSlotId(null);
-  }, [media.id, media.type, media.gameCollectionId, media.gameFranchiseId, isOpen]);
+  }, [media.id, media.type, isOpen, availableTargets]);
 
   // Load series data & library games
   useEffect(() => {
@@ -160,6 +186,20 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
     if (expandedSlotId == null || !seriesSummary) return null;
     return seriesSummary.mainline.find(s => Number(s.game.igdbId ?? s.game.externalId) === expandedSlotId) || null;
   }, [expandedSlotId, seriesSummary]);
+
+  const currentSlotIndex = useMemo(() => {
+    if (!seriesSummary) return -1;
+    return seriesSummary.mainline.findIndex(s => s.isCurrent);
+  }, [seriesSummary]);
+
+  // Smoothly scroll the current game card into view when loading a series
+  useEffect(() => {
+    if (isLoading || activeTab !== 'mainline' || currentSlotIndex < 0) return;
+    const timer = setTimeout(() => {
+      currentCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }, 80);
+    return () => clearTimeout(timer);
+  }, [isLoading, activeTab, currentSlotIndex, seriesDetail?.id, seriesDetail?.kind]);
 
   if (media.type !== 'game') return null;
   if (!activeTarget && !media.gameCollectionName && !media.gameFranchiseName) return null;
@@ -211,11 +251,11 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
     const cid = Number(child.game.igdbId ?? child.game.externalId);
     const badgeColor =
       child.relation === 'remake' || child.relation === 'remaster'
-        ? 'bg-violet-500/15 text-violet-300 border-violet-500/30'
+        ? 'bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]'
         : child.relation === 'expansion' || child.relation === 'standalone_expansion'
-          ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+          ? 'bg-[var(--badge-sky-bg)] text-[var(--badge-sky-text)] border-[var(--badge-sky-border)]'
           : child.relation === 'dlc'
-            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+            ? 'bg-[var(--badge-amber-bg)] text-[var(--badge-amber-text)] border-[var(--badge-amber-border)]'
             : 'bg-[var(--bg-tertiary)] text-[var(--text-secondary)] border-[var(--border-light)]';
 
     return (
@@ -326,7 +366,7 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
               )}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-violet-400">
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--badge-purple-text)]">
                 <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 <span>
                   Next in Series ({nextSeriesGame.nextIndex + 1} of {nextSeriesGame.totalMainline})
@@ -338,7 +378,7 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
               <div className="text-[11px] text-[var(--text-secondary)] flex items-center gap-2 flex-wrap">
                 <span>{nextSeriesGame.game.year && nextSeriesGame.game.year !== 'N/A' ? nextSeriesGame.game.year : 'TBA'}</span>
                 {nextSeriesGame.matchedViaVariantLabel && (
-                  <span className="px-1.5 py-0.2 rounded bg-violet-500/15 text-violet-300 border border-violet-500/30 text-[9px] font-bold">
+                  <span className="px-1.5 py-0.2 rounded bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border border-[var(--badge-purple-border)] text-[9px] font-bold">
                     {nextSeriesGame.matchedViaVariantLabel} in library
                   </span>
                 )}
@@ -426,47 +466,6 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            {hasBothDistinct && (
-              <div className="flex items-center bg-[var(--bg-secondary)] p-0.5 rounded-lg border border-[var(--border-light)] text-[10px]">
-                <button
-                  type="button"
-                  aria-pressed={activeTarget?.kind === 'collection'}
-                  onClick={() =>
-                    setActiveTarget({
-                      kind: 'collection',
-                      id: media.gameCollectionId!,
-                      label: media.gameCollectionName || undefined
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                    activeTarget?.kind === 'collection'
-                      ? 'bg-violet-600 text-white'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Series
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTarget?.kind === 'franchise'}
-                  onClick={() =>
-                    setActiveTarget({
-                      kind: 'franchise',
-                      id: media.gameFranchiseId!,
-                      label: media.gameFranchiseName || undefined
-                    })
-                  }
-                  className={`px-2 py-0.5 rounded font-semibold cursor-pointer ${
-                    activeTarget?.kind === 'franchise'
-                      ? 'bg-violet-600 text-white'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  Franchise
-                </button>
-              </div>
-            )}
-
             {onOpenInCanvas && (
               <button
                 type="button"
@@ -483,33 +482,82 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
           </div>
         </div>
 
-        {/* Tab switcher: Mainline vs Bundles & Other */}
-        {seriesSummary && seriesSummary.bundlesAndOther.length > 0 && (
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              aria-pressed={activeTab === 'mainline'}
-              onClick={() => setActiveTab('mainline')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                activeTab === 'mainline'
-                  ? 'bg-violet-600/20 text-violet-300 border-violet-500/40'
-                  : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              Mainline ({seriesSummary.totalMainlineCount})
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeTab === 'bundles'}
-              onClick={() => setActiveTab('bundles')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
-                activeTab === 'bundles'
-                  ? 'bg-violet-600/20 text-violet-300 border-violet-500/40'
-                  : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              Bundles &amp; Other ({seriesSummary.bundlesAndOther.length})
-            </button>
+        {/* Multi-Collection / Multi-Franchise Switcher */}
+        {availableTargets.length > 1 && (
+          <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+            <span className="text-[var(--text-tertiary)] font-semibold">Switch list:</span>
+            {availableTargets.map(target => {
+              const isSelected =
+                activeTarget?.kind === target.kind && String(activeTarget?.id) === String(target.id);
+              return (
+                <button
+                  key={`${target.kind}_${target.id}`}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => {
+                    setActiveTarget({ kind: target.kind, id: target.id, label: target.name });
+                    setActiveTab('mainline');
+                    setExpandedSlotId(null);
+                  }}
+                  className={`px-2 py-0.5 rounded-full border font-semibold cursor-pointer transition-colors ${
+                    isSelected
+                      ? 'bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]'
+                      : 'bg-[var(--bg-secondary)] hover:bg-[var(--bg-hover)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] border-[var(--border-light)]'
+                  }`}
+                >
+                  {target.kind === 'collection' ? 'Series: ' : 'Franchise: '}
+                  {target.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Tab switcher: Mainline vs Bundles & Other + Jump to current */}
+        {seriesSummary && (seriesSummary.bundlesAndOther.length > 0 || (seriesSummary.totalMainlineCount > 6 && currentSlotIndex >= 0)) && (
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {seriesSummary.bundlesAndOther.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={activeTab === 'mainline'}
+                    onClick={() => setActiveTab('mainline')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                      activeTab === 'mainline'
+                        ? 'bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]'
+                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Mainline ({seriesSummary.totalMainlineCount})
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={activeTab === 'bundles'}
+                    onClick={() => setActiveTab('bundles')}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer ${
+                      activeTab === 'bundles'
+                        ? 'bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]'
+                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border-[var(--border-light)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    Bundles &amp; Other ({seriesSummary.bundlesAndOther.length})
+                  </button>
+                </>
+              )}
+            </div>
+
+            {activeTab === 'mainline' && seriesSummary.totalMainlineCount > 6 && currentSlotIndex >= 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  currentCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' })
+                }
+                className="px-2.5 py-1 rounded-lg text-[11px] font-semibold border bg-[var(--badge-purple-bg)] text-[var(--badge-purple-text)] border-[var(--badge-purple-border)] hover:brightness-95 cursor-pointer"
+              >
+                Jump to #{currentSlotIndex + 1}
+              </button>
+            )}
           </div>
         )}
 
@@ -549,6 +597,7 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
                 return (
                   <div
                     key={gid}
+                    ref={slot.isCurrent ? currentCardRef : undefined}
                     className={`group relative flex flex-col w-32 sm:w-36 shrink-0 rounded-xl overflow-hidden bg-[var(--card-bg)] border transition-all ${
                       slot.isCurrent
                         ? 'border-purple-500 ring-2 ring-purple-500/40 shadow-lg shadow-purple-500/10'
@@ -669,8 +718,8 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
                             onClick={() => setExpandedSlotId(isExpanded ? null : gid)}
                             className={`w-full flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md text-[9px] font-bold border cursor-pointer transition-colors ${
                               isExpanded
-                                ? 'bg-violet-600 text-white border-violet-500'
-                                : 'bg-violet-500/10 hover:bg-violet-500/20 text-violet-300 border-violet-500/30'
+                                ? 'bg-purple-600 text-white border-purple-500'
+                                : 'bg-[var(--badge-purple-bg)] hover:brightness-95 text-[var(--badge-purple-text)] border-[var(--badge-purple-border)]'
                             }`}
                           >
                             <span className="flex items-center gap-1 truncate">
@@ -709,7 +758,7 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
 
                 {expandedSlot.variants.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-violet-400">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--badge-purple-text)]">
                       Remasters, Remakes &amp; Editions
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
@@ -720,7 +769,7 @@ export const GameSeriesSection: React.FC<GameSeriesSectionProps> = ({
 
                 {expandedSlot.addons.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--badge-sky-text)]">
                       Expansions &amp; DLCs
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">

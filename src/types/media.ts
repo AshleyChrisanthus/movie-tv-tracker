@@ -85,6 +85,11 @@ export type GameRelationKind =
 
 export type GamePlaytimeTarget = 'main' | 'main_extras' | 'completionist';
 
+export interface GameSeriesRef {
+  id: number;
+  name: string;
+}
+
 export interface GameRelatedEntry {
   id: number;
   title: string;
@@ -191,6 +196,8 @@ export interface MediaItem {
   gameFranchiseName?: string | null;        // IGDB Franchise Name
   gameCollectionId?: number | string | null;// IGDB Collection / Series ID
   gameCollectionName?: string | null;       // IGDB Collection / Series Name
+  gameFranchises?: GameSeriesRef[];         // All IGDB Franchises linked to this game
+  gameCollections?: GameSeriesRef[];        // All IGDB Collections / Series linked to this game
   gameType?: GameTypeCategory;              // IGDB game type classification
   parentGameId?: number | null;             // Parent base game ID (for DLC/expansion/port)
   parentGameName?: string | null;           // Parent base game name

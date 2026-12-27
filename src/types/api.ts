@@ -9,7 +9,8 @@ import type {
   GameStoreLink,
   GameTrailer,
   GamePlatformReleaseDate,
-  GameMultiplayerSummary
+  GameMultiplayerSummary,
+  GameSeriesRef
 } from './media';
 
 /**
@@ -59,6 +60,8 @@ export interface MediaSearchResult {
   gameFranchiseName?: string | null;
   gameCollectionId?: number | string | null;
   gameCollectionName?: string | null;
+  gameFranchises?: GameSeriesRef[];
+  gameCollections?: GameSeriesRef[];
   gameType?: GameTypeCategory;
   parentGameId?: number | null;
   parentGameName?: string | null;

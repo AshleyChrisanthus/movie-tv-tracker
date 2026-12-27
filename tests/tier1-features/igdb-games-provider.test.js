@@ -494,10 +494,28 @@ describe('Tier 1: IGDB Cloudflare Worker Proxy & Client API (Issue #74)', () => 
       player_perspectives: [{ name: 'Third person' }],
       themes: [{ name: 'Open world' }],
       game_engines: [{ name: 'Proprietary' }],
-      age_ratings: [{ organization: { name: 'ESRB' }, rating_category: { rating: 'M' } }]
+      age_ratings: [{ organization: { name: 'ESRB' }, rating_category: { rating: 'M' } }],
+      collections: [
+        { id: 7654, name: 'Elden Ring Series' },
+        { id: 9999, name: 'Soulsborne' }
+      ],
+      franchises: [
+        { id: 1412, name: 'Elden Ring' },
+        { id: 1500, name: 'FromSoftware Action RPG' }
+      ]
     };
 
     const norm = apiModule.normalizeIGDBGame(richGame, SAMPLE_TIME_TO_BEAT);
+    assert.deepEqual(norm.gameCollections, [
+      { id: 7654, name: 'Elden Ring Series' },
+      { id: 9999, name: 'Soulsborne' }
+    ]);
+    assert.deepEqual(norm.gameFranchises, [
+      { id: 1412, name: 'Elden Ring' },
+      { id: 1500, name: 'FromSoftware Action RPG' }
+    ]);
+    assert.equal(norm.gameCollectionId, 7654);
+    assert.equal(norm.gameFranchiseId, 1412);
     assert.equal(norm.playtimeMainHours, 35);
     assert.equal(norm.playtimeMainExtrasHours, 59);
     assert.equal(norm.playtimeCompletionistHours, 135);

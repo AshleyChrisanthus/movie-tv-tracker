@@ -718,9 +718,10 @@ export default function MediaDetailModal({
       media.type === 'game' &&
       media.source === 'igdb' &&
       (media.igdbId || media.externalId) &&
-      media.similarGames === undefined &&
-      media.storeLinks === undefined &&
-      media.playtimeMainHours === undefined &&
+      ((media.similarGames === undefined &&
+        media.storeLinks === undefined &&
+        media.playtimeMainHours === undefined) ||
+        (media.gameCollections === undefined && media.gameFranchises === undefined)) &&
       !autoSyncedGameIdsRef.current.has(media.id)
     ) {
       autoSyncedGameIdsRef.current.add(media.id);

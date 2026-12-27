@@ -29,6 +29,8 @@ import { parseAudioDuration, formatAudioDuration, formatAudioProgress, secondsTo
 import { formatRuntime, calculateSeasonRuntime } from '../utils/duration';
 import type { MediaItem, EpisodeItem, MediaStatus, CustomList, RatingScale, TMDBCollectionDetail, TMDBCollectionPart, BookEdition, RuntimeDisplayFormat } from '../types';
 import MobileMediaDetailSheet from './mobile/MobileMediaDetailSheet';
+import { GameSeriesSection } from './GameSeriesSection';
+import { GameRichDetailsSection } from './GameRichDetailsSection';
 
 export interface MediaDetailModalProps {
   media: MediaItem | null;
@@ -190,6 +192,7 @@ export default function MediaDetailModal({
   const [inputGameCustomPlatform, setInputGameCustomPlatform] = useState<string>('');
   const [inputGameHours, setInputGameHours] = useState<number | string>(media?.hoursPlayed ?? 0);
   const [inputGameCompletion, setInputGameCompletion] = useState<number | string>(media?.completionPercent ?? 0);
+  const autoSyncedGameIdsRef = useRef<Set<string>>(new Set());
 
   const bookCurrentTotal = bookProgressMode === 'chapters'
     ? (Number(media?.totalChapters) || Number(inputBookTotalChapters) || 0)
@@ -709,6 +712,26 @@ export default function MediaDetailModal({
       if (!media.theatricalReleaseDate && !media.digitalReleaseDate && (!media.streamingProviders || media.streamingProviders.length === 0)) {
         handleSyncMovie(true);
       }
+    }
+    // Silently hydrate rich IGDB game metadata once per session if missing new Games v2 fields
+    if (
+      media.type === 'game' &&
+      media.source === 'igdb' &&
+      (media.igdbId || media.externalId) &&
+      media.similarGames === undefined &&
+      media.storeLinks === undefined &&
+      media.playtimeMainHours === undefined &&
+      !autoSyncedGameIdsRef.current.has(media.id)
+    ) {
+      autoSyncedGameIdsRef.current.add(media.id);
+      syncGameMetadata(media)
+        .then(res => {
+          if (res.hasUpdates) {
+            if (onUpdated) onUpdated();
+            if (onUpdate) onUpdate(res.updatedItem);
+          }
+        })
+        .catch(() => {});
     }
     // Load Franchise Collection and library movies for movies in a franchise (Issue #34)
     if (media.type === 'movie') {
@@ -1363,6 +1386,18 @@ export default function MediaDetailModal({
           )}
 
           {/* Franchise / Series Collection Full Sequence (Issue #34) */}
+          {isGame && (
+            <GameSeriesSection
+              media={media}
+              isOpen={isOpen}
+              onUpdated={onUpdated}
+              onUpdate={onUpdate}
+              onOpenInCanvas={onOpenInCanvas}
+              onClose={onClose}
+              onNotice={setSyncNotice}
+            />
+          )}
+
           {(collection || media.collectionName) && (
             <div className="p-4 rounded-xl bg-[var(--bg-primary)] border border-[var(--border-light)] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -2209,6 +2244,14 @@ export default function MediaDetailModal({
                     )}
                   </div>
                 )}
+
+                {/* Rich IGDB Game Details: 3-tier playtime, DLC checklist, remakes/remasters, stores, trailers, ratings split, gallery & similar games */}
+                <GameRichDetailsSection
+                  media={media}
+                  onUpdated={onUpdated}
+                  onUpdate={onUpdate}
+                  onNotice={setSyncNotice}
+                />
               </div>
             );
           })()}

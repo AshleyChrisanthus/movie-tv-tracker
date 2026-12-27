@@ -19,6 +19,8 @@ import { useLiveTicker } from '../../hooks/useLiveTicker';
 import { formatRating, normalizeRating, denormalizeRating } from '../../utils/rating';
 import { formatAudioDuration, isAudiobookItem } from '../../utils/audioDuration';
 import { formatRuntime, calculateSeasonRuntime, isSeasonActivelyAiring } from '../../utils/duration';
+import { GameSeriesSection } from '../GameSeriesSection';
+import { GameRichDetailsSection } from '../GameRichDetailsSection';
 
 export interface MobileMediaDetailSheetProps {
   media: MediaItem;
@@ -1111,6 +1113,27 @@ function MobileMediaDetailSheetContent({
               </div>
             )}
           </div>
+        )}
+
+        {/* Mobile Game Series Hierarchy Carousel & Rich Details */}
+        {isGame && (
+          <>
+            <GameSeriesSection
+              media={media}
+              isOpen={isOpen}
+              compact
+              onUpdated={onUpdated}
+              onUpdate={onUpdate}
+              onOpenInCanvas={onOpenInCanvas}
+              onClose={onClose}
+            />
+            <GameRichDetailsSection
+              media={media}
+              compact
+              onUpdated={onUpdated}
+              onUpdate={onUpdate}
+            />
+          </>
         )}
 
         {/* 5. "Season Episodes" Horizontal Pill Tabs & Episode Log List (TV Shows) */}

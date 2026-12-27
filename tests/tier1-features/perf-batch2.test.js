@@ -148,6 +148,7 @@ describe('Tier 1: Performance Optimizations Batch 2 (Issue #80)', () => {
     let getCount = 0;
     let putCount = 0;
     let lastStatus = 0;
+    let lastGetStatus = 0;
     let lastIfNoneMatch = null;
 
     mockFetch(async (url, init) => {
@@ -165,6 +166,9 @@ describe('Tier 1: Performance Optimizations Batch 2 (Issue #80)', () => {
       }
       const res = await workerModule.fetch(req, workerEnv);
       lastStatus = res.status;
+      if (method === 'GET') {
+        lastGetStatus = res.status;
+      }
       return res;
     });
 
@@ -209,15 +213,47 @@ describe('Tier 1: Performance Optimizations Batch 2 (Issue #80)', () => {
     assert.equal(lastStatus, 200);
     assert.equal(putCount, 1, 'Unchanged merge must skip encrypt & PUT');
 
-    // Local mutation marks dirty -> bypasses If-None-Match and uploads new state
+    // Local mutation marks dirty -> sends If-None-Match, gets 304 (skips full download), and uploads new state
+    const etagBeforeDirty = sync.syncManager.getConfig().lastSyncedEtag;
     await dbMod.updateMediaRatingAndNotes('sync_m1', 10, 'Masterpiece');
     assert.equal(sync.syncManager.getConfig().hasPendingLocalChanges, true);
 
     await sync.syncManager.syncNow();
-    assert.equal(lastIfNoneMatch, null, 'Dirty local state must not send If-None-Match');
+    assert.equal(lastIfNoneMatch, etagBeforeDirty, 'Dirty local state must still send If-None-Match');
+    assert.equal(lastGetStatus, 304, 'Unchanged remote during dirty sync should return 304 Not Modified');
     assert.equal(putCount, 2, 'Dirty local state must upload updated vault');
     assert.equal(sync.syncManager.getConfig().hasPendingLocalChanges, false);
     assert.ok(getCount >= 2);
+
+    // Concurrent remote edit while local is dirty -> If-None-Match returns 200, merges both edits, and uploads
+    const etagBeforeConcurrent = sync.syncManager.getConfig().lastSyncedEtag;
+    const currentBlob = kvData.get(`vault:${cfg.vaultId}`);
+    const remotePayload = await sync.decryptPayload(JSON.parse(currentBlob), cfg.secretKey);
+    const newerIso = new Date(Date.now() + 60_000).toISOString();
+    remotePayload.media.push({
+      id: 'sync_m2_remote',
+      title: 'Dune',
+      type: 'movie',
+      source: 'tmdb',
+      externalId: 438631,
+      tmdbId: 438631,
+      status: 'plan_to_watch',
+      createdAt: newerIso,
+      updatedAt: newerIso
+    });
+    const remoteEnv = await sync.encryptPayload(remotePayload, cfg.secretKey, 'other_dev');
+    kvData.set(`vault:${cfg.vaultId}`, JSON.stringify(remoteEnv));
+    kvMeta.set(`vault:${cfg.vaultId}`, { etag: '"remote-concurrent-etag"' });
+
+    await dbMod.updateMediaRatingAndNotes('sync_m1', 9.5, 'Still awesome');
+    await sync.syncManager.syncNow();
+    assert.equal(lastIfNoneMatch, etagBeforeConcurrent);
+    assert.equal(lastGetStatus, 200, 'Changed remote during dirty sync must return 200 OK');
+    assert.equal(putCount, 3, 'Merged state must upload after concurrent remote edit');
+    const mergedAfter = await dbMod.getAllMedia();
+    assert.equal(mergedAfter.length, 2, 'Merge must preserve remote item alongside local edit');
+    assert.equal(mergedAfter.find((m) => m.id === 'sync_m1')?.notes, 'Still awesome');
+    assert.ok(mergedAfter.find((m) => m.id === 'sync_m2_remote'));
   });
 
   it('#6: fetchTMDBTVDetails caps concurrency at 4, retries 429/5xx, surfaces errors, and skips rewriting unchanged episodes', async () => {

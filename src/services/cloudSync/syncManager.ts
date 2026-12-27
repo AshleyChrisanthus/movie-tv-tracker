@@ -772,8 +772,13 @@ export class SyncManager {
       const adapter = createLockerAdapter(this.config);
       let remoteRevision: number | null = null;
       if (typeof adapter.getConditional === 'function') {
-        const preflight = await adapter.getConditional(this.config.vaultId);
-        if (preflight.status === 'ok') {
+        const preflight = await adapter.getConditional(
+          this.config.vaultId,
+          this.config.lastSyncedEtag ? { ifNoneMatch: this.config.lastSyncedEtag } : undefined
+        );
+        if (preflight.status === 'not_modified') {
+          remoteRevision = preflight.revision ?? this.config.lastSyncedRevision ?? null;
+        } else if (preflight.status === 'ok') {
           remoteRevision = extractEnvelopeRevision(preflight.revision, preflight.envelope);
         }
       }
@@ -1025,7 +1030,6 @@ export class SyncManager {
       const adapter = createLockerAdapter(this.config);
       const canUseConditional =
         Boolean(this.config.lastSyncedEtag) &&
-        !this.config.hasPendingLocalChanges &&
         typeof adapter.getConditional === 'function';
 
       let remoteEnvelope: EncryptedVaultEnvelope | null = null;
@@ -1038,16 +1042,21 @@ export class SyncManager {
           canUseConditional ? { ifNoneMatch: this.config.lastSyncedEtag } : undefined
         );
         if (getRes.status === 'not_modified') {
-          const now = new Date();
-          this.config.lastSyncedAt = now.toISOString();
-          this.config.lastSyncedEtag = getRes.etag || this.config.lastSyncedEtag || null;
-          this.config.lastSyncedRevision = getRes.revision ?? this.config.lastSyncedRevision ?? null;
-          this.config.hasPendingLocalChanges = false;
-          this.saveConfig(this.config);
-          this.setStatus('synced', now);
-          return false;
-        }
-        if (getRes.status === 'ok') {
+          remoteEtag = getRes.etag || this.config.lastSyncedEtag || null;
+          remoteRevision = getRes.revision ?? this.config.lastSyncedRevision ?? null;
+          if (!this.config.hasPendingLocalChanges) {
+            const now = new Date();
+            this.config.lastSyncedAt = now.toISOString();
+            this.config.lastSyncedEtag = remoteEtag;
+            this.config.lastSyncedRevision = remoteRevision;
+            this.config.hasPendingLocalChanges = false;
+            this.saveConfig(this.config);
+            this.setStatus('synced', now);
+            return false;
+          }
+          // Dirty local state + 304 Not Modified: remote matches our last synced state,
+          // so skip downloading/decrypting/merging and proceed directly to encrypting & uploading local state.
+        } else if (getRes.status === 'ok') {
           remoteEnvelope = getRes.envelope;
           remoteEtag = getRes.etag;
           remoteRevision = extractEnvelopeRevision(getRes.revision, getRes.envelope);

@@ -788,4 +788,144 @@ describe('Tier 1 — E2EE Zero-Knowledge Cloud Sync & QR Device Pairing (Issue #
     await saveCachedGameSeries({ id: 62, name: 'The Witcher', kind: 'collection', games: [] });
     assert.equal(sync.syncManager.getConfig().hasPendingLocalChanges, false);
   });
+
+  it('gzip-compresses E2EE payloads before encryption and stays backward-compatible with uncompressed envelopes (Issue #88)', async () => {
+    const sync = await getCloudSyncModule();
+    const secretKey = await sync.generateSecretKey();
+
+    const repeatedBoards = Array.from({ length: 12 }, (_, idx) => ({
+      id: `canvas_${idx}`,
+      name: `Franchise Board ${idx}`,
+      description: 'Shared recurring board description for compression test',
+      nodes: Array.from({ length: 10 }, (__, nIdx) => ({
+        id: `n_${idx}_${nIdx}`,
+        type: 'mediaNode',
+        position: { x: nIdx * 240, y: 0 },
+        data: {
+          title: `Episode/Film Title ${nIdx}`,
+          type: 'movie',
+          overview: 'A repetitive synopsis sentence used to verify client-side gzip compression before AES-GCM encryption.'
+        }
+      })),
+      edges: [],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    }));
+
+    const payload = {
+      version: 1,
+      updatedAt: '2026-12-27T00:00:00.000Z',
+      deviceId: 'dev_gzip_test',
+      media: [],
+      episodes: [],
+      customLists: [],
+      canvases: repeatedBoards,
+      tombstones: []
+    };
+
+    const compressedEnv = await sync.encryptPayload(payload, secretKey, 'dev_gzip_test');
+    const uncompressedEnv = await sync.encryptPayload(payload, secretKey, 'dev_gzip_test', undefined, {
+      compress: false
+    });
+
+    // Outer envelope schema stays identical (zero shared Worker changes)
+    assert.deepEqual(Object.keys(compressedEnv).sort(), ['ciphertext', 'deviceId', 'iv', 'updatedAt', 'v']);
+    assert.equal(compressedEnv.v, 1);
+    assert.ok(
+      compressedEnv.ciphertext.length < uncompressedEnv.ciphertext.length * 0.35,
+      `Expected gzip ciphertext (${compressedEnv.ciphertext.length}) to be far smaller than uncompressed (${uncompressedEnv.ciphertext.length})`
+    );
+
+    // Both gzipped and legacy uncompressed envelopes decrypt cleanly
+    const fromGzip = await sync.decryptPayload(compressedEnv, secretKey);
+    const fromRaw = await sync.decryptPayload(uncompressedEnv, secretKey);
+    assert.deepEqual(fromGzip, payload);
+    assert.deepEqual(fromRaw, payload);
+  });
+
+  it('sends If-None-Match on dirty syncNow() and pushToCloud(), skipping download on 304 and merging on 200 (Issue #88)', async () => {
+    const dbMod = await getDbModule();
+    const sync = await getCloudSyncModule();
+
+    const vaults = new Map();
+    const seenGets = [];
+    const seenPuts = [];
+
+    mockFetch(async (url, init) => {
+      const method = init?.method || 'GET';
+      const headers = new Headers(init?.headers || {});
+      const vaultId = new URL(url).pathname.split('/').pop();
+
+      if (method === 'GET') {
+        const ifNoneMatch = headers.get('If-None-Match');
+        seenGets.push({ ifNoneMatch });
+        const entry = vaults.get(vaultId);
+        if (!entry) return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
+        if (ifNoneMatch && ifNoneMatch === entry.etag) {
+          return new Response(null, {
+            status: 304,
+            headers: { ETag: entry.etag, 'X-Vault-Version': String(entry.version) }
+          });
+        }
+        return new Response(JSON.stringify({ ...JSON.parse(entry.raw), revision: entry.version }), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            ETag: entry.etag,
+            'X-Vault-Version': String(entry.version)
+          }
+        });
+      }
+
+      if (method === 'PUT') {
+        const body = JSON.parse(String(init?.body || '{}'));
+        seenPuts.push({ expectedRevision: body.expectedRevision });
+        const existing = vaults.get(vaultId);
+        const nextVersion = existing ? existing.version + 1 : 1;
+        if (existing && body.expectedRevision !== existing.version) {
+          return new Response(JSON.stringify({ error: 'Conflict' }), { status: 409 });
+        }
+        const { expectedRevision: _er, revision: _r, ...cleanEnv } = body;
+        const raw = JSON.stringify(cleanEnv);
+        const etag = `"etag-v${nextVersion}"`;
+        vaults.set(vaultId, { raw, etag, version: nextVersion });
+        return new Response(JSON.stringify({ success: true, version: nextVersion, etag }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json', ETag: etag, 'X-Vault-Version': String(nextVersion) }
+        });
+      }
+      return new Response(null, { status: 405 });
+    });
+
+    await dbMod.saveMediaItem({
+      id: 'cond_m1',
+      title: 'Blade Runner 2049',
+      type: 'movie',
+      source: 'tmdb',
+      externalId: 335984,
+      tmdbId: 335984,
+      status: 'completed'
+    });
+
+    const cfg = await sync.syncManager.createNewVault({
+      provider: 'custom',
+      customEndpoint: 'https://worker.example.com'
+    });
+    assert.equal(cfg.lastSyncedEtag, '"etag-v1"');
+    assert.equal(cfg.lastSyncedRevision, 1);
+
+    // Dirty syncNow() sends If-None-Match -> 304 -> skips body download -> PUT with expectedRevision: 1
+    await dbMod.updateMediaRatingAndNotes('cond_m1', 10, 'Stunning');
+    await sync.syncManager.syncNow();
+    assert.equal(seenGets[seenGets.length - 1].ifNoneMatch, '"etag-v1"');
+    assert.equal(seenPuts[seenPuts.length - 1].expectedRevision, 1);
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 2);
+    assert.equal(sync.syncManager.getConfig().lastSyncedEtag, '"etag-v2"');
+
+    // pushToCloud() preflight also sends If-None-Match -> 304 -> PUT with expectedRevision: 2
+    await sync.syncManager.pushToCloud({ forceOverwrite: true });
+    assert.equal(seenGets[seenGets.length - 1].ifNoneMatch, '"etag-v2"');
+    assert.equal(seenPuts[seenPuts.length - 1].expectedRevision, 2);
+    assert.equal(sync.syncManager.getConfig().lastSyncedRevision, 3);
+  });
 });

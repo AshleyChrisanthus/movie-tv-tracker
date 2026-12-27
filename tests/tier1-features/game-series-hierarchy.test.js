@@ -6,6 +6,7 @@ let buildGameSeriesHierarchy;
 let getGameSeriesWithLibraryStatus;
 let getNextSeriesGame;
 let createMediaItemFromIGDBGame;
+let igdbFranchiseToCanvasGraph;
 
 before(async () => {
   const mod = await import('../../src/utils/gameSeries.ts');
@@ -13,6 +14,8 @@ before(async () => {
   getGameSeriesWithLibraryStatus = mod.getGameSeriesWithLibraryStatus;
   getNextSeriesGame = mod.getNextSeriesGame;
   createMediaItemFromIGDBGame = mod.createMediaItemFromIGDBGame;
+  const apiMod = await import('../../src/services/api.ts');
+  igdbFranchiseToCanvasGraph = apiMod.igdbFranchiseToCanvasGraph;
 });
 
 function makeGame(overrides) {
@@ -171,5 +174,31 @@ describe('Tier 1: Game Series Hierarchy Engine (Issue #82)', () => {
     assert.equal(payload.gameCollectionId, 124);
     assert.equal(payload.gameCollectionName, 'Grand Theft Auto');
     assert.equal(payload.playtimeMainExtrasHours, 70);
+  });
+
+  it('emits clean mainline sequel edges by default and typed child edges when includeVariantsAndDlcs is true in igdbFranchiseToCanvasGraph', () => {
+    const series = {
+      id: 124,
+      name: 'Grand Theft Auto',
+      kind: 'collection',
+      games: [
+        makeGame({ igdbId: 1019, title: 'Grand Theft Auto IV', releaseDate: '2008-04-29', gameType: 'main_game' }),
+        makeGame({ igdbId: 1020, title: 'Grand Theft Auto V', releaseDate: '2013-09-17', gameType: 'main_game', remasterIds: [30001], expansionIds: [40001] }),
+        makeGame({ igdbId: 30001, title: 'Grand Theft Auto V Enhanced', releaseDate: '2025-03-04', gameType: 'remaster', versionParentId: 1020 }),
+        makeGame({ igdbId: 40001, title: 'Story Expansion', releaseDate: '2015-01-01', gameType: 'expansion', parentGameId: 1020 }),
+        makeGame({ igdbId: 52189, title: 'Grand Theft Auto VI', releaseDate: '', gameType: 'main_game' })
+      ]
+    };
+
+    const mainlineOnly = igdbFranchiseToCanvasGraph(series, []);
+    assert.equal(mainlineOnly.nodes.length, 3);
+    assert.equal(mainlineOnly.edges.length, 2);
+    assert.ok(mainlineOnly.edges.every(e => e.relationType === 'sequel' && e.label === 'Sequel'));
+
+    const withChildren = igdbFranchiseToCanvasGraph(series, [], { x: 80, y: 120 }, { includeVariantsAndDlcs: true });
+    assert.equal(withChildren.nodes.length, 5);
+    assert.equal(withChildren.edges.length, 4);
+    assert.ok(withChildren.edges.some(e => e.label === 'Remaster' && e.relationType === 'custom'));
+    assert.ok(withChildren.edges.some(e => e.label === 'Expansion' && e.relationType === 'spinoff'));
   });
 });

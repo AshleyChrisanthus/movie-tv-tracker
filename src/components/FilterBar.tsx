@@ -75,6 +75,13 @@ export interface FilterBarProps {
   studioFilter?: string;
   onStudioChange?: (studio: string) => void;
   availableStudios?: string[];
+  gamePlatformFilter?: string;
+  onGamePlatformChange?: (platform: string) => void;
+  availableGamePlatforms?: string[];
+  gameModeFilter?: string;
+  onGameModeChange?: (mode: string) => void;
+  gamePlaytimeFilter?: string;
+  onGamePlaytimeChange?: (playtime: string) => void;
 }
 
 export default function FilterBar({
@@ -108,7 +115,14 @@ export default function FilterBar({
   pinnedCount = 0,
   studioFilter = 'all',
   onStudioChange,
-  availableStudios = []
+  availableStudios = [],
+  gamePlatformFilter = 'all',
+  onGamePlatformChange,
+  availableGamePlatforms = [],
+  gameModeFilter = 'all',
+  onGameModeChange,
+  gamePlaytimeFilter = 'all',
+  onGamePlaytimeChange
 }: FilterBarProps): React.JSX.Element {
   const isBookMode = typeFilter === 'book';
   const isTvMode = typeFilter === 'tv';
@@ -491,6 +505,57 @@ export default function FilterBar({
                   {studio}
                 </option>
               ))}
+            </SelectField>
+          )}
+
+          {isGameMode && onGamePlatformChange && availableGamePlatforms.length > 0 && (
+            <SelectField
+              label="Filter games by platform"
+              srOnlyLabel
+              wrapperClassName="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within max-w-[180px]"
+              value={gamePlatformFilter}
+              onChange={(e) => onGamePlatformChange(e.target.value)}
+              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer truncate"
+            >
+              <option value="all" className="bg-[var(--card-bg)]">All Platforms</option>
+              {availableGamePlatforms.map((plat) => (
+                <option key={plat} value={plat} className="bg-[var(--card-bg)]">
+                  {plat}
+                </option>
+              ))}
+            </SelectField>
+          )}
+
+          {isGameMode && onGameModeChange && (
+            <SelectField
+              label="Filter games by play mode"
+              srOnlyLabel
+              wrapperClassName="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within"
+              value={gameModeFilter}
+              onChange={(e) => onGameModeChange(e.target.value)}
+              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
+            >
+              <option value="all" className="bg-[var(--card-bg)]">All Modes</option>
+              <option value="singleplayer" className="bg-[var(--card-bg)]">Single-player</option>
+              <option value="coop" className="bg-[var(--card-bg)]">Co-op</option>
+              <option value="multiplayer" className="bg-[var(--card-bg)]">Multiplayer</option>
+            </SelectField>
+          )}
+
+          {isGameMode && onGamePlaytimeChange && (
+            <SelectField
+              label="Filter games by playtime length"
+              srOnlyLabel
+              wrapperClassName="flex items-center gap-1.5 bg-[var(--card-bg)] border border-[var(--input-border)] rounded-xl px-2.5 py-1 text-xs text-[var(--text-secondary)] focus-ring-within"
+              value={gamePlaytimeFilter}
+              onChange={(e) => onGamePlaytimeChange(e.target.value)}
+              className="bg-transparent text-[var(--text-primary)] text-xs cursor-pointer"
+            >
+              <option value="all" className="bg-[var(--card-bg)]">Any Length</option>
+              <option value="short" className="bg-[var(--card-bg)]">&lt; 10h</option>
+              <option value="medium" className="bg-[var(--card-bg)]">10–30h</option>
+              <option value="long" className="bg-[var(--card-bg)]">30–60h</option>
+              <option value="epic" className="bg-[var(--card-bg)]">60h+</option>
             </SelectField>
           )}
         </div>

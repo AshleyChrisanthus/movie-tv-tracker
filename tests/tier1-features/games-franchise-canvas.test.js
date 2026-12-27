@@ -18,7 +18,7 @@ describe('Tier 1: Franchise Canvas & Calendar Integration for Games (Issue #77)'
     apiModule = await getApiModule();
   });
 
-  it('builds chronological game graphs with existingLibrary hydration and release edges via igdbFranchiseToCanvasGraph', () => {
+  it('builds chronological game graphs with existingLibrary hydration and sequel edges via igdbFranchiseToCanvasGraph', () => {
     const franchise = {
       id: 9001,
       name: 'The Witcher',
@@ -101,7 +101,7 @@ describe('Tier 1: Franchise Canvas & Calendar Integration for Games (Issue #77)'
 
     assert.equal(edges[0].source, nodes[0].id);
     assert.equal(edges[0].target, nodes[1].id);
-    assert.equal(edges[0].relationType, 'release');
+    assert.equal(edges[0].relationType, 'sequel');
   });
 
   it('emits igdb:game:<id> canonical keys and deduplicates game nodes during mergeCanvasGraphs', () => {

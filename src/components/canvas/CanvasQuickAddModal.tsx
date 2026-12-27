@@ -61,6 +61,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [importingSeriesId, setImportingSeriesId] = useState<string | number | null>(null);
+  const [includeVariantsInSeriesImport, setIncludeVariantsInSeriesImport] = useState(false);
 
   // Tab 3: TMDB Franchise / Collections
   const [collectionQuery, setCollectionQuery] = useState('');
@@ -142,15 +143,17 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
   };
 
   const handleImportGameSeries = async (res: MediaSearchResult) => {
-    const groupId = res.gameFranchiseId ?? res.gameCollectionId;
+    const groupId = res.gameCollectionId ?? res.gameFranchiseId;
     if (groupId == null) return;
-    const kind: 'franchise' | 'collection' = res.gameFranchiseId != null ? 'franchise' : 'collection';
+    const kind: 'franchise' | 'collection' = res.gameCollectionId != null ? 'collection' : 'franchise';
     setImportingSeriesId(groupId);
     setSearchError(null);
     try {
       const detail = await fetchIGDBFranchise(groupId, kind);
       if (detail && detail.games.length > 0) {
-        const { nodes, edges } = igdbFranchiseToCanvasGraph(detail, libraryItems);
+        const { nodes, edges } = igdbFranchiseToCanvasGraph(detail, libraryItems, undefined, {
+          includeVariantsAndDlcs: includeVariantsInSeriesImport
+        });
         onImportCollection(nodes, edges);
         onClose();
       } else {
@@ -474,6 +477,17 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                   <Gamepad2 className="w-3 h-3" aria-hidden="true" />
                   <span>Games (IGDB)</span>
                 </button>
+                {searchScope === 'game' && (
+                  <label className="ml-auto flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)] cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includeVariantsInSeriesImport}
+                      onChange={(e) => setIncludeVariantsInSeriesImport(e.target.checked)}
+                      className="rounded accent-violet-500 cursor-pointer"
+                    />
+                    <span>Include Remasters &amp; DLCs</span>
+                  </label>
+                )}
               </div>
 
               <div className="relative mb-4">
@@ -501,7 +515,8 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
                   {searchResults.map((res) => {
                     const isGame = res.type === 'game';
-                    const seriesGroupId = res.gameFranchiseId ?? res.gameCollectionId;
+                    const seriesGroupId = res.gameCollectionId ?? res.gameFranchiseId;
+                    const seriesGroupName = res.gameCollectionName || res.gameFranchiseName;
                     const isImportingThis = importingSeriesId != null && seriesGroupId === importingSeriesId;
 
                     return (
@@ -588,7 +603,7 @@ export const CanvasQuickAddModal: React.FC<CanvasQuickAddModalProps> = ({
                               <Sparkles className="w-3 h-3" />
                             )}
                             <span>
-                              Import Series{res.gameFranchiseName || res.gameCollectionName ? `: ${res.gameFranchiseName || res.gameCollectionName}` : ''}
+                              Import Series{seriesGroupName ? `: ${seriesGroupName}` : ''}
                             </span>
                           </button>
                         )}

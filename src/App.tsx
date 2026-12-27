@@ -70,6 +70,9 @@ export default function App(): React.JSX.Element {
   );
   const [librarySearch, setLibrarySearch] = useState<string>('');
   const [studioFilter, setStudioFilter] = useState<string>('all');
+  const [gamePlatformFilter, setGamePlatformFilter] = useState<string>('all');
+  const [gameModeFilter, setGameModeFilter] = useState<string>('all');
+  const [gamePlaytimeFilter, setGamePlaytimeFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<string>(
     () => localStorage.getItem('bingelog_sort_by') || 'updated'
   );
@@ -607,6 +610,18 @@ export default function App(): React.JSX.Element {
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
   }, [mediaList]);
 
+  const availableGamePlatforms = useMemo<string[]>(() => {
+    const set = new Set<string>();
+    for (const item of mediaList) {
+      if (item.type !== 'game') continue;
+      if (item.selectedPlatform && item.selectedPlatform.trim()) set.add(item.selectedPlatform.trim());
+      if (Array.isArray(item.platforms)) {
+        for (const p of item.platforms) if (p && p.trim()) set.add(p.trim());
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  }, [mediaList]);
+
   const filteredItems = useMemo<MediaItem[]>(() => {
     const now = upcomingFilter !== 'show_all' ? new Date(liveTick) : new Date();
     const activeStudioLower = studioFilter !== 'all' ? studioFilter.trim().toLowerCase() : '';
@@ -617,6 +632,29 @@ export default function App(): React.JSX.Element {
         if (typeFilter === 'book') {
           if (bookFormatFilter === 'audiobook' && !isAudiobookItem(item)) return false;
           if (bookFormatFilter === 'reading' && isAudiobookItem(item)) return false;
+        }
+        if (typeFilter === 'game') {
+          if (gamePlatformFilter !== 'all') {
+            const targetPlat = gamePlatformFilter.toLowerCase();
+            const matchSelected = item.selectedPlatform?.trim().toLowerCase() === targetPlat;
+            const matchAvail = Array.isArray(item.platforms) && item.platforms.some(p => p.trim().toLowerCase() === targetPlat);
+            if (!matchSelected && !matchAvail) return false;
+          }
+          if (gameModeFilter !== 'all') {
+            const modes = (item.gameModes || []).map(m => m.toLowerCase());
+            const mp = item.multiplayerInfo;
+            if (gameModeFilter === 'singleplayer' && !modes.some(m => m.includes('single'))) return false;
+            if (gameModeFilter === 'coop' && !modes.some(m => m.includes('co-op') || m.includes('coop')) && !mp?.onlineCoop && !mp?.offlineCoop && !mp?.campaignCoop) return false;
+            if (gameModeFilter === 'multiplayer' && !modes.some(m => m.includes('multi') || m.includes('mmo') || m.includes('battle royale')) && !mp?.maxOnlinePlayers && !mp?.maxOfflinePlayers) return false;
+          }
+          if (gamePlaytimeFilter !== 'all') {
+            const hrs = Number(item.estimatedPlaytimeHours ?? item.playtimeMainExtrasHours ?? item.playtimeMainHours);
+            if (!Number.isFinite(hrs) || hrs <= 0) return false;
+            if (gamePlaytimeFilter === 'short' && hrs >= 10) return false;
+            if (gamePlaytimeFilter === 'medium' && (hrs < 10 || hrs >= 30)) return false;
+            if (gamePlaytimeFilter === 'long' && (hrs < 30 || hrs >= 60)) return false;
+            if (gamePlaytimeFilter === 'epic' && hrs < 60) return false;
+          }
         }
         if (listFilter !== 'all' && (!item.lists || !item.lists.includes(listFilter))) return false;
         if (activeStudioLower) {
@@ -729,7 +767,7 @@ export default function App(): React.JSX.Element {
         // default 'updated'
         return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
       });
-  }, [mediaList, statusFilter, typeFilter, bookFormatFilter, listFilter, studioFilter, librarySearch, sortBy, upcomingFilter, upcomingDays, liveTick]);
+  }, [mediaList, statusFilter, typeFilter, bookFormatFilter, listFilter, studioFilter, gamePlatformFilter, gameModeFilter, gamePlaytimeFilter, librarySearch, sortBy, upcomingFilter, upcomingDays, liveTick]);
 
   // Total pinned items count across library (Issue #47)
   const totalPinnedCount = useMemo(() => {
@@ -1322,6 +1360,13 @@ export default function App(): React.JSX.Element {
                 studioFilter={studioFilter}
                 onStudioChange={setStudioFilter}
                 availableStudios={availableStudios}
+                gamePlatformFilter={gamePlatformFilter}
+                onGamePlatformChange={setGamePlatformFilter}
+                availableGamePlatforms={availableGamePlatforms}
+                gameModeFilter={gameModeFilter}
+                onGameModeChange={setGameModeFilter}
+                gamePlaytimeFilter={gamePlaytimeFilter}
+                onGamePlaytimeChange={setGamePlaytimeFilter}
               />
             </div>
 

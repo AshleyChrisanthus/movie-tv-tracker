@@ -11,6 +11,7 @@ import { getCachedGameSeries, saveCachedGameSeries } from '../db/gameSeriesCache
 import { DEFAULT_CLOUDFLARE_WORKER_URL } from './cloudSync/backend';
 import { parseAudioDuration, extractNarrator } from '../utils/audioDuration';
 import { getEffectiveStreamingRegion, parseTMDBReleaseDates, parseTMDBWatchProviders } from '../utils/region';
+import { buildGameSeriesHierarchy } from '../utils/gameSeries';
 import type {
   MediaItem,
   EpisodeItem,
@@ -3301,30 +3302,32 @@ export function collectionToCanvasGraph(
 }
 
 /**
- * Convert an IGDB franchise or collection into positioned Franchise Canvas nodes and sequential release edges.
+ * Convert an IGDB franchise or collection into positioned Franchise Canvas nodes and typed edges.
+ * Uses `buildGameSeriesHierarchy` to emit a clean mainline sequel chain by default, and optionally
+ * attaches remasters, remakes, editions, expansions, and DLCs as branched child nodes.
  */
 export function igdbFranchiseToCanvasGraph(
   franchise: IGDBFranchiseDetail,
   existingLibrary: MediaItem[] = [],
-  startPos: { x: number; y: number } = { x: 80, y: 120 }
+  startPos: { x: number; y: number } = { x: 80, y: 120 },
+  options?: { includeVariantsAndDlcs?: boolean }
 ): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
   const nodes: CanvasNode[] = [];
   const edges: CanvasEdge[] = [];
+  const includeVariantsAndDlcs = Boolean(options?.includeVariantsAndDlcs);
 
-  const games = [...(franchise.games || [])].sort((a, b) => {
-    if (!a.releaseDate) return 1;
-    if (!b.releaseDate) return -1;
-    return a.releaseDate.localeCompare(b.releaseDate);
-  });
+  const hierarchy = buildGameSeriesHierarchy(franchise.games || []);
+  const mainlineSlots = hierarchy.mainline;
 
   const nodeWidth = 240;
   const nodeGapX = 100;
   const nodeGapY = 140;
+  const childOffsetY = 340;
+  const childGapX = 260;
+  const stamp = Date.now();
 
-  games.forEach((game, index) => {
+  const buildNode = (game: MediaSearchResult, nodeId: string, x: number, y: number): CanvasNode => {
     const rawIgdbId = game.igdbId ?? game.externalId;
-    const nodeId = `node_game_${rawIgdbId}_${Date.now()}_${index}`;
-
     const matched = existingLibrary.find(m => {
       if (m.type !== 'game') return false;
       const mIgdbId = m.igdbId ?? (m.source === 'igdb' ? m.externalId : null);
@@ -3338,16 +3341,11 @@ export function igdbFranchiseToCanvasGraph(
       );
     });
 
-    const col = index % 4;
-    const row = Math.floor(index / 4);
-    const x = startPos.x + col * (nodeWidth + nodeGapX);
-    const y = startPos.y + row * (300 + nodeGapY);
-
     const platforms = game.platforms?.length ? game.platforms : matched?.platforms;
     const selectedPlatform =
       matched?.selectedPlatform ?? (game.platforms?.length === 1 ? game.platforms[0] : null);
 
-    nodes.push({
+    return {
       id: nodeId,
       type: 'mediaNode',
       position: { x, y },
@@ -3383,17 +3381,50 @@ export function igdbFranchiseToCanvasGraph(
         collectionName: franchise.name,
         universes: [franchise.name]
       }
-    });
+    };
+  };
 
-    if (index > 0) {
-      const prevNodeId = nodes[index - 1].id;
+  let prevMainNodeId: string | null = null;
+  const rowStride = includeVariantsAndDlcs ? 300 + childOffsetY + nodeGapY : 300 + nodeGapY;
+
+  mainlineSlots.forEach((slot, index) => {
+    const rawIgdbId = slot.game.igdbId ?? slot.game.externalId;
+    const nodeId = `node_game_${rawIgdbId}_${stamp}_${index}`;
+    const col = index % 4;
+    const row = Math.floor(index / 4);
+    const x = startPos.x + col * (nodeWidth + nodeGapX);
+    const y = startPos.y + row * rowStride;
+
+    nodes.push(buildNode(slot.game, nodeId, x, y));
+
+    if (prevMainNodeId) {
       edges.push({
-        id: `edge_${prevNodeId}_to_${nodeId}`,
-        source: prevNodeId,
+        id: `edge_${prevMainNodeId}_to_${nodeId}`,
+        source: prevMainNodeId,
         target: nodeId,
-        relationType: 'release',
-        label: 'Release Order',
+        relationType: 'sequel',
+        label: 'Sequel',
         animated: false
+      });
+    }
+    prevMainNodeId = nodeId;
+
+    if (includeVariantsAndDlcs) {
+      const children = [...slot.variants, ...slot.addons];
+      children.forEach((child, cIdx) => {
+        const cid = child.game.igdbId ?? child.game.externalId;
+        const childNodeId = `node_game_child_${cid}_${stamp}_${index}_${cIdx}`;
+        const cx = x + cIdx * childGapX;
+        const cy = y + childOffsetY;
+        nodes.push(buildNode(child.game, childNodeId, cx, cy));
+        edges.push({
+          id: `edge_${nodeId}_to_${childNodeId}`,
+          source: nodeId,
+          target: childNodeId,
+          relationType: child.relation === 'expansion' || child.relation === 'standalone_expansion' || child.relation === 'dlc' ? 'spinoff' : 'custom',
+          label: child.relationLabel,
+          animated: false
+        });
       });
     }
   });
